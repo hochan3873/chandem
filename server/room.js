@@ -54,6 +54,12 @@ const HISTORY_MAX = 40;               // 핸드 기록 보관 판 수
 /** 'As' → 'A♠' (기록용 글) */
 const cardTxt = (c) => (c ? (c[0] === 'T' ? '10' : c[0]) + ({ s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || '') : '');
 const EMOTE_GAP_MS = 1500;
+// 무전(누르고 말하기): 한 번에 최대 길이 · 파일 크기 · 1분에 말할 수 있는 총 시간
+const VOICE_MAX_MS = 12000;
+const VOICE_MAX_BYTES = 240 * 1024;
+const VOICE_GAP_MS = 1200;
+const VOICE_PER_MIN_MS = 45000;
+const VOICE_MIMES = ['audio/mp4', 'audio/webm', 'audio/ogg', 'audio/aac', 'audio/mpeg'];
 const BLIND_VOTE_MS = 60 * 1000;
 const FINAL_HANDS = 3;                // 방장이 게임 끝내기를 누르면 이만큼 더 하고 자동 정산      // 블라인드 변경 투표: 이 시간 안에 모두 동의해야 바뀜
 
@@ -426,6 +432,29 @@ class Room {
     if (t - (this.emoteAt[id] || 0) < EMOTE_GAP_MS) throw new RoomError('조금 있다가 다시 보내 주세요');
     this.emoteAt[id] = t;
     this.onEmote({ id, kind, name: p.name });
+  }
+
+  /** 무전 한 토막을 같은 방에 보내도 되는지 확인 (음성 자체는 저장하지 않고 바로 넘김) */
+  voice(id, { mime, ms, bytes } = {}) {
+    const p = this.get(id);
+    if (!p || p.leaving) throw new RoomError('참가자를 찾을 수 없어요');
+    const type = String(mime || '').split(';')[0].trim().toLowerCase();
+    if (!VOICE_MIMES.includes(type)) throw new RoomError('이 기기의 녹음 형식은 보낼 수 없어요');
+    bytes = Number(bytes) || 0;
+    if (bytes <= 0) throw new RoomError('녹음된 소리가 없어요');
+    if (bytes > VOICE_MAX_BYTES) throw new RoomError('무전이 너무 길어요');
+    ms = Math.round(Number(ms) || 0);
+    if (ms < 300) throw new RoomError('버튼을 누른 채로 말해 주세요');
+    ms = Math.min(ms, VOICE_MAX_MS);
+    const t = this.now();
+    this.voiceLog = this.voiceLog || {};
+    const log = (this.voiceLog[id] || []).filter((x) => t - x.at < 60000);
+    const last = log[log.length - 1];
+    if (last && t - last.at < VOICE_GAP_MS) throw new RoomError('조금 있다가 다시 말해 주세요');
+    if (log.reduce((a, x) => a + x.ms, 0) + ms > VOICE_PER_MIN_MS) throw new RoomError('무전을 너무 많이 했어요. 잠깐 쉬었다가 해 주세요');
+    log.push({ at: t, ms });
+    this.voiceLog[id] = log;
+    return { id, name: p.name, mime: String(mime).slice(0, 60), ms };
   }
 
   /** 판이 끝나면 봇이 가끔 감정 표현을 한다 */
@@ -2079,7 +2108,7 @@ class Room {
 
   // ── 저장/복구 ─────────────────────────────────────
   serialize() {
-    const { timers, onChange, onEmote, onHand, onTourneyEnd, emoteAt, now, hand, mtt, ...rest } = this;
+    const { timers, onChange, onEmote, onHand, onTourneyEnd, emoteAt, voiceLog, now, hand, mtt, ...rest } = this;
     return { ...rest, hand: hand ? hand.toJSON() : null };
   }
 

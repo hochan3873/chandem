@@ -1657,6 +1657,19 @@ body.in-room[data-theme="holdem"] .seat-folded { opacity: .45; }
 .tool-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .tool-btn .dot { position: absolute; top: -5px; right: -5px; min-width: 17px; padding: 1px 4px; border-radius: 99px; background: var(--red); color: #fff; font-size: .66rem; }
 .tool-btn .dot[hidden] { display: none; }
+/* 무전 버튼: 누르고 있는 동안 녹음 (길게 눌러도 메뉴·글자 선택이 안 뜨게) */
+.radio-btn { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.radio-btn.wait { opacity: .7; }
+.radio-btn.on { color: #fff; border-color: #ff8a7a; background: linear-gradient(180deg, #d8392b, #8e1d14); box-shadow: 0 0 0 3px rgba(255, 110, 90, .35), 0 0 16px rgba(255, 80, 60, .6); animation: radioPulse 1s ease-in-out infinite; }
+@keyframes radioPulse { 50% { box-shadow: 0 0 0 6px rgba(255, 110, 90, .18), 0 0 22px rgba(255, 80, 60, .75); } }
+/* 받은 무전: 말하는 사람 자리 위 표시 */
+.fx-radio { position: fixed; transform: translate(-50%, -100%); display: flex; align-items: center; gap: 4px; padding: 4px 9px 4px 7px; border-radius: 99px; background: rgba(20, 8, 6, .9); border: 1px solid rgba(255, 140, 110, .7); color: #ffd9c8; font: 800 .72rem/1 var(--font); box-shadow: 0 4px 12px rgba(0, 0, 0, .5); z-index: 3; pointer-events: none; }
+.fx-radio.side { transform: translate(0, -50%); }
+.fx-radio svg { width: 15px; height: 15px; fill: none; stroke: #ff8a7a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fx-radio i { width: 3px; height: 10px; border-radius: 2px; background: #ff8a7a; animation: radioBar .7s ease-in-out infinite; }
+.fx-radio i:nth-of-type(2) { animation-delay: .15s; }
+.fx-radio i:nth-of-type(3) { animation-delay: .3s; }
+@keyframes radioBar { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
 
 /* 채팅 창: 아래 절반 (위로 테이블이 보임) · 가로 화면이면 오른쪽 */
 .chat-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .2); }

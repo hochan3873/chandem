@@ -3,11 +3,12 @@ const KEY = 'chandem:sound';
 let ctx = null;
 let master = null;
 let unlocked = false;
+let ducked = false; // 무전 재생 중 (배경음악을 줄임)
 const buffers = {};
 let manifest = null;
 
 const prefs = (() => {
-  const base = { muted: false, volume: 0.7, voice: true, music: true, musicVolume: 0.35, friendLoud: false, holdemSong: 'all' };
+  const base = { muted: false, volume: 0.7, voice: true, music: true, musicVolume: 0.35, friendLoud: false, holdemSong: 'all', radio: true };
   try { return { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
   catch { return base; }
 })();
@@ -18,6 +19,7 @@ export function getPrefs() { return { ...prefs }; }
 export function setMuted(m) { prefs.muted = !!m; save(); applyVolume(); }
 export function setVolume(v) { prefs.volume = Math.max(0, Math.min(1, Number(v))); save(); applyVolume(); }
 export function setVoice(v) { prefs.voice = !!v; save(); }
+export function setRadio(v) { prefs.radio = !!v; save(); }
 export function setMusic(on) { prefs.music = !!on; save(); applyMusic(); }
 export function setMusicVolume(v) { prefs.musicVolume = Math.max(0, Math.min(1, Number(v))); save(); applyMusic(); }
 // 친구들과 하는 방(사람 2명 이상): 음성(콜!·다이!)과 배경음악은 기본으로 끈다. 카드·칩·노크 같은 효과음은 그대로
@@ -94,7 +96,7 @@ function applyMusic() {
     bgm.preload = 'auto';
     bgmTrack = track;
   }
-  try { bgm.volume = prefs.musicVolume * (hush() ? 0.5 : 1); } catch {}
+  try { bgm.volume = prefs.musicVolume * (hush() ? 0.5 : 1) * (ducked ? 0.15 : 1); } catch {} // 무전 듣는 동안은 작게
   if (want) {
     if (bgm.paused) {
       const a = bgm;
@@ -108,6 +110,8 @@ export function playingCount() { return [bgm, ...fading].filter((a) => a && !a.p
 document.addEventListener('visibilitychange', applyMusic);
 export function musicState() { return bgm ? { playing: !bgm.paused, src: bgm.src, volume: bgm.volume } : null; }
 export function isUnlocked() { return unlocked; }
+/** 지금 바로 소리를 낼 수 있나 (무전 재생 전 확인) */
+export function audioReady() { return !!(ctx && ctx.state === 'running'); }
 
 function applyVolume() {
   if (master) master.gain.value = prefs.muted ? 0 : prefs.volume * 2.2;
@@ -518,4 +522,74 @@ export function playForEvent(e, { isMe = false, iWon = false } = {}) {
     default: break;
   }
   return isMe;
+}
+
+// ── 무전(누르고 말하기) ─────────────────────────────
+// 친구 목소리는 효과음 음소거와 따로 간다 ('무전 듣기' 설정). 폰 스피커에서도 또렷하게 키우고 리미터로 찢어짐을 막는다.
+let radioOut = null;
+function radioNode() {
+  if (radioOut) return radioOut;
+  const g = ctx.createGain(); g.gain.value = 1.6;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -18; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
+  g.connect(comp).connect(ctx.destination);
+  radioOut = g;
+  return g;
+}
+/** 무전기 '치익-삑' (start: 말 시작, 아니면 끝) */
+export function radioBeep(start = true) {
+  if (!ctx || ctx.state !== 'running' || !prefs.radio) return;
+  const out = radioNode();
+  const t = ctx.currentTime;
+  // 치익: 짧은 잡음
+  const len = Math.floor(ctx.sampleRate * 0.09);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.8;
+  const ng = ctx.createGain(); ng.gain.value = 0.10;
+  src.connect(bp).connect(ng).connect(out); src.start(t);
+  // 삑: 시작은 높게 두 번, 끝은 낮게 한 번
+  const beeps = start ? [[1750, 0.02], [2100, 0.09]] : [[1300, 0.07]];
+  for (const [f, at] of beeps) {
+    const o = ctx.createOscillator(); const g = ctx.createGain();
+    o.type = 'square'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(0.035, t + at + 0.005); g.gain.exponentialRampToValueAtTime(0.001, t + at + 0.07);
+    o.connect(g).connect(out); o.start(t + at); o.stop(t + at + 0.09);
+  }
+}
+/** 받은 무전 한 토막 재생 → 끝나면 resolve. 이 기기에서 못 여는 형식이면 reject */
+export async function playClip(data, mime) {
+  if (!prefs.radio) return;
+  if (!ctx) unlock();
+  if (ctx && ctx.state === 'running') {
+    try {
+      const buf = await new Promise((res, rej) => {
+        const p = ctx.decodeAudioData(data.slice(0), res, rej);
+        if (p && p.catch) p.catch(rej);
+      });
+      // 배경음악은 말하는 동안 작게
+      duck(true);
+      await new Promise((res) => {
+        const src = ctx.createBufferSource(); src.buffer = buf;
+        src.connect(radioNode()); src.onended = res; src.start();
+        setTimeout(res, buf.duration * 1000 + 800);
+      });
+      duck(false);
+      return;
+    } catch { duck(false); /* 아래 audio 태그로 다시 시도 */ }
+  }
+  const url = URL.createObjectURL(new Blob([data], { type: mime || 'audio/mp4' }));
+  try {
+    const a = new Audio(url);
+    a.volume = 1;
+    duck(true);
+    await new Promise((res, rej) => { a.onended = res; a.onerror = () => rej(new Error('형식')); a.play().catch(rej); });
+  } finally { duck(false); URL.revokeObjectURL(url); }
+}
+function duck(on) {
+  if (ducked === on) return;
+  ducked = on;
+  if (bgm) applyMusic();
 }

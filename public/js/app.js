@@ -6,6 +6,7 @@ import { bestHand } from './evaluator.js';
 import * as P from './platform.js';
 import * as gws from './settings.js';
 import * as RK from './ranks.js';
+import * as radio from './radio.js';
 
 /* global io */
 const $app = document.getElementById('app');
@@ -1966,6 +1967,15 @@ socket.on('emote', (e) => {
   if (def[3]) setTimeout(() => sound.play(def[3]), 120);
 });
 
+// 무전(누르고 말하기): 홀덤 테이블 아래 도구줄의 '무전' 버튼
+radio.init({
+  socket, emit, toast,
+  vibrate: (ms) => gws.vibrate(ms),
+  canHear: (v) => S.view === 'room' && sound.getPrefs().radio !== false && !(S.muted && S.muted.has(v.id)) && !(S.state && S.state.me && S.state.me.id === v.id),
+  seatEl: (id) => document.querySelector(`.seat[data-id="${id}"] .seat-av`) || document.querySelector(`.seat[data-id="${id}"]`),
+  fxLayer: () => fxLayer(),
+});
+
 // 홀덤 앱 설치 막대: 설치하기 전까지 방 밖 화면 아래에 늘 보인다
 function syncInstallBar() {
   let bar = document.getElementById('install-bar');
@@ -2051,7 +2061,7 @@ function openChat() {
     const m = (S.state.chat || []).find((x) => x.id === b.dataset.mute);
     setMute(b.dataset.mute, true);
     list.innerHTML = chatListHTML(S.state); syncChatMini();
-    toast(`${m ? m.name : '그 사람'}님의 채팅·표정을 가렸어요 (메뉴 → 참가자에서 다시 보기)`, 'info');
+    toast(`${m ? m.name : '그 사람'}님의 채팅·표정·무전을 가렸어요 (메뉴 → 참가자에서 다시 보기)`, 'info');
   });
   // 키보드가 올라오면 채팅 창도 같이 올린다
   const vv = window.visualViewport;
@@ -3455,6 +3465,7 @@ function openSoundModal() {
     <div class="form">
       <label class="switch"><input type="checkbox" id="snd-mute" ${p.muted ? 'checked' : ''}><span>음소거</span></label>
       <label class="switch"><input type="checkbox" id="snd-voice" ${p.voice ? 'checked' : ''}><span>콜·다이 음성 듣기</span></label>
+      <label class="switch"><input type="checkbox" id="snd-radio" ${p.radio !== false ? 'checked' : ''}><span>친구 무전 듣기 <small class="muted">(홀덤 · 효과음 음소거와 따로)</small></span></label>
       <label class="field"><span>효과음·음성 볼륨 <b id="vol-val">${Math.round(p.volume * 100)}%</b></span>
         <input type="range" id="snd-vol" min="0" max="100" value="${Math.round(p.volume * 100)}"></label>
       <label class="switch"><input type="checkbox" id="snd-music" ${p.music ? 'checked' : ''}><span>배경음악 듣기</span></label>
@@ -3468,6 +3479,7 @@ function openSoundModal() {
     </div>`, (body) => {
     body.querySelector('#snd-mute').onchange = (e) => { sound.setMuted(e.target.checked); updateSoundIcon(); };
     body.querySelector('#snd-voice').onchange = (e) => sound.setVoice(e.target.checked);
+    body.querySelector('#snd-radio').onchange = (e) => sound.setRadio(e.target.checked);
     body.querySelector('#snd-vol').oninput = (e) => { sound.setVolume(e.target.value / 100); body.querySelector('#vol-val').textContent = e.target.value + '%'; };
     body.querySelector('#snd-music').onchange = (e) => { sound.unlock(); sound.setMusic(e.target.checked); };
     body.querySelector('#snd-friend').onchange = (e) => { sound.unlock(); sound.setFriendLoud(e.target.checked); };
@@ -4296,8 +4308,10 @@ function renderMe(st) {
     const spec = me.role === 'spectator' && !mp.cards;
     el.innerHTML = `${spec ? `<div class="me-spec2">${mp.seatRequest ? '방장이 자리 요청을 확인하고 있어요' : canSitNow(st) ? '관전 중 · <b>빈자리를 누르면 앉아요</b>' : '관전 중'}</div>` : ''}
       <button type="button" class="chat-mini" id="chat-mini" aria-label="채팅 열기">${chatMiniHTML(st)}</button>
+      <button type="button" class="tool-btn radio-btn" id="radio-btn" aria-label="누르고 있는 동안 무전으로 말하기">${radio.MIC}<span>무전</span></button>
       <button type="button" class="tool-btn" id="emote-btn" aria-label="감정 표현 보내기">${emoteImg('goodfold')}<span>표정</span></button>
       <button type="button" class="tool-btn" id="chat-btn" aria-label="채팅">${TI.chat}<span>채팅</span><span class="dot" hidden></span></button>`;
+    radio.syncButton();
     syncChatFab();
     return;
   }
