@@ -9,6 +9,23 @@ export const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3
 let D = null;   // app.js 에서 받는 것들 { socket, emit, toast, vibrate, canHear(v), seatEl(id), fxLayer() }
 let rec = null; // 지금 녹음 중인 것
 
+// 아이폰·아이패드 (사파리는 마이크를 켜면 소리 방식을 '통화 모드'로 바꾸고, 끈 뒤에도 그대로 둔다)
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// 오디오 세션 설정(사파리 16.4+). 말하기 전엔 '녹음+재생', 끝나면 '재생'→'자동'으로 되돌려야 통화 모드가 풀린다
+function audioSession(type) {
+  const a = navigator.audioSession;
+  if (!a) return;
+  try {
+    if (type === 'reset') { a.type = 'playback'; setTimeout(() => { try { a.type = 'auto'; } catch {} }, 60); }
+    else a.type = type;
+  } catch {}
+}
+function releaseMic(stream) {
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  sound.setTalking(false);
+  if (IOS) { setTimeout(() => audioSession('reset'), 80); setTimeout(() => { sound.tryResume(300).catch(() => {}); }, 300); } // 바뀐 뒤 소리가 멈췄으면 다시 켬
+}
+
 const supported = () => !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 // 아이폰(사파리)도 안드로이드(크롬)도 다 열 수 있는 mp4(AAC)를 먼저, 안 되면 webm
 function pickMime() {
@@ -38,25 +55,31 @@ async function begin() {
   const me = rec = { pressed: true, asked: Date.now(), chunks: [] };
   syncButton();
   let stream;
+  sound.setTalking(true);
+  if (IOS) audioSession('play-and-record');
+  // 아이폰은 '통화용 소리 처리'(에코 제거 등)를 켜면 통화 모드가 더 강하게 걸려서 끈다.
+  // 내가 말하는 동안은 게임 소리·받은 무전을 멈추니 울림 걱정은 적다
+  const proc = !IOS;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: proc, noiseSuppression: proc, autoGainControl: proc, channelCount: 1 } });
   } catch (e) {
+    releaseMic(null);
     rec = null; syncButton();
     D.toast(e && e.name === 'NotAllowedError' ? '마이크를 허락해야 무전을 쓸 수 있어요 (주소창 옆 자물쇠 → 마이크 허용)' : '마이크를 열 수 없어요', 'error');
     return;
   }
-  if (rec !== me) { stream.getTracks().forEach((t) => t.stop()); return; }
+  if (rec !== me) { releaseMic(stream); return; }
   me.stream = stream;
   // 마이크 허락 창이 뜨는 사이에 손을 뗐으면: 이번엔 안 보내고 다시 누르라고 안내
   if (!me.pressed) {
-    stream.getTracks().forEach((t) => t.stop()); rec = null; syncButton();
+    releaseMic(stream); rec = null; syncButton();
     D.toast(Date.now() - me.asked > 700 ? '마이크 준비 끝! 이제 버튼을 누른 채로 말해 보세요' : '버튼을 누른 채로 말해 주세요', 'info');
     return;
   }
   const mime = pickMime();
   let recorder;
   try { recorder = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 32000 }); }
-  catch { try { recorder = new MediaRecorder(stream); } catch { stream.getTracks().forEach((t) => t.stop()); rec = null; syncButton(); D.toast('이 기기에서는 녹음을 시작할 수 없어요', 'error'); return; } }
+  catch { try { recorder = new MediaRecorder(stream); } catch { releaseMic(stream); rec = null; syncButton(); D.toast('이 기기에서는 녹음을 시작할 수 없어요', 'error'); return; } }
   me.recorder = recorder;
   me.mime = recorder.mimeType || mime || 'audio/mp4';
   recorder.ondataavailable = (e) => { if (e.data && e.data.size) me.chunks.push(e.data); };
@@ -82,7 +105,7 @@ function end() {
 async function finish(me) {
   if (me.done) return;
   me.done = true;
-  if (me.stream) me.stream.getTracks().forEach((t) => t.stop());
+  releaseMic(me.stream);
   if (rec === me) rec = null;
   syncButton();
   if (!me.ms || me.ms < MIN_MS) { D.toast('버튼을 누른 채로 말해 주세요', 'info'); return; }

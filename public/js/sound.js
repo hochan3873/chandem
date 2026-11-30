@@ -4,6 +4,7 @@ let ctx = null;
 let master = null;
 let unlocked = false;
 let ducked = false; // 무전 재생 중 (배경음악을 줄임)
+let talking = false; // 내가 무전으로 말하는 중 (게임 소리를 잠깐 끔)
 const buffers = {};
 let manifest = null;
 
@@ -96,7 +97,7 @@ function applyMusic() {
     bgm.preload = 'auto';
     bgmTrack = track;
   }
-  try { bgm.volume = prefs.musicVolume * (hush() ? 0.5 : 1) * (ducked ? 0.15 : 1); } catch {} // 무전 듣는 동안은 작게
+  try { bgm.volume = prefs.musicVolume * (hush() ? 0.5 : 1) * (ducked ? 0.15 : 1) * (talking ? 0 : 1); } catch {} // 무전 듣는 동안은 작게
   if (want) {
     if (bgm.paused) {
       const a = bgm;
@@ -114,7 +115,7 @@ export function isUnlocked() { return unlocked; }
 export function audioReady() { return !!(ctx && ctx.state === 'running'); }
 
 function applyVolume() {
-  if (master) master.gain.value = prefs.muted ? 0 : prefs.volume * 2.2;
+  if (master) master.gain.value = prefs.muted || talking ? 0 : prefs.volume * 2.2;
   applyMusic();
 }
 
@@ -592,4 +593,13 @@ function duck(on) {
   if (ducked === on) return;
   ducked = on;
   if (bgm) applyMusic();
+}
+
+/** 무전으로 말하는 동안 게임 소리·배경음악을 끈다
+ *  (녹음에 게임 소리가 안 섞이게 + 아이폰은 마이크를 켜면 '통화 모드'로 바뀌어 게임 소리가 갑자기 커짐) */
+export function setTalking(on) {
+  on = !!on;
+  if (talking === on) return;
+  talking = on;
+  applyVolume();
 }
