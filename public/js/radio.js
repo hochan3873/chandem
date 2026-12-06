@@ -37,6 +37,24 @@ function pickMime() {
 
 export const isRecording = () => !!rec;
 
+// ── 무전 듣기 켜기/끄기 (음소거 버튼) ──
+const SPK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+const SPK_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+const listening = () => sound.getPrefs().radio !== false;
+/** 무전 옆 음소거 버튼 HTML */
+export function muteHTML() {
+  const on = listening();
+  return `<button type="button" class="tool-btn radio-mute${on ? '' : ' off'}" id="radio-mute" aria-pressed="${on ? 'false' : 'true'}" aria-label="${on ? '무전 소리 끄기' : '무전 소리 켜기'}">${on ? SPK : SPK_OFF}<span>${on ? '듣기' : '음소거'}</span></button>`;
+}
+function toggleListen() {
+  const on = !listening();
+  sound.setRadio(on);
+  if (!on) { queue.length = 0; document.querySelectorAll('.fx-radio').forEach((el) => el.remove()); }
+  const b = document.getElementById('radio-mute');
+  if (b) b.outerHTML = muteHTML();
+  D.toast(on ? '무전 소리를 다시 들어요' : '무전 소리를 껐어요 · 다시 누르면 들려요 (내 무전 보내기는 그대로 돼요)', 'info');
+}
+
 /** 버튼 모양을 지금 상태에 맞춘다 (화면을 다시 그린 뒤에도 불러 줌) */
 export function syncButton() {
   const b = document.getElementById('radio-btn');
@@ -201,6 +219,7 @@ export function init(deps) {
   window.addEventListener('pointercancel', up, true);
   window.addEventListener('blur', up);
   document.addEventListener('visibilitychange', () => { if (document.hidden) up(); });
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#radio-mute')) { e.preventDefault(); toggleListen(); } }, true);
   // 길게 누를 때 뜨는 메뉴·글자 선택 막기
   document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('#radio-btn')) e.preventDefault(); }, true);
 }

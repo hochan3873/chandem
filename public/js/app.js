@@ -2704,7 +2704,7 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
       <label class="seg-opt"><input type="radio" name="money" value="chips" ${s.money !== 'won' ? 'checked' : ''}><span>게임머니<small>칩으로만 · 돈 계산 없음</small></span></label>
       <label class="seg-opt"><input type="radio" name="money" value="won" ${s.money === 'won' ? 'checked' : ''}><span>실제 금액<small>모두 같은 금액 · 정산표에 원</small></span></label>
     </div>
-    <label class="field money-won-only"><span>1인 금액 <small class="muted">(칩 1개 = 1원 · 리바인은 1번에 1원~2만 원 중 각자 선택 · 한 사람이 넣는 돈은 시작 금액·리바인·칩 추가 합쳐 최대 5만 원 · 블라인드는 금액에 맞춰 자동)</small></span>
+    <label class="field money-won-only"><span>1인 금액 <small class="muted">(칩 1개 = 1원 · 리바인은 1번에 1원~2만 원 중 각자 선택 · 한 사람이 넣는 돈은 시작 금액·리바인·칩 추가 합쳐 최대 5만 원 · 로그인한 아이디는 하루에 모든 방 합쳐 5만 원까지 · 블라인드는 금액에 맞춰 자동)</small></span>
       <select class="input" name="buyWon">${[[5000, '5천 원'], [10000, '1만 원'], [20000, '2만 원'], [30000, '3만 원'], [50000, '5만 원']].map(([v, t]) => `<option value="${v}" ${Number(s.buyWon || 10000) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="field"><span>게임 시간 <small class="muted">(지나면 그 판이 끝난 뒤 자동으로 끝나고 정산표가 떠요)</small></span>
       <select class="input" name="sessionMinutes">${[[0, '무제한 (방장이 끝낼 때 정산)'], [10, '10분'], [20, '20분'], [30, '30분'], [45, '45분'], [60, '1시간'], [90, '1시간 30분'], [120, '2시간'], [180, '3시간'], [240, '4시간']].map(([v, t]) => `<option value="${v}" ${Number(s.sessionMinutes || 0) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -3066,7 +3066,7 @@ function settingsSummaryHTML(s) {
     <li><span>블라인드</span><b>${fmt(s.sb)} / ${fmt(s.bb)}</b></li>
     <li><span>인원</span><b>${s.minPlayers}~${s.maxPlayers}명</b></li>
     <li><span>턴 제한</span><b>${s.turnSeconds}초</b></li>
-    <li><span>리바인</span><b>${s.mode === 'tournament' ? (s.reentryLevels > 0 ? `레벨 ${s.reentryLevels}까지 · 1인 ${s.rebuyMax >= 99 ? '제한 없음' : `최대 ${s.rebuyMax}번`}` : '없음') : s.rebuyEnabled ? `${s.money === 'won' ? `1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 선택` : fmt(s.rebuyAmount)} · 최대 ${s.rebuyMax}번${s.money === 'won' ? ' · 1인 합계 최대 5만 원' : ''}` : '없음'}</b></li>
+    <li><span>리바인</span><b>${s.mode === 'tournament' ? (s.reentryLevels > 0 ? `레벨 ${s.reentryLevels}까지 · 1인 ${s.rebuyMax >= 99 ? '제한 없음' : `최대 ${s.rebuyMax}번`}` : '없음') : s.rebuyEnabled ? `${s.money === 'won' ? `1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 선택` : fmt(s.rebuyAmount)} · 최대 ${s.rebuyMax}번${s.money === 'won' ? ' · 1인 합계 최대 5만 원 · 아이디당 하루 5만 원' : ''}` : '없음'}</b></li>
     ${s.mode !== 'tournament' && s.game !== 'omok' && s.rebuyEnabled ? `<li><span>칩 추가</span><b>리바인 횟수 안에서 언제든 · 한 번에 ${fmt(s.rebuyFlex ? s.rebuyHi : s.rebuyAmount)}까지</b></li>` : ''}
     ${s.game !== 'omok' ? `<li><span>결과 보는 시간</span><b>${s.resultSeconds || 10}초</b></li>` : ''}
     <li><span>게임</span><b>${GAME_NAMES[s.game || 'holdem']}${s.game === 'seotda' ? ` (${s.cards === 3 ? `세 장 · ${s.sdOpen === 'one' ? '한 장 공개' : '공개 없음'}` : '두 장'})` : ''}</b></li>
@@ -3233,7 +3233,7 @@ async function doRebuy(amount) {
 function openAddonModal(st) {
   const me = st.me;
   const s = st.room.settings;
-  if (!me || !me.canAddon) { toast(!s.rebuyEnabled ? '이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요' : me && me.capLeft === 0 ? '한 사람당 최대 5만 원까지만 넣을 수 있어요 (시작 금액 + 리바인 + 칩 추가)' : me && me.rebuys >= s.rebuyMax ? `리바인 ${s.rebuyMax}번을 다 썼어요` : me && me.stack === 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요', 'info'); return; }
+  if (!me || !me.canAddon) { toast(!s.rebuyEnabled ? '이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요' : me && me.capLeft === 0 ? '더 넣을 수 없어요 — 한 방에서 1인 최대 5만 원, 한 아이디는 하루에 모든 방 합쳐 5만 원까지예요 (내일 0시에 다시 열려요)' : me && me.rebuys >= s.rebuyMax ? `리바인 ${s.rebuyMax}번을 다 썼어요` : me && me.stack === 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요', 'info'); return; }
   const hi = me.addonLeft;
   const per = Math.max(1, me.addonPer || hi);
   const left = s.rebuyMax - me.rebuys;
@@ -3294,7 +3294,7 @@ function openRebuyPick(st) {
   const quick = [...new Set(won ? [5000, 10000, 20000, hi] : [...(flex ? [lo] : []), ...mult.map((k) => per * k)])].filter((v) => v >= lo && v <= hi).slice(0, 5);
   const usesOf = (v) => Math.max(1, Math.ceil(v / per));
   openModal('리바인 금액', `<div class="rebuy-pick">
-    <p class="muted small">${won ? `리바인 1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 중 골라요 · 한 사람이 넣는 돈은 합계 최대 5만 원` : `리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요`}</p>
+    <p class="muted small">${won ? `리바인 1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 중 골라요 · 한 사람이 넣는 돈은 합계 최대 5만 원 (하루에 모든 방 합쳐서도 5만 원)` : `리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요`}</p>
     <div class="rp-amt"><b id="rp-v">${fmt(start)}</b> ${unit}</div>
     <p class="small center" id="rp-use"></p>
     <input type="range" id="rp-r" min="${lo}" max="${hi}" step="${step}" value="${start}">
@@ -4315,7 +4315,7 @@ function renderMe(st) {
     const spec = me.role === 'spectator' && !mp.cards;
     el.innerHTML = `${spec ? `<div class="me-spec2">${mp.seatRequest ? '방장이 자리 요청을 확인하고 있어요' : canSitNow(st) ? '관전 중 · <b>빈자리를 누르면 앉아요</b>' : '관전 중'}</div>` : ''}
       <button type="button" class="chat-mini" id="chat-mini" aria-label="채팅 열기">${chatMiniHTML(st)}</button>
-      <button type="button" class="tool-btn radio-btn" id="radio-btn" aria-label="누르고 있는 동안 무전으로 말하기">${radio.MIC}<span>무전</span></button>
+      <button type="button" class="tool-btn radio-btn" id="radio-btn" aria-label="누르고 있는 동안 무전으로 말하기">${radio.MIC}<span>무전</span></button>${radio.muteHTML()}
       <button type="button" class="tool-btn" id="emote-btn" aria-label="감정 표현 보내기">${emoteImg('goodfold')}<span>표정</span></button>
       <button type="button" class="tool-btn" id="chat-btn" aria-label="채팅">${TI.chat}<span>채팅</span><span class="dot" hidden></span></button>`;
     radio.syncButton();

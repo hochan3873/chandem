@@ -10,6 +10,7 @@ const { Room, RoomError, sanitizeSettings, makeCode, guestNameCheck, botStack } 
 const { createMtt } = require('./mtt');
 const { createAccounts, hashPassword } = require('./accounts');
 const { createSite } = require('./site');
+const { createWonDaily } = require('./won-daily');
 const { createAdmin } = require('./admin');
 const { createRankings } = require('./rankings');
 const { createSunggu } = require('./sunggu');
@@ -41,6 +42,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   const site = createSite({ acct, file: dataFile ? path.join(path.dirname(dataFile), 'site.json') : null, now });
   // 찬덤 홀덤: 지갑 · 연습 테이블 · 실력 티어 (server/holdem-pro.js)
   const pro = createHoldemPro({ kv: { get: (k) => site.store.getKv(k), set: (k, v) => site.store.setKv(k, v) }, now });
+  // 실제 돈 방 하루 상한: 한 아이디가 하루(한국 날짜)에 넣는 돈 5만 원 · 모든 방 합산 (server/won-daily.js)
+  const wonDaily = createWonDaily({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // ── 찬덤 홀덤 정기 토너먼트: 매일 밤 9시(한국 시간) · 10분 전에 방이 열리고 알림 · 9시에 자동 시작 ──
   const KST = 9 * 3600e3;
   function dailyTimes(t = now()) {
@@ -218,10 +221,12 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
     await saveNow();
     try { await pro.flush(); } catch {}
+    try { await wonDaily.flush(); } catch {}
   }
 
   function wire(room) {
     room.mtt = mtt;
+    room.daily = wonDaily;
     room.onChange = () => broadcast(room);
     room.onRecord = (rec) => {
       if (rec.game === 'omok') {

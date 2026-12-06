@@ -66,6 +66,7 @@ const FINAL_HANDS = 3;                // 방장이 게임 끝내기를 누르면
 // 실제 돈 상한: 한 방에서 한 사람이 넣을 수 있는 돈(시작 금액 + 리바인 + 칩 추가) 합계, 원 방 리바인 1번 금액
 const WON_CAP = 50000;
 const WON_REBUY = 20000;
+const WON_DAILY = 50000; // 한 아이디가 하루(한국 날짜)에 넣을 수 있는 돈 · 방을 바꿔도 이어짐
 
 function int(v, def) {
   const n = Math.floor(Number(v));
@@ -335,18 +336,22 @@ class Room {
       const again = this.tourney.busted.includes(p.id) || (p.totalBuyIn || 0) > 0;
       if (again && (p.rebuys || 0) >= this.settings.rebuyMax) return false;
       if (again && this.capLeft(p) < this.settings.startChips) return false;
+      if (!again && this.dailyLeft(p) < this.settings.startChips) return false;
       if (again) p.rebuys = (p.rebuys || 0) + 1;
       this.tourney.busted = this.tourney.busted.filter((x) => x !== p.id);
       p.stack = this.settings.startChips;
       p.totalBuyIn = (p.totalBuyIn || 0) + this.settings.startChips;
+      this.spend(p, this.settings.startChips);
       p.rebuys = p.rebuys || 0; p.pendingRebuy = 0; p.sittingOut = false; p.timeouts = 0;
       if (!again) { const g = this.mtt && this.mtt.groupOf(this); if (g) g.entrants += 1; else this.tourney.entrants += 1; }
       this.pushFeed(`${p.name}님 ${again ? '다시 참가' : '늦은 참가'} · 칩 ${this.settings.startChips.toLocaleString()}`);
       return true;
     }
     if (this.phase === 'playing' && p.totalBuyIn === 0) {
+      if (this.dailyLeft(p) < this.settings.startChips) { p.role = 'spectator'; p.seat = null; return false; } // 오늘 하루 상한을 다 씀
       p.stack = this.settings.startChips;
       p.totalBuyIn = this.settings.startChips;
+      this.spend(p, this.settings.startChips);
     }
     return true;
   }
@@ -555,6 +560,7 @@ class Room {
 
   /** 앉을 수 없는 이유 (칩도 리바인도 다 쓴 사람) */
   seatBlock(p) {
+    if (!this.isTournament && !((p.totalBuyIn || 0) > 0) && this.dailyLeft(p) < this.settings.startChips) return this.dailyMsg();
     if (p.ipBlocked && this.phase === 'playing' && !this.isTournament && (p.totalBuyIn || 0) === 0 && this.ipBusted(p.ip)) return `같은 인터넷에서 ${p.ipBlocked}님이 칩을 다 잃고 리바인도 다 써서 나갔어요. 이번 게임엔 앉을 수 없어요 (관전만)`;
     if (this.phase !== 'playing' || this.isTournament || !p.wasBack || p.stack > 0) return null;
     if (this.settings.rebuyEnabled && (p.rebuys || 0) < this.settings.rebuyMax) return null;
@@ -750,12 +756,17 @@ class Room {
     this.requireHost(hostId);
     if (this.phase !== 'lobby') throw new RoomError('이미 게임이 시작됐어요');
     if (this.tourney && this.tourney.closed) throw new RoomError('파이널 테이블로 합쳐진 테이블이에요');
+    for (const p of this.seated) {
+      // 오늘 하루 상한(5만 원)을 다 쓴 아이디는 시작할 때 관전으로
+      if (this.dailyLeft(p) < this.settings.startChips) { p.role = 'spectator'; p.seat = null; p.ready = false; this.pushFeed(`${p.name}님은 오늘 넣을 수 있는 돈(하루 ${WON_DAILY.toLocaleString()}원)을 다 써서 관전으로 옮겼어요`); }
+    }
     const why = this.startCheck();
     if (why) throw new RoomError(why);
     this.phase = 'playing';
     for (const p of this.seated) {
       p.stack = this.settings.startChips;
       p.totalBuyIn = this.settings.startChips;
+      this.spend(p, this.settings.startChips);
       p.rebuys = 0;
       p.pendingRebuy = 0;
       p.sittingOut = false;
@@ -960,13 +971,25 @@ class Room {
       if (p.pendingSpectate) { p.pendingSpectate = false; p.role = 'spectator'; p.seat = null; if (!p.isBot) p.ready = false; }
     }
     for (const p of this.seated) {
+      // 다른 방에서 그사이 돈을 넣었으면 오늘 남은 만큼만 (남은 게 없으면 취소 · 리바인 횟수도 돌려줌)
+      let dayLeft = this.dailyLeft(p);
+      for (const [k, uk, label] of [['pendingRebuy', 'pendingRebuyUses', '리바인'], ['pendingAdd', 'pendingAddUses', '칩 추가']]) {
+        if (!(p[k] > 0)) continue;
+        if (p[k] > dayLeft) {
+          if (dayLeft <= 0) { p.rebuys = Math.max(0, (p.rebuys || 0) - (p[uk] || 1)); p[uk] = 0; this.pushFeed(`${p.name}님 오늘 하루 상한(${WON_DAILY.toLocaleString()}원)을 다 써서 ${label}이 취소됐어요`); }
+          p[k] = Math.max(0, dayLeft);
+        }
+        dayLeft -= p[k];
+      }
       if (p.pendingRebuy > 0) {
+        this.spend(p, p.pendingRebuy);
         p.stack += p.pendingRebuy;
         p.totalBuyIn += p.pendingRebuy;
         this.pushFeed(`${p.name}님 리바인 적용: +${p.pendingRebuy.toLocaleString()}`);
         p.pendingRebuy = 0; p.pendingRebuyUses = 0;
       }
       if (p.pendingAdd > 0) {
+        this.spend(p, p.pendingAdd);
         p.stack += p.pendingAdd;
         p.totalBuyIn += p.pendingAdd;
         p.addonTotal = (p.addonTotal || 0) + p.pendingAdd;
@@ -1512,7 +1535,7 @@ class Room {
     if (this.wallet || this.practice) return 0;
     if (s.money === 'won') return 1;
     if (!(s.settleValue > 0) || !(s.settlePer > 0)) return 0;
-    const unit = String(s.settleUnit || '').replace(/s/g, '');
+    const unit = String(s.settleUnit || '').replace(/\s/g, '');
     const k = unit === '' || unit === '원' ? 1 : unit === '천원' ? 1000 : unit === '만원' ? 10000 : 0;
     return k ? (s.settleValue * k) / s.settlePer : 0;
   }
@@ -1520,10 +1543,26 @@ class Room {
   capLeft(p) {
     const r = this.wonPerChip();
     if (!r || !p || p.isBot) return Infinity;
-    const used = (p.totalBuyIn || 0) + (p.pendingRebuy || 0) + (p.pendingAdd || 0);
-    return Math.max(0, Math.floor(WON_CAP / r + 1e-9) - used);
+    const pend = (p.pendingRebuy || 0) + (p.pendingAdd || 0);
+    const used = (p.totalBuyIn || 0) + pend;
+    return Math.max(0, Math.min(Math.floor(WON_CAP / r + 1e-9) - used, this.dailyLeft(p) - pend));
   }
-  capMsg() { return `한 사람당 최대 ${WON_CAP.toLocaleString()}원까지만 넣을 수 있어요 (시작 금액 + 리바인 + 칩 추가)`; }
+  /** 오늘 이 아이디가 더 넣을 수 있는 칩 (하루 5만 원 · 모든 방 합산 · 비회원·상한 없는 방은 Infinity) */
+  dailyLeft(p) {
+    const r = this.wonPerChip();
+    if (!r || !p || p.isBot || !p.userId || !this.daily) return Infinity;
+    return Math.max(0, Math.floor((WON_DAILY - this.daily.used(p.userId)) / r + 1e-9));
+  }
+  /** 실제로 넣은 돈을 하루 장부에 적는다 (적용될 때만) */
+  spend(p, chips) {
+    const r = this.wonPerChip();
+    if (r && p && !p.isBot && p.userId && this.daily && chips > 0) this.daily.add(p.userId, chips * r);
+  }
+  capMsg(p) {
+    if (p && this.dailyLeft(p) - (p.pendingRebuy || 0) - (p.pendingAdd || 0) <= 0) return `오늘은 한 아이디당 ${WON_DAILY.toLocaleString()}원까지만 넣을 수 있어요 (모든 방 합계 · 내일 0시에 다시 열려요)`;
+    return `한 사람당 최대 ${WON_CAP.toLocaleString()}원까지만 넣을 수 있어요 (시작 금액 + 리바인 + 칩 추가)`;
+  }
+  dailyMsg() { return `오늘은 이 아이디로 넣을 수 있는 돈(하루 ${WON_DAILY.toLocaleString()}원)을 다 써서 앉을 수 없어요 · 내일 0시에 다시 열려요 (관전은 돼요)`; }
 
   // ── 리바인 ──────────────────────────────────────────
   canRebuy(p) {
@@ -1548,7 +1587,7 @@ class Room {
     if (!this.settings.rebuyEnabled) throw new RoomError('이 방은 리바인이 꺼져 있어요');
     if (p.rebuys >= this.settings.rebuyMax) throw new RoomError(`리바인은 최대 ${this.settings.rebuyMax}번까지예요`);
     if (p.pendingRebuy > 0) throw new RoomError('이미 신청했어요. 다음 판부터 적용돼요');
-    if (this.capLeft(p) <= 0) throw new RoomError(this.capMsg());
+    if (this.capLeft(p) <= 0) throw new RoomError(this.capMsg(p));
     if (!this.canRebuy(p)) throw new RoomError(this.isTournament ? '리바이는 칩을 다 잃었을 때, 리바이 마감 전까지만 할 수 있어요' : '칩이 시작 칩의 절반보다 적을 때만 리바인할 수 있어요');
     if (this.tourney) this.tourney.busted = this.tourney.busted.filter((x) => x !== p.id);
     const s = this.settings;
@@ -1591,7 +1630,7 @@ class Room {
     const s = this.settings;
     if (!s.rebuyEnabled) throw new RoomError('이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요 (방장이 설정에서 켤 수 있어요)');
     if ((p.rebuys || 0) >= s.rebuyMax) throw new RoomError(`리바인 ${s.rebuyMax}번을 다 써서 더 추가할 수 없어요`);
-    if (this.capLeft(p) <= 0) throw new RoomError(this.capMsg());
+    if (this.capLeft(p) <= 0) throw new RoomError(this.capMsg(p));
     if (!this.canAddon(p)) throw new RoomError(p.role !== 'player' ? '자리에 앉아 있어야 칩을 추가할 수 있어요' : this.effectiveStack(p) <= 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요');
     const lim = this.addonLimit();
     const lo = s.rebuyFlex ? Math.min(s.rebuyLo, lim) : 1;
@@ -1599,7 +1638,7 @@ class Room {
     if (!Number.isFinite(want) || want < 1) throw new RoomError('추가할 칩을 골라 주세요');
     const left = this.addonLeftFor(p);
     const cap = this.capLeft(p);
-    if (want > cap) throw new RoomError(`${this.capMsg()} · 지금은 ${cap.toLocaleString()}까지 추가할 수 있어요`);
+    if (want > cap) throw new RoomError(`${this.capMsg(p)} · 지금은 ${cap.toLocaleString()}까지 추가할 수 있어요`);
     if (s.money === 'won' && want > lim) throw new RoomError(`실제 돈 방은 한 번에 ${lim.toLocaleString()}원까지 추가할 수 있어요`);
     if (want > lim * left) throw new RoomError(`남은 리바인 ${left}번으로 ${(lim * left).toLocaleString()}까지 추가할 수 있어요`);
     if (want < lo) throw new RoomError(`${lo.toLocaleString()} 이상 추가해 주세요`);
@@ -2143,7 +2182,7 @@ class Room {
 
   // ── 저장/복구 ─────────────────────────────────────
   serialize() {
-    const { timers, onChange, onEmote, onHand, onTourneyEnd, emoteAt, voiceLog, now, hand, mtt, ...rest } = this;
+    const { timers, onChange, onEmote, onHand, onTourneyEnd, emoteAt, voiceLog, now, hand, mtt, daily, ...rest } = this;
     return { ...rest, hand: hand ? hand.toJSON() : null };
   }
 
