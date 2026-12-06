@@ -405,7 +405,7 @@ function maybeInstallNudge() {
   if (isStandalone() || !(IS_IOS || IS_ANDROID) || S.nudgeShown || document.getElementById('open-in-app')) return;
   if (document.querySelector('.modal-backdrop') || document.getElementById('inst-nudge')) return;
   if (S.view === 'room' && S.state && S.state.room.phase === 'playing') return; // 게임 중엔 방해하지 않음
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   if (LS.get('chandem:instNudge', '') === today) return;
   S.nudgeShown = true;
   LS.set('chandem:instNudge', today);
@@ -1131,7 +1131,7 @@ function maybeInstallPrompt() {
   if (maybeColorHelp()) return;
   if ((isStandalone() && HOLDEM_APP) || IS_KAKAO || S.installAsked) return;
   const inGw = isStandalone() && !HOLDEM_APP; // 찬이의 게임월드 앱 안: 홀덤 앱을 따로 깔 수 있게
-  const day = new Date().toISOString().slice(0, 10);
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   if (LS.get('chandem:installAsk', '') === day) return;
   S.installAsked = true;
   setTimeout(() => {
