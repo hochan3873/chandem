@@ -56,6 +56,10 @@ const EMOTE_GAP_MS = 1500;
 const BLIND_VOTE_MS = 60 * 1000;
 const FINAL_HANDS = 3;                // 방장이 게임 끝내기를 누르면 이만큼 더 하고 자동 정산      // 블라인드 변경 투표: 이 시간 안에 모두 동의해야 바뀜
 
+// 실제 돈 상한: 한 방에서 한 사람이 넣을 수 있는 돈(시작 금액 + 리바인 + 칩 추가) 합계, 원 방 리바인 1번 금액
+const WON_CAP = 50000;
+const WON_REBUY = 20000;
+
 function int(v, def) {
   const n = Math.floor(Number(v));
   return Number.isFinite(n) ? n : def;
@@ -67,7 +71,7 @@ function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
   s.startChips = Math.min(10000000, Math.max(100, int(src.startChips, base.startChips)));
   // 돈 방식: 'chips' 게임머니(칩으로만) · 'won' 실제 금액(모두 같은 금액, 칩 1개 = 1원, 리바인도 같은 금액, 정산표에 원)
   s.money = src.money === undefined ? (base.money || 'chips') : src.money === 'won' ? 'won' : 'chips';
-  s.buyWon = Math.min(10000000, Math.max(1000, int(src.buyWon, base.buyWon || 10000)));
+  s.buyWon = Math.min(WON_CAP, Math.max(1000, int(src.buyWon, base.buyWon || 10000)));
   if (s.money === 'won') s.startChips = s.buyWon;
   s.sb = Math.max(1, int(src.sb, base.sb));
   s.bb = Math.max(s.sb, int(src.bb, base.bb));
@@ -110,7 +114,8 @@ function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
   s.minPlayers = Math.min(s.maxPlayers, s.minPlayers);
   if (s.money === 'won' && (s.mode === 'tournament' || s.game === 'omok')) s.money = 'chips'; // 실제 금액은 일반 게임만
   if (s.money === 'won') {
-    s.rebuyAmount = s.buyWon; s.rebuyFlex = false;
+    // 원 방 리바인: 방장 설정과 상관없이 각자 1원~2만 원 중에서 골라요 (기본값은 1인 금액, 2만 원 넘으면 2만 원) · 5만 원 상한에 걸리면 남은 만큼만
+    s.rebuyFlex = true; s.rebuyLo = 1; s.rebuyHi = WON_REBUY; s.rebuyAmount = Math.min(s.buyWon, WON_REBUY);
     s.settlePer = 1; s.settleValue = 1; s.settleUnit = '원';
   }
   if (s.mode === 'tournament') {
@@ -322,6 +327,7 @@ class Room {
       // 늦은 참가(또는 탈락 후 다시 참가): 시작 칩으로
       const again = this.tourney.busted.includes(p.id) || (p.totalBuyIn || 0) > 0;
       if (again && (p.rebuys || 0) >= this.settings.rebuyMax) return false;
+      if (again && this.capLeft(p) < this.settings.startChips) return false;
       if (again) p.rebuys = (p.rebuys || 0) + 1;
       this.tourney.busted = this.tourney.busted.filter((x) => x !== p.id);
       p.stack = this.settings.startChips;
@@ -1469,11 +1475,32 @@ class Room {
     }
   }
 
+  // ── 실제 돈 상한 ──
+  /** 칩 1개가 몇 원인지 (원 방 = 1, 게임머니 방은 정산 환산이 원 단위일 때만, 아니면 0 = 상한 없음) */
+  wonPerChip() {
+    const s = this.settings;
+    if (this.wallet || this.practice) return 0;
+    if (s.money === 'won') return 1;
+    if (!(s.settleValue > 0) || !(s.settlePer > 0)) return 0;
+    const unit = String(s.settleUnit || '').replace(/s/g, '');
+    const k = unit === '' || unit === '원' ? 1 : unit === '천원' ? 1000 : unit === '만원' ? 10000 : 0;
+    return k ? (s.settleValue * k) / s.settlePer : 0;
+  }
+  /** 상한까지 더 넣을 수 있는 칩 (상한 없는 방은 Infinity) */
+  capLeft(p) {
+    const r = this.wonPerChip();
+    if (!r || !p || p.isBot) return Infinity;
+    const used = (p.totalBuyIn || 0) + (p.pendingRebuy || 0) + (p.pendingAdd || 0);
+    return Math.max(0, Math.floor(WON_CAP / r + 1e-9) - used);
+  }
+  capMsg() { return `한 사람당 최대 ${WON_CAP.toLocaleString()}원까지만 넣을 수 있어요 (시작 금액 + 리바인 + 칩 추가)`; }
+
   // ── 리바인 ──────────────────────────────────────────
   canRebuy(p) {
     const s = this.settings;
     if (!s.rebuyEnabled || this.phase !== 'playing' || p.role !== 'player') return false;
     if (p.rebuys >= s.rebuyMax || p.pendingRebuy > 0) return false;
+    if (this.capLeft(p) <= 0) return false;
     if (this.revealing) return false; // 결과 공개 전에는 칩 상태를 드러내지 않는다
     if (this.isTournament) return this.reentryOpen() && this.effectiveStack(p) === 0; // 토너먼트 리바이: 다 잃었을 때만
     return this.effectiveStack(p) < s.startChips / 2; // 시작 칩의 절반 미만(0 포함)일 때
@@ -1491,13 +1518,15 @@ class Room {
     if (!this.settings.rebuyEnabled) throw new RoomError('이 방은 리바인이 꺼져 있어요');
     if (p.rebuys >= this.settings.rebuyMax) throw new RoomError(`리바인은 최대 ${this.settings.rebuyMax}번까지예요`);
     if (p.pendingRebuy > 0) throw new RoomError('이미 신청했어요. 다음 판부터 적용돼요');
+    if (this.capLeft(p) <= 0) throw new RoomError(this.capMsg());
     if (!this.canRebuy(p)) throw new RoomError(this.isTournament ? '리바이는 칩을 다 잃었을 때, 리바이 마감 전까지만 할 수 있어요' : '칩이 시작 칩의 절반보다 적을 때만 리바인할 수 있어요');
     p.rebuys += 1;
     if (this.tourney) this.tourney.busted = this.tourney.busted.filter((x) => x !== p.id);
     const s = this.settings;
     const want = Math.round(Number(amount));
     // 각자 정하기 방: 정한 범위 안의 금액만 (범위 밖·이상한 값이면 기본 금액)
-    p.pendingRebuy = s.rebuyFlex && !this.isTournament && Number.isFinite(want) && want >= s.rebuyLo && want <= s.rebuyHi ? want : s.rebuyAmount;
+    const cap = this.capLeft(p);
+    p.pendingRebuy = Math.min(cap, s.rebuyFlex && !this.isTournament && Number.isFinite(want) && want >= s.rebuyLo && want <= s.rebuyHi ? want : s.rebuyAmount); // 상한까지 남은 만큼만
     p.sittingOut = false;
     this.pushFeed(`${p.name}님 리바인 ${p.pendingRebuy.toLocaleString()} 신청 (${p.rebuys}/${s.rebuyMax}) · 다음 판부터 적용`);
     this.maybeStartWaitingHand();
@@ -1507,13 +1536,14 @@ class Room {
   // ── 칩 추가: 리바인 횟수 안에서 (칩이 남아 있어도 언제든) ──
   // 리바인 1번 = 리바인 금액만큼. 남은 횟수가 되면 한 번에 여러 번치를 묶어서 추가할 수 있다
   // (예: 리바인 금액 1만 · 3번 남음 → 한 번에 최대 3만 · 2만 추가 = 리바인 2번 사용). 대기 중에 더 신청하면 금액이 합쳐진다
-  addonLimit() { const s = this.settings; return s.rebuyFlex && s.money !== 'won' ? s.rebuyHi : s.rebuyAmount; }
+  addonLimit() { const s = this.settings; return s.rebuyFlex ? s.rebuyHi : s.rebuyAmount; }
   addonLeftFor(p) { return Math.max(0, this.settings.rebuyMax - (p.rebuys || 0)); }
   canAddon(p) {
     const s = this.settings;
     if (!s.rebuyEnabled || this.phase !== 'playing' || this.isTournament || this.wallet || this.practice || s.game === 'omok') return false;
     if (!p || p.isBot || p.role !== 'player' || p.leaving) return false;
     if (this.addonLeftFor(p) <= 0) return false;
+    if (this.capLeft(p) <= 0) return false;
     if (this.revealing) return false;
     return this.effectiveStack(p) + (p.pendingRebuy || 0) + (p.pendingAdd || 0) > 0; // 다 잃었으면 리바인 버튼으로 (리바인 신청 뒤에는 더 추가 가능)
   }
@@ -1523,12 +1553,15 @@ class Room {
     const s = this.settings;
     if (!s.rebuyEnabled) throw new RoomError('이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요 (방장이 설정에서 켤 수 있어요)');
     if ((p.rebuys || 0) >= s.rebuyMax) throw new RoomError(`리바인 ${s.rebuyMax}번을 다 써서 더 추가할 수 없어요`);
+    if (this.capLeft(p) <= 0) throw new RoomError(this.capMsg());
     if (!this.canAddon(p)) throw new RoomError(p.role !== 'player' ? '자리에 앉아 있어야 칩을 추가할 수 있어요' : this.effectiveStack(p) <= 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요');
     const lim = this.addonLimit();
-    const lo = s.rebuyFlex && s.money !== 'won' ? Math.min(s.rebuyLo, lim) : 1;
+    const lo = s.rebuyFlex ? Math.min(s.rebuyLo, lim) : 1;
     const want = Math.floor(Number(amount));
     if (!Number.isFinite(want) || want < 1) throw new RoomError('추가할 칩을 골라 주세요');
     const left = this.addonLeftFor(p);
+    const cap = this.capLeft(p);
+    if (want > cap) throw new RoomError(`${this.capMsg()} · 지금은 ${cap.toLocaleString()}까지 추가할 수 있어요`);
     if (want > lim * left) throw new RoomError(`남은 리바인 ${left}번으로 ${(lim * left).toLocaleString()}까지 추가할 수 있어요`);
     if (want < lo) throw new RoomError(`${lo.toLocaleString()} 이상 추가해 주세요`);
     const uses = Math.max(1, Math.ceil(want / lim)); // 리바인 금액 몇 번치인지
@@ -1796,9 +1829,10 @@ class Room {
         pendingRebuy: me.pendingRebuy,
         canRebuy: this.canRebuy(me),
         canAddon: this.canAddon(me),
-        addonLeft: this.canAddon(me) ? this.addonLimit() * this.addonLeftFor(me) : 0,
+        addonLeft: this.canAddon(me) ? Math.min(this.capLeft(me), this.addonLimit() * this.addonLeftFor(me)) : 0,
+        capLeft: Number.isFinite(this.capLeft(me)) ? this.capLeft(me) : null, // 5만 원 상한까지 남은 칩 (상한 없는 방은 null)
         addonPer: this.addonLimit(),
-        addonLo: this.settings.rebuyFlex && this.settings.money !== 'won' ? Math.min(this.settings.rebuyLo, this.addonLimit()) : 0,
+        addonLo: this.settings.rebuyFlex ? Math.min(this.settings.rebuyLo, this.addonLimit()) : 0,
         pendingAdd: me.pendingAdd || 0,
         buyIn: me.totalBuyIn || 0,
         addonTotal: me.addonTotal || 0,

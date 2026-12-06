@@ -275,7 +275,8 @@ test('돈 방식 · 실제 금액: 시작 칩 = 리바인 = 1인 금액, 정산�
   assert.equal(s.money, 'won');
   assert.equal(s.startChips, 20000);
   assert.equal(s.rebuyAmount, 20000);
-  assert.equal(s.rebuyFlex, false);
+  assert.equal(s.rebuyFlex, true); // 원 방은 각자 1원~2만 원 중 선택
+  assert.deepEqual([s.rebuyLo, s.rebuyHi], [1, 20000]);
   assert.deepEqual([s.settlePer, s.settleValue, s.settleUnit], [1, 1, '원']);
   const t = sanitizeSettings({ money: 'won', mode: 'tournament', startChips: 1500 });
   assert.equal(t.money, 'chips');
