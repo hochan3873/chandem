@@ -20,7 +20,7 @@ export function getPrefs() { return { ...prefs }; }
 export function setMuted(m) { prefs.muted = !!m; save(); applyVolume(); }
 export function setVolume(v) { prefs.volume = Math.max(0, Math.min(1, Number(v))); save(); applyVolume(); }
 export function setVoice(v) { prefs.voice = !!v; save(); }
-export function setRadio(v) { prefs.radio = !!v; save(); }
+export function setRadio(v) { prefs.radio = !!v; save(); if (!prefs.radio) stopClip(); }
 export function setMusic(on) { prefs.music = !!on; save(); applyMusic(); }
 export function setMusicVolume(v) { prefs.musicVolume = Math.max(0, Math.min(1, Number(v))); save(); applyMusic(); }
 // 친구들과 하는 방(사람 2명 이상): 음성(콜!·다이!)과 배경음악은 기본으로 끈다. 카드·칩·노크 같은 효과음은 그대로
@@ -575,8 +575,10 @@ export async function playClip(data, mime) {
       await new Promise((res) => {
         const src = ctx.createBufferSource(); src.buffer = buf;
         src.connect(radioNode()); src.onended = res; src.start();
+        clipStop = () => { try { src.stop(); } catch {} res(); };
         setTimeout(res, buf.duration * 1000 + 800);
       });
+      clipStop = null;
       duck(false);
       return;
     } catch { duck(false); /* 아래 audio 태그로 다시 시도 */ }
@@ -586,9 +588,12 @@ export async function playClip(data, mime) {
     const a = new Audio(url);
     a.volume = 1;
     duck(true);
-    await new Promise((res, rej) => { a.onended = res; a.onerror = () => rej(new Error('형식')); a.play().catch(rej); });
-  } finally { duck(false); URL.revokeObjectURL(url); }
+    await new Promise((res, rej) => { a.onended = res; a.onerror = () => rej(new Error('형식')); clipStop = () => { try { a.pause(); } catch {} res(); }; a.play().catch(rej); });
+  } finally { clipStop = null; duck(false); URL.revokeObjectURL(url); }
 }
+/** 지금 나오는 무전을 바로 끊는다 (음소거 버튼) */
+let clipStop = null;
+export function stopClip() { const f = clipStop; clipStop = null; if (f) f(); }
 function duck(on) {
   if (ducked === on) return;
   ducked = on;

@@ -83,3 +83,49 @@ test('원 방: 리바인 금액을 고르면 그만큼 · 2만 원 넘게는 안
   r2.clearAllTimers();
   room.clearAllTimers();
 });
+
+test('하루 상한: 같은 아이디는 방을 바꿔도 하루 5만 원까지 (내일 0시에 다시)', async () => {
+  const { createWonDaily } = require('../server/won-daily');
+  let T = Date.UTC(2026, 11, 7, 3); // 한국 12/07 낮 12시
+  const store = {};
+  const daily = createWonDaily({ now: () => T, kv: { get: async (k) => store[k] || null, set: async (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); } } });
+  await daily.ready;
+  const mk = (buyWon) => {
+    const { room, ps } = wonRoom({ buyWon });
+    room.daily = daily;
+    ps.forEach((p, i) => { p.userId = 'u' + i; });
+    return { room, ps };
+  };
+  // 방 A: 시작 3만 원
+  const A = mk(30000);
+  A.room.start(A.ps[0].id);
+  assert.equal(daily.used('u1'), 30000);
+  assert.equal(A.room.capLeft(A.ps[1]), 20000);
+  // 방 B: 시작 3만 원 → u1·u0·u2 모두 이미 3만 원을 씀 → 오늘 남은 2만 원으로는 못 앉음
+  const B = mk(30000);
+  assert.match(B.room.seatBlock(B.ps[1]), /하루|오늘/);
+  assert.throws(() => B.room.start(B.ps[0].id), /./); // 다 관전으로 → 사람이 모자라 시작 못 함
+  // 방 C: 시작 1만 원 → 앉을 수 있고, 리바인은 오늘 남은 1만 원까지만
+  const C = mk(10000);
+  C.room.start(C.ps[0].id);
+  assert.equal(daily.used('u1'), 40000);
+  assert.equal(C.room.capLeft(C.ps[1]), 10000);
+  assert.throws(() => C.room.addon(C.ps[1].id, 20000), /10,000/);
+  // 방 A 에서 남은 1만 원을 쓰면 방 C 에선 더 못 넣는다
+  A.room.spend(A.ps[1], 10000);
+  assert.equal(C.room.capLeft(C.ps[1]), 0);
+  assert.throws(() => C.room.addon(C.ps[1].id, 1000), /오늘/);
+  // 비회원(아이디 없음)은 방 안 5만 원 상한만
+  C.ps[2].userId = undefined;
+  assert.equal(C.room.capLeft(C.ps[2]), 40000);
+  // 저장 → 다시 켜도 이어짐
+  await daily.flush();
+  const again = createWonDaily({ now: () => T, kv: { get: async (k) => store[k] || null, set: async () => {} } });
+  await again.ready;
+  assert.equal(again.used('u1'), 50000);
+  // 한국 시간 다음 날 0시가 지나면 새로
+  T = Date.UTC(2026, 11, 7, 15, 1);
+  assert.equal(daily.used('u1'), 0);
+  assert.equal(again.used('u1'), 0);
+  for (const x of [A, B, C]) x.room.clearAllTimers();
+});
