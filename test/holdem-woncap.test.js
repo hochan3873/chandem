@@ -71,5 +71,15 @@ test('원 방: 리바인 금액을 고르면 그만큼 · 2만 원 넘게는 안
   room.rebuy(q.id, 30000); // 범위 밖이면 기본값(1인 금액 1만 원)
   assert.equal(q.pendingRebuy, 10000);
   assert.ok(room.addonLimit() <= 20000);
+  // 몰아 사기 안 됨: 2만 원 넘게 한 번에 못 삼
+  const { room: r2, ps: z } = wonRoom({ buyWon: 5000 });
+  r2.start(z[0].id);
+  z[1].stack = 10;
+  r2.rebuy(z[1].id, 40000);
+  assert.equal(z[1].pendingRebuy, 5000); // 범위 밖 → 기본값(1인 금액)
+  assert.throws(() => r2.addon(z[2].id, 30000), /2(0,000|만)/);
+  r2.addon(z[2].id, 20000);
+  assert.equal(z[2].pendingAdd, 20000);
+  r2.clearAllTimers();
   room.clearAllTimers();
 });

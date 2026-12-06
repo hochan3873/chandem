@@ -110,7 +110,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   }
   const app = express();
   const server = http.createServer(app);
-  const io = new Server(server, { pingInterval: 10000, pingTimeout: 8000, maxHttpBufferSize: 96 * 1024 });
+  const io = new Server(server, { pingInterval: 10000, pingTimeout: 8000, maxHttpBufferSize: 256 * 1024 }) // 무전(음성 토막 최대 240KB)가 들어오도록;
   app.disable('x-powered-by');
   app.use((req, res, next) => {
     res.set({
@@ -760,6 +760,18 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     socket.on('host:finish', handler(() => { const { room, pid } = ctx(); return room.finishAfter(pid); }));
     socket.on('host:finishCancel', handler(() => { const { room, pid } = ctx(); room.cancelFinish(pid); }));
     socket.on('room:chat', handler((d) => { const { room, pid } = ctx(); room.say(pid, d.text); }));
+    // 무전: 누르고 말한 음성 한 토막을 같은 방의 다른 사람에게 바로 넘긴다 (저장 안 함)
+    socket.on('voice:send', (payload, ack) => {
+      try {
+        const d = payload || {};
+        const data = d.data;
+        const bytes = Buffer.isBuffer(data) ? data.length : data instanceof ArrayBuffer ? data.byteLength : 0;
+        const { room, pid } = ctx();
+        const out = room.voice(pid, { mime: d.mime, ms: d.ms, bytes });
+        socket.to('room:' + room.code).emit('voice', { ...out, data });
+        reply(ack, { ok: true });
+      } catch (e) { fail(ack, e); }
+    });
     socket.on('game:show', handler((d) => { const { room, pid } = ctx(); room.showCards(pid, d && d.which); }));
     socket.on('game:rabbit', handler(() => { const { room, pid } = ctx(); room.rabbitHunt(pid); }));
     socket.on('room:history', handler(() => { const { room } = ctx(); return room.historyView(); }));

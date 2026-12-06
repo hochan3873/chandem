@@ -6,6 +6,7 @@ import { bestHand } from './evaluator.js';
 import * as P from './platform.js';
 import * as gws from './settings.js';
 import * as RK from './ranks.js';
+import * as radio from './radio.js';
 
 /* global io */
 const $app = document.getElementById('app');
@@ -362,7 +363,7 @@ function openIosInstall() {
 // ── 설치 안내 (아이폰 사파리 · 안드로이드 크롬) — 탭으로 둘 다 자세히 ──
 const IS_ANDROID = /Android/i.test(UA);
 function androidStepsHTML() {
-  return `${S.fromKakao && IS_ANDROID ? '<div class="ios-pre ko-hello"><b>카카오톡에서 크롬으로 넘어왔어요</b><p class="small">앱을 깔아 두면 다음부터는 카톡 링크를 눌러도 <b>앱으로 전체 화면</b>에서 열려요. 아래 <b>「지금 설치하기」</b>를 누르거나 순서대로 해 주세요.</p></div>' : ''}<ol class="ios-steps and-steps">
+  return `${S.fromKakao && IS_ANDROID ? '<div class="ios-pre ko-hello"><b>카카오톡에서 브라우저로 넘어왔어요</b><p class="small">앱을 깔아 두면 다음부터는 카톡 링크를 눌러도 <b>앱으로 전체 화면</b>에서 열려요. 아래 <b>「지금 설치하기」</b>를 누르거나 순서대로 해 주세요.</p></div>' : ''}<ol class="ios-steps and-steps">
     <li><div class="ios-shot ios-shot-bar and-bar"><span class="ios-bar"><i class="ios-addr"></i><b class="ios-hl">⋮</b></span></div>
       <p><b>①</b> <b>크롬</b>으로 이 페이지를 열고, 주소창 오른쪽 <b>⋮</b>(점 세 개)를 눌러요</p>
       <p class="muted tiny">카카오톡에서 열었다면 오른쪽 아래 <b>⋮ → 「다른 브라우저로 열기」 → 크롬</b> · 삼성 인터넷은 아래 <b>≡ → 「현재 페이지 추가」 → 「홈 화면」</b></p></li>
@@ -1887,7 +1888,8 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   const pid = el.dataset.id || el.dataset.pid;
   const p = S.state.players.find((x) => x.id === pid);
-  RK.openPlayerCard({ game: gameOf(S.state), code: S.state.room.code, pid, name: p && p.name, extra: p ? roomStatsHTML(p, S.state) : '' });
+  const canKick = p && S.state.me && S.state.room.hostId === S.state.me.id && p.id !== S.state.me.id;
+  RK.openPlayerCard({ game: gameOf(S.state), code: S.state.room.code, pid, name: p && p.name, extra: (p ? roomStatsHTML(p, S.state) : '') + (canKick ? `<div class="pc-kick"><button class="btn btn-sm btn-outline danger" type="button" data-kick="${esc(p.id)}">방에서 내보내기${p.isBot || p.connected ? '' : ' · 연결 끊김'}</button></div>` : '') });
 });
 
 function roomStatsHTML(p, st) {
@@ -1963,6 +1965,15 @@ socket.on('emote', (e) => {
   setTimeout(() => el.remove(), 2400);
   sound.play('pop');
   if (def[3]) setTimeout(() => sound.play(def[3]), 120);
+});
+
+// 무전(누르고 말하기): 홀덤 테이블 아래 도구줄의 '무전' 버튼
+radio.init({
+  socket, emit, toast,
+  vibrate: (ms) => gws.vibrate(ms),
+  canHear: (v) => S.view === 'room' && sound.getPrefs().radio !== false && !(S.muted && S.muted.has(v.id)) && !(S.state && S.state.me && S.state.me.id === v.id),
+  seatEl: (id) => document.querySelector(`.seat[data-id="${id}"] .seat-av`) || document.querySelector(`.seat[data-id="${id}"]`),
+  fxLayer: () => fxLayer(),
 });
 
 // 홀덤 앱 설치 막대: 설치하기 전까지 방 밖 화면 아래에 늘 보인다
@@ -2050,7 +2061,7 @@ function openChat() {
     const m = (S.state.chat || []).find((x) => x.id === b.dataset.mute);
     setMute(b.dataset.mute, true);
     list.innerHTML = chatListHTML(S.state); syncChatMini();
-    toast(`${m ? m.name : '그 사람'}님의 채팅·표정을 가렸어요 (메뉴 → 참가자에서 다시 보기)`, 'info');
+    toast(`${m ? m.name : '그 사람'}님의 채팅·표정·무전을 가렸어요 (메뉴 → 참가자에서 다시 보기)`, 'info');
   });
   // 키보드가 올라오면 채팅 창도 같이 올린다
   const vv = window.visualViewport;
@@ -2327,7 +2338,7 @@ const GAME_INFO = {
   seotda: { name: '섯다', icon: '', sub: '화투 두 장 · 광땡 · 땡잡이', tag: '두 장의 화투로 끗발 대결, 기세로 밀어붙여라' },
   omok: { name: '오목', icon: '', sub: '1:1 대국 · AI · 티어', tag: '다섯 알을 먼저 잇는 사람이 승리' },
   // 강성구 키우기: 따로 있는 사이트(Vercel)로 이동 · 같은 탭 (뒤로 가기로 게임월드에 돌아옴)
-  sunggu: { name: '강성구 키우기', icon: '', sub: '외모 65세 서울역 거지 강성구를 28세 존잘로! 육성 시뮬 · 결말 86개 · 게임월드 계정 랭킹', tag: '외모 65세 서울역 거지 강성구를 28세 존잘로!', href: 'https://sunggu-game.vercel.app' },
+  sunggu: { name: '강성구 키우기', icon: '', sub: '외모 65세 서울역 거지 강성구를 28세 존잘로! 육성 시뮬 · 결말 88개 · 게임월드 계정 랭킹', tag: '외모 65세 서울역 거지 강성구를 28세 존잘로!', href: 'https://sunggu-game.vercel.app' },
 };
 const GAME_RULES = {
   holdem: '<p>각자 카드 2장을 받고, 바닥에 5장이 차례로 깔려요. 7장 중 가장 좋은 5장으로 족보를 겨뤄요.</p><p>베팅: 체크(넘기기) · 콜(따라가기) · 레이즈(올리기) · 폴드(포기) · 올인</p><p>토너먼트는 시간마다 블라인드가 올라가고, 칩을 다 잃으면 탈락해요.</p>',
@@ -3257,23 +3268,42 @@ function openAddonModal(st) {
     };
   });
 }
-// 리바인 금액 고르기 (방장이 '각자 정하기'를 켠 방)
+// 리바인 금액 고르기: '각자 정하기' 방 · 또는 리바인이 2번 이상 남은 일반 방(몰아서 한 번에)
+function rebuyPickable(st) {
+  const s = st.room.settings;
+  if (s.mode === 'tournament' || st.room.practice || st.room.wallet) return false;
+  return s.rebuyFlex || (st.me && s.rebuyMax - st.me.rebuys > 1);
+}
 function openRebuyPick(st) {
   const s = st.room.settings;
-  const me = st.me || {};
+  const me = st.me;
   const won = s.money === 'won';
-  const hi = Math.max(1, me.capLeft != null ? Math.min(s.rebuyHi, me.capLeft) : s.rebuyHi); // 5만 원 상한까지 남은 만큼
-  const step = won ? (hi >= 1000 ? 1000 : 1) : Math.max(1, s.bb || 1);
-  const lo = Math.min(hi, won ? Math.max(s.rebuyLo, step) : s.rebuyLo);
+  const realLeft = Math.max(1, s.rebuyMax - (me ? me.rebuys : 0));
+  const left = won ? 1 : realLeft; // 실제 돈 방은 몰아 사기 없이 1번에 1원~2만 원
+  const flex = s.rebuyFlex;
+  const per = flex ? s.rebuyHi : s.rebuyAmount;
+  const cap = me && me.capLeft != null ? me.capLeft : Infinity; // 한 사람 합계 5만 원 상한까지 남은 만큼
+  const hi = Math.max(1, Math.min(per * Math.min(left, 99), cap));
+  const lo0 = flex ? s.rebuyLo : s.rebuyAmount;
+  const bbStep = Math.max(1, s.bb || 1);
+  const step = won ? (hi >= 1000 ? 1000 : 1) : per % bbStep === 0 && lo0 % bbStep === 0 ? bbStep : 1;
+  const lo = Math.min(hi, won ? Math.max(lo0, step) : lo0);
+  const unit = won ? '원' : '칩';
   const start = Math.min(hi, Math.max(lo, s.rebuyAmount));
+  const mult = left >= 99 ? [1, 2, 3, 5] : [...new Set([1, 2, 3, left].filter((k) => k >= 1 && k <= left))];
+  const quick = [...new Set(won ? [5000, 10000, 20000, hi] : [...(flex ? [lo] : []), ...mult.map((k) => per * k)])].filter((v) => v >= lo && v <= hi).slice(0, 5);
+  const usesOf = (v) => Math.max(1, Math.ceil(v / per));
   openModal('리바인 금액', `<div class="rebuy-pick">
-    <p class="muted small">${fmt(lo)} ~ ${fmt(hi)} 사이에서 골라요 · 다음 판부터 적용돼요</p>
-    <div class="rp-amt"><b id="rp-v">${fmt(start)}</b> ${won ? '원' : '칩'}</div>
+    <p class="muted small">${won ? `리바인 1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 중 골라요 · 한 사람이 넣는 돈은 합계 최대 5만 원` : `리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요`}</p>
+    <div class="rp-amt"><b id="rp-v">${fmt(start)}</b> ${unit}</div>
+    <p class="small center" id="rp-use"></p>
     <input type="range" id="rp-r" min="${lo}" max="${hi}" step="${step}" value="${start}">
-    <div class="rp-quick">${[['최소', lo], ['기본', s.rebuyAmount], ['최대', hi]].filter(([, v]) => v >= lo && v <= hi).map(([t, v]) => `<button type="button" class="btn btn-sm btn-outline" data-rp="${v}">${t} ${fmt(v)}</button>`).join('')}</div>
+    <div class="rp-quick">${quick.map((v) => `<button type="button" class="btn btn-sm btn-outline" data-rp="${v}">${fmt(v)}${v > per ? ` · ${usesOf(v)}번` : ''}</button>`).join('')}</div>
+    <p class="muted tiny">다음 판부터 적용돼요 · 정산표에서 내 바이인에 더해져요</p>
     <button class="btn btn-gold btn-lg" id="rp-go" type="button">리바인 신청</button></div>`, (b) => {
-    const r = b.querySelector('#rp-r'); const v = b.querySelector('#rp-v');
-    const set = (x) => { r.value = x; v.textContent = fmt(Number(r.value)); };
+    const r = b.querySelector('#rp-r'); const v = b.querySelector('#rp-v'); const u = b.querySelector('#rp-use');
+    const set = (x) => { r.value = x; const n = Number(r.value); v.textContent = fmt(n); const k = usesOf(n); u.innerHTML = won ? `리바인 1번 사용 · 더 넣을 수 있는 돈 ${fmt(Math.max(0, cap - n))}원${realLeft >= 99 ? '' : ` · 남는 리바인 ${realLeft - 1}번`}` : `리바인 <b>${k}번</b> 사용${left >= 99 ? '' : ` · 남는 리바인 ${left - k}번`}`; };
+    set(start);
     r.oninput = () => set(r.value);
     b.querySelectorAll('[data-rp]').forEach((q) => { q.onclick = () => set(q.dataset.rp); });
     b.querySelector('#rp-go').onclick = () => { const a = Number(r.value); closeModal(); doRebuy(a); };
@@ -3320,7 +3350,7 @@ function playerRowHTML(p, st, isHost) {
     <div class="grow"><b>${esc(p.name)}</b>${RK.badgeHTML(p.id)}${P.masterBadge(p.master)}${me ? ' <span class="muted small">(나)</span>' : ''}
       ${st.room.phase === 'playing' && p.role === 'player' ? `<div class="muted small">칩 ${fmt(p.stack)}${p.rebuys ? ` · 리바인 ${p.rebuys}회` : ''}</div>` : ''}</div>
     <div class="badges">${statusBadges(p, st)}</div>
-    ${isHost && !me ? `<button class="icon-btn" data-pmenu="${p.id}" aria-label="${esc(p.name)} 관리">⋯</button>` : ''}
+    ${isHost && !me ? `<button class="btn btn-sm btn-outline danger kick-btn" type="button" data-kick="${esc(p.id)}">내보내기</button>${p.isBot ? '' : `<button class="icon-btn" data-pmenu="${p.id}" aria-label="${esc(p.name)} 관리">⋯</button>`}` : ''}
   </div>`;
 }
 
@@ -3332,17 +3362,33 @@ function bindPlayerMenus(root) {
       openModal(`${p.name}님 관리`, `
         <div class="stack">
           ${p.isBot ? '' : '<button class="btn btn-outline" data-act="transfer">방장 넘기기</button>'}
-          <button class="btn btn-outline danger" data-act="kick">방에서 내보내기</button>
+          <button class="btn btn-outline danger" type="button" data-kick="${esc(p.id)}">방에서 내보내기</button>
         </div>`, (body) => {
         const tr = body.querySelector('[data-act="transfer"]');
         if (tr) tr.onclick = async () => { const r = await emit('host:transfer', { id: p.id }); if (r.ok) { toast('방장을 넘겼어요', 'ok'); closeModal(); } };
-        body.querySelector('[data-act="kick"]').onclick = async () => {
-          if (!confirm(`${p.name}님을 내보낼까요?`)) return;
-          const r = await emit('host:kick', { id: p.id }); if (r.ok) closeModal();
-        };
       });
     };
   });
+}
+
+// 방장: 내보내기 버튼 (참가자 줄 · 자리를 눌러 뜨는 선수 카드 · 메뉴의 「내보내기」 어디서 눌러도 같은 처리)
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-kick]');
+  if (!b || !S.state) return;
+  e.preventDefault();
+  const p = S.state.players.find((x) => x.id === b.dataset.kick);
+  if (!p) { toast('이미 나간 사람이에요', 'info'); return; }
+  if (!confirm(`${p.name}님을 방에서 내보낼까요?${p.connected || p.isBot ? '' : ' (지금 연결이 끊긴 상태예요)'}`)) return;
+  const r = await emit('host:kick', { id: p.id });
+  if (r && r.ok) { toast(`${p.name}님을 내보냈어요`, 'ok'); if (b.closest('#modal-root')) closeModal(); }
+});
+function openKickModal() {
+  const st = S.state;
+  const others = st.players.filter((p) => !p.leaving && (!st.me || p.id !== st.me.id));
+  openModal('방에서 내보내기', others.length
+    ? `<p class="muted small">잘못 들어온 사람 · 연결이 끊긴 채 남은 사람을 정리할 수 있어요. 내보낸 사람도 방 코드로 다시 들어올 수 있어요.</p>
+      <div class="plist">${others.sort((a, b) => (a.connected ? 1 : 0) - (b.connected ? 1 : 0)).map((p) => playerRowHTML(p, st, true)).join('')}</div>`
+    : '<p class="muted">나 말고 다른 참가자가 없어요</p>', (body) => bindPlayerMenus(body));
 }
 
 function openSettingsModal() {
@@ -3423,6 +3469,7 @@ function openSoundModal() {
     <div class="form">
       <label class="switch"><input type="checkbox" id="snd-mute" ${p.muted ? 'checked' : ''}><span>음소거</span></label>
       <label class="switch"><input type="checkbox" id="snd-voice" ${p.voice ? 'checked' : ''}><span>콜·다이 음성 듣기</span></label>
+      <label class="switch"><input type="checkbox" id="snd-radio" ${p.radio !== false ? 'checked' : ''}><span>친구 무전 듣기 <small class="muted">(홀덤 · 효과음 음소거와 따로)</small></span></label>
       <label class="field"><span>효과음·음성 볼륨 <b id="vol-val">${Math.round(p.volume * 100)}%</b></span>
         <input type="range" id="snd-vol" min="0" max="100" value="${Math.round(p.volume * 100)}"></label>
       <label class="switch"><input type="checkbox" id="snd-music" ${p.music ? 'checked' : ''}><span>배경음악 듣기</span></label>
@@ -3436,6 +3483,7 @@ function openSoundModal() {
     </div>`, (body) => {
     body.querySelector('#snd-mute').onchange = (e) => { sound.setMuted(e.target.checked); updateSoundIcon(); };
     body.querySelector('#snd-voice').onchange = (e) => sound.setVoice(e.target.checked);
+    body.querySelector('#snd-radio').onchange = (e) => sound.setRadio(e.target.checked);
     body.querySelector('#snd-vol').oninput = (e) => { sound.setVolume(e.target.value / 100); body.querySelector('#vol-val').textContent = e.target.value + '%'; };
     body.querySelector('#snd-music').onchange = (e) => { sound.unlock(); sound.setMusic(e.target.checked); };
     body.querySelector('#snd-friend').onchange = (e) => { sound.unlock(); sound.setFriendLoud(e.target.checked); };
@@ -3727,7 +3775,7 @@ function renderBanner(st) {
   el.querySelectorAll('[data-approve]').forEach((b) => { b.onclick = () => emit('host:approve', { id: b.dataset.approve, ok: true }); });
   el.querySelectorAll('[data-reject]').forEach((b) => { b.onclick = () => emit('host:approve', { id: b.dataset.reject, ok: false }); });
   const rb = el.querySelector('#rebuy-btn');
-  if (rb) rb.onclick = () => (st.room.settings.rebuyFlex && st.room.settings.mode !== 'tournament' && !st.room.practice ? openRebuyPick(st) : doRebuy());
+  if (rb) rb.onclick = () => (rebuyPickable(st) ? openRebuyPick(st) : doRebuy());
   const tf = el.querySelector('#to-final');
   if (tf && tn && tn.mtt) tf.onclick = () => goFinalTable(tn.mtt.mainCode);
   el.querySelectorAll('[data-bvote]').forEach((b) => { b.onclick = () => emit('game:blindVote', { yes: b.dataset.bvote === '1' }); });
@@ -4267,8 +4315,10 @@ function renderMe(st) {
     const spec = me.role === 'spectator' && !mp.cards;
     el.innerHTML = `${spec ? `<div class="me-spec2">${mp.seatRequest ? '방장이 자리 요청을 확인하고 있어요' : canSitNow(st) ? '관전 중 · <b>빈자리를 누르면 앉아요</b>' : '관전 중'}</div>` : ''}
       <button type="button" class="chat-mini" id="chat-mini" aria-label="채팅 열기">${chatMiniHTML(st)}</button>
+      <button type="button" class="tool-btn radio-btn" id="radio-btn" aria-label="누르고 있는 동안 무전으로 말하기">${radio.MIC}<span>무전</span></button>
       <button type="button" class="tool-btn" id="emote-btn" aria-label="감정 표현 보내기">${emoteImg('goodfold')}<span>표정</span></button>
       <button type="button" class="tool-btn" id="chat-btn" aria-label="채팅">${TI.chat}<span>채팅</span><span class="dot" hidden></span></button>`;
+    radio.syncButton();
     syncChatFab();
     return;
   }
@@ -4749,6 +4799,7 @@ function openMenuModal() {
   const host = [];
   if (isHost) {
     if (!st.room.tournament && g !== 'omok') host.push(tile('settings', 'gear', playing ? '설정 바꾸기' : '방 설정', playing ? '리바인·칩 추가·시간' : ''));
+    if (st.players.some((p) => !p.leaving && p.id !== me.id)) host.push(tile('kick', 'door', '내보내기', st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id) ? '연결 끊긴 사람 있음' : '잘못 들어온 사람', st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id) ? 'warn' : ''));
     if (cashGame && !st.room.blindVote) host.push(tile('blinds', 'up', g === 'seotda' ? '판돈 올리기' : '블라인드 올리기', '모두 동의하면'));
     if (cashGame) {
       if (st.room.finalLeft) { host.push(tile('end', 'flag', '지금 끝내기', '바로 정산', 'warn')); host.push(tile('finishCancel', 'play', '끝내기 취소')); }
@@ -4791,8 +4842,9 @@ function openMenuModal() {
         if (m === 'chart') { closeModal(); document.getElementById('chart-btn') ? document.getElementById('chart-btn').click() : openModal('족보표', handChartHTML(), null, { wide: true }); return; }
         if (m === 'hist') { openHistory(); return; }
         if (m === 'settings') { openSettingsModal(); return; }
+        if (m === 'kick') { openKickModal(); return; }
         if (m === 'addon') { if (me.canAddon) openAddonModal(S.state); else toast(me.pendingAdd ? `칩 추가 +${fmt(me.pendingAdd)} 대기 중 · 다음 판부터 들어가요` : '지금은 칩을 추가할 수 없어요', 'info'); return; }
-        if (m === 'rebuy') { closeModal(); const s2 = S.state.room.settings; if (s2.rebuyFlex && s2.mode !== 'tournament') openRebuyPick(S.state); else doRebuy(); return; }
+        if (m === 'rebuy') { closeModal(); if (rebuyPickable(S.state)) openRebuyPick(S.state); else doRebuy(); return; }
         if (m === 'fullscreen') { closeModal(); toggleFullscreen(); return; }
         if (m === 'orient') { closeModal(); toggleOrient(); return; }
         if (m === 'install') { openInstallGuide(); return; }
@@ -5446,7 +5498,8 @@ P.init({
 function kakaoOutUrl() {
   const u = new URL(location.href);
   u.searchParams.set('from', 'kakao');
-  if (IS_ANDROID) return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;end`;
+  // 안드로이드: 브라우저를 콕 집지 않고 '이 주소를 여는 앱'으로 → 찬덤 앱이 깔려 있으면 앱이 바로 열리고, 없으면 기본 브라우저(대부분 크롬)
+  if (IS_ANDROID) return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;S.browser_fallback_url=${encodeURIComponent(u.toString())};end`;
   return `kakaotalk://web/openExternal?url=${encodeURIComponent(u.toString())}`;
 }
 function kakaoOut() {
@@ -5458,10 +5511,10 @@ function kakaoOut() {
   el.id = 'kakao-out'; el.className = 'kakao-out';
   el.innerHTML = `<div class="ko-card">
     <img src="/img/${HOLDEM_APP ? 'holdem' : 'gw2'}-icon-192.png" alt="" width="64" height="64">
-    <h2>${name}로 여는 중이에요</h2>
+    <h2>${IS_ANDROID ? '앱(없으면 크롬)으로' : `${name}로`} 여는 중이에요</h2>
     <p>카카오톡 안에서는 <b>앱 설치가 안 되고</b> 화면이 꺼지면 게임이 자주 끊겨요. 그래서 <b>${name}</b>로 옮겨서 열어요.</p>
-    <button class="btn btn-gold btn-lg" type="button" data-ko="go">${name}로 열기</button>
-    <p class="muted tiny">안 넘어가면 ${IS_IOS ? '오른쪽 아래 <b>⋯</b> → <b>「다른 브라우저로 열기」</b>' : '오른쪽 아래 <b>⋮</b> → <b>「다른 브라우저로 열기」 → 크롬</b>'}${IS_ANDROID ? ' · 크롬이 없으면 위 버튼을 누르면 설치 화면(플레이 스토어)으로 가요' : ''}</p>
+    <button class="btn btn-gold btn-lg" type="button" data-ko="go">${IS_ANDROID ? '앱 · 브라우저로 열기' : `${name}로 열기`}</button>
+    <p class="muted tiny">안 넘어가면 ${IS_IOS ? '오른쪽 아래 <b>⋯</b> → <b>「다른 브라우저로 열기」</b>' : '오른쪽 아래 <b>⋮</b> → <b>「다른 브라우저로 열기」 → 크롬</b>'}${IS_ANDROID ? ' · 찬덤 앱이 깔려 있으면 앱이 바로 열려요' : ''}</p>
     <button class="btn btn-ghost btn-sm" type="button" data-ko="copy">링크 복사</button>
     <button class="btn btn-ghost btn-sm ko-stay" type="button" data-ko="stay">그냥 카카오톡에서 할게요</button>
   </div>`;

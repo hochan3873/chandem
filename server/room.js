@@ -40,6 +40,7 @@ const DEFAULT_SETTINGS = {
 const HOST_GRACE_MS = 30 * 1000;      // 방장 연결이 이만큼 끊기면 권한 이전
 const AWAY_SKIP_MS = 60 * 1000;       // 이만큼 끊긴 사람은 다음 판에서 제외(자리 비움)
 const AWAY_KICK_MS = 5 * 60 * 1000;   // 친구 방: 자리 비움·연결 끊김이 이만큼 이어지면 판이 끝날 때 방에서 내보냄
+const LOBBY_DROP_MS = 2 * 60 * 1000;  // 대기실: 연결이 이만큼 끊긴 사람은 방에서 뺀다 (다른 사람이 접속해 있을 때만 · 다시 들어오면 됨)
 const AWAY_ACT_MS = 8 * 1000;
 const PHASE_MS = 10 * 1000;           // 세 장 섯다: 공개할 카드 · 두 장 고르기 시간         // 자리 비움인데 화면은 켜져 있으면: 차례에 8초 동안 직접 할 수 있게 기다린다
 const RESULT_DELAY = { fold: 4500, showdown: 8000 };   // (기본값) 결과를 보여준 뒤 다음 판까지 — 방 설정 resultSeconds 가 우선
@@ -53,6 +54,12 @@ const HISTORY_MAX = 40;               // 핸드 기록 보관 판 수
 /** 'As' → 'A♠' (기록용 글) */
 const cardTxt = (c) => (c ? (c[0] === 'T' ? '10' : c[0]) + ({ s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || '') : '');
 const EMOTE_GAP_MS = 1500;
+// 무전(누르고 말하기): 한 번에 최대 길이 · 파일 크기 · 1분에 말할 수 있는 총 시간
+const VOICE_MAX_MS = 12000;
+const VOICE_MAX_BYTES = 240 * 1024;
+const VOICE_GAP_MS = 1200;
+const VOICE_PER_MIN_MS = 45000;
+const VOICE_MIMES = ['audio/mp4', 'audio/webm', 'audio/ogg', 'audio/aac', 'audio/mpeg'];
 const BLIND_VOTE_MS = 60 * 1000;
 const FINAL_HANDS = 3;                // 방장이 게임 끝내기를 누르면 이만큼 더 하고 자동 정산      // 블라인드 변경 투표: 이 시간 안에 모두 동의해야 바뀜
 
@@ -431,6 +438,29 @@ class Room {
     if (t - (this.emoteAt[id] || 0) < EMOTE_GAP_MS) throw new RoomError('조금 있다가 다시 보내 주세요');
     this.emoteAt[id] = t;
     this.onEmote({ id, kind, name: p.name });
+  }
+
+  /** 무전 한 토막을 같은 방에 보내도 되는지 확인 (음성 자체는 저장하지 않고 바로 넘김) */
+  voice(id, { mime, ms, bytes } = {}) {
+    const p = this.get(id);
+    if (!p || p.leaving) throw new RoomError('참가자를 찾을 수 없어요');
+    const type = String(mime || '').split(';')[0].trim().toLowerCase();
+    if (!VOICE_MIMES.includes(type)) throw new RoomError('이 기기의 녹음 형식은 보낼 수 없어요');
+    bytes = Number(bytes) || 0;
+    if (bytes <= 0) throw new RoomError('녹음된 소리가 없어요');
+    if (bytes > VOICE_MAX_BYTES) throw new RoomError('무전이 너무 길어요');
+    ms = Math.round(Number(ms) || 0);
+    if (ms < 300) throw new RoomError('버튼을 누른 채로 말해 주세요');
+    ms = Math.min(ms, VOICE_MAX_MS);
+    const t = this.now();
+    this.voiceLog = this.voiceLog || {};
+    const log = (this.voiceLog[id] || []).filter((x) => t - x.at < 60000);
+    const last = log[log.length - 1];
+    if (last && t - last.at < VOICE_GAP_MS) throw new RoomError('조금 있다가 다시 말해 주세요');
+    if (log.reduce((a, x) => a + x.ms, 0) + ms > VOICE_PER_MIN_MS) throw new RoomError('무전을 너무 많이 했어요. 잠깐 쉬었다가 해 주세요');
+    log.push({ at: t, ms });
+    this.voiceLog[id] = log;
+    return { id, name: p.name, mime: String(mime).slice(0, 60), ms };
   }
 
   /** 판이 끝나면 봇이 가끔 감정 표현을 한다 */
@@ -828,7 +858,7 @@ class Room {
     this.hand = null;
     this.handPlayers = [];
     this.nextHandAt = null;
-    for (const p of this.players) p.ready = !!p.isBot;
+    for (const p of this.players) { p.ready = !!p.isBot; if (!p.isBot && !p.connected) this.scheduleLobbyDrop(p.id); }
     this.pushFeed('방장이 게임을 끝내고 대기실로 돌아왔어요');
     this.touch();
   }
@@ -934,7 +964,7 @@ class Room {
         p.stack += p.pendingRebuy;
         p.totalBuyIn += p.pendingRebuy;
         this.pushFeed(`${p.name}님 리바인 적용: +${p.pendingRebuy.toLocaleString()}`);
-        p.pendingRebuy = 0;
+        p.pendingRebuy = 0; p.pendingRebuyUses = 0;
       }
       if (p.pendingAdd > 0) {
         p.stack += p.pendingAdd;
@@ -1462,7 +1492,7 @@ class Room {
     this.nextHandAt = null;
     this.waiting = false;
     this.clearTimer('next');
-    for (const p of this.players) p.ready = !!p.isBot;
+    for (const p of this.players) { p.ready = !!p.isBot; if (!p.isBot && !p.connected) this.scheduleLobbyDrop(p.id); }
     this.touch();
   }
 
@@ -1520,15 +1550,23 @@ class Room {
     if (p.pendingRebuy > 0) throw new RoomError('이미 신청했어요. 다음 판부터 적용돼요');
     if (this.capLeft(p) <= 0) throw new RoomError(this.capMsg());
     if (!this.canRebuy(p)) throw new RoomError(this.isTournament ? '리바이는 칩을 다 잃었을 때, 리바이 마감 전까지만 할 수 있어요' : '칩이 시작 칩의 절반보다 적을 때만 리바인할 수 있어요');
-    p.rebuys += 1;
     if (this.tourney) this.tourney.busted = this.tourney.busted.filter((x) => x !== p.id);
     const s = this.settings;
     const want = Math.round(Number(amount));
-    // 각자 정하기 방: 정한 범위 안의 금액만 (범위 밖·이상한 값이면 기본 금액)
-    const cap = this.capLeft(p);
-    p.pendingRebuy = Math.min(cap, s.rebuyFlex && !this.isTournament && Number.isFinite(want) && want >= s.rebuyLo && want <= s.rebuyHi ? want : s.rebuyAmount); // 상한까지 남은 만큼만
+    // 일반 친구 방: 남은 리바인 횟수만큼 한 번에 몰아서 살 수 있다 (리바인 1번 = 리바인 금액(각자 정하기 방은 최대 금액)까지)
+    //  최소는 리바인 금액(각자 정하기 방은 최소 금액) · 범위 밖·이상한 값이면 기본 금액 1번
+    //  실제 돈 방은 1번에 1원~2만 원까지만 (몰아 사기 없음) · 한 사람 합계 5만 원 상한에 걸리면 남은 만큼만
+    const multi = !this.isTournament && !this.wallet && !this.practice && s.money !== 'won';
+    const per = this.addonLimit();
+    const lo = s.rebuyFlex ? s.rebuyLo : s.rebuyAmount;
+    const hi = multi ? per * this.addonLeftFor(p) : s.rebuyFlex && !this.isTournament ? s.rebuyHi : s.rebuyAmount;
+    const amt = Math.min(this.capLeft(p), (multi || (s.rebuyFlex && !this.isTournament)) && Number.isFinite(want) && want >= lo && want <= hi ? want : s.rebuyAmount);
+    const uses = multi ? Math.max(1, Math.ceil(amt / per)) : 1;
+    p.rebuys += uses;
+    p.pendingRebuy = amt;
+    p.pendingRebuyUses = uses;
     p.sittingOut = false;
-    this.pushFeed(`${p.name}님 리바인 ${p.pendingRebuy.toLocaleString()} 신청 (${p.rebuys}/${s.rebuyMax}) · 다음 판부터 적용`);
+    this.pushFeed(`${p.name}님 리바인 ${p.pendingRebuy.toLocaleString()} 신청 (${uses > 1 ? `${uses}번 묶음 · ` : ''}${p.rebuys}/${s.rebuyMax}) · 다음 판부터 적용`);
     this.maybeStartWaitingHand();
     this.touch();
   }
@@ -1562,6 +1600,7 @@ class Room {
     const left = this.addonLeftFor(p);
     const cap = this.capLeft(p);
     if (want > cap) throw new RoomError(`${this.capMsg()} · 지금은 ${cap.toLocaleString()}까지 추가할 수 있어요`);
+    if (s.money === 'won' && want > lim) throw new RoomError(`실제 돈 방은 한 번에 ${lim.toLocaleString()}원까지 추가할 수 있어요`);
     if (want > lim * left) throw new RoomError(`남은 리바인 ${left}번으로 ${(lim * left).toLocaleString()}까지 추가할 수 있어요`);
     if (want < lo) throw new RoomError(`${lo.toLocaleString()} 이상 추가해 주세요`);
     const uses = Math.max(1, Math.ceil(want / lim)); // 리바인 금액 몇 번치인지
@@ -1623,6 +1662,7 @@ class Room {
     const wasAway = !p.connected;
     p.connected = true;
     p.disconnectedAt = null;
+    this.clearTimer('drop:' + id);
     if (wasAway) this.maybeStartWaitingHand();
     this.touch();
   }
@@ -1632,6 +1672,7 @@ class Room {
     if (!p) return;
     p.connected = false;
     p.disconnectedAt = this.now();
+    this.scheduleLobbyDrop(id);
     if (id === this.hostId) {
       this.setTimer('host', HOST_GRACE_MS, () => {
         const h = this.host;
@@ -1639,6 +1680,24 @@ class Room {
       });
     }
     this.touch();
+  }
+
+  /** 대기실에서 연결이 끊긴 사람: LOBBY_DROP_MS 뒤에도 끊겨 있으면 방에서 뺀다 (다른 브라우저로 다시 들어와 이름이 두 개 남는 경우 등) */
+  scheduleLobbyDrop(id, ms = LOBBY_DROP_MS) {
+    const p = this.get(id);
+    if (!p || p.isBot) return;
+    this.setTimer('drop:' + id, ms, () => this.dropIfGone(id));
+  }
+
+  dropIfGone(id) {
+    const p = this.get(id);
+    if (!p || p.isBot || p.connected || this.phase !== 'lobby') return false;
+    // 모두 끊긴 상태(서버 재시작 등)에서는 아무도 빼지 않는다 — 누군가 접속해 있을 때만 정리
+    if (!this.players.some((x) => x.id !== id && !x.isBot && !x.leaving && x.connected)) return false;
+    const min = Math.round(LOBBY_DROP_MS / 60000);
+    this.leftNote = { ...(this.leftNote || {}), [id]: `연결이 ${min}분 넘게 끊겨서 대기실에서 빠졌어요 (방 코드로 다시 들어오면 돼요)` };
+    this.leave(id, `연결이 ${min}분 넘게 끊겨 대기실에서 빠졌어요`);
+    return true;
   }
 
   pickNextHost(excludeId) {
@@ -1673,7 +1732,7 @@ class Room {
       return;
     }
     const inHand = this.hand && !this.hand.finished && this.handPlayers.includes(id);
-    if (p.pendingRebuy > 0) { p.rebuys = Math.max(0, (p.rebuys || 0) - 1); p.pendingRebuy = 0; } // 적용 전에 나가면 신청 취소
+    if (p.pendingRebuy > 0) { p.rebuys = Math.max(0, (p.rebuys || 0) - (p.pendingRebuyUses || 1)); p.pendingRebuy = 0; p.pendingRebuyUses = 0; } // 적용 전에 나가면 신청 취소
     if (p.pendingAdd > 0) { p.rebuys = Math.max(0, (p.rebuys || 0) - (p.pendingAddUses || 1)); p.pendingAdd = 0; p.pendingAddUses = 0; }
     if (this.phase === 'playing' && this.isTournament && p.role === 'player') this.tourneyOut(p);
     if (inHand) {
@@ -1805,7 +1864,7 @@ class Room {
         handNo: this.handNo,
         waiting: !!this.waiting,
         tournament: this.isTournament ? this.tourneyView() : null,
-        practice: !!this.practice,
+        practice: !!this.practice, wallet: !!this.wallet,
         practiceTable: this.wallet ? this.wallet.tableName : null,
         nextHandAt: this.nextHandAt,
         settings: { ...this.settings, password: undefined, hasPassword: !!this.settings.password },
@@ -1829,7 +1888,7 @@ class Room {
         pendingRebuy: me.pendingRebuy,
         canRebuy: this.canRebuy(me),
         canAddon: this.canAddon(me),
-        addonLeft: this.canAddon(me) ? Math.min(this.capLeft(me), this.addonLimit() * this.addonLeftFor(me)) : 0,
+        addonLeft: this.canAddon(me) ? Math.min(this.capLeft(me), this.addonLimit() * (this.settings.money === 'won' ? 1 : this.addonLeftFor(me))) : 0, // 실제 돈 방은 한 번에 2만 원까지
         capLeft: Number.isFinite(this.capLeft(me)) ? this.capLeft(me) : null, // 5만 원 상한까지 남은 칩 (상한 없는 방은 null)
         addonPer: this.addonLimit(),
         addonLo: this.settings.rebuyFlex ? Math.min(this.settings.rebuyLo, this.addonLimit()) : 0,
@@ -2084,7 +2143,7 @@ class Room {
 
   // ── 저장/복구 ─────────────────────────────────────
   serialize() {
-    const { timers, onChange, onEmote, onHand, onTourneyEnd, emoteAt, now, hand, mtt, ...rest } = this;
+    const { timers, onChange, onEmote, onHand, onTourneyEnd, emoteAt, voiceLog, now, hand, mtt, ...rest } = this;
     return { ...rest, hand: hand ? hand.toJSON() : null };
   }
 
@@ -2118,7 +2177,7 @@ class Room {
     // 진행 중인 판이 앞뒤가 안 맞으면(칩 합계·자리) 그 판은 없던 일로: 판 시작 전 칩으로 돌려주고 다음 판
     if (r.hand && !r.hand.finished && !r.handConsistent()) { const h0 = r.hand; r.hand = null; r.voidHand(h0, '서버가 다시 켜지며'); }
     if (r.reveal) { r.reveal.done = true; r.reveal.board = 5; r.reveal.squeeze = false; } // 재시작하면 연출은 건너뜀
-    for (const p of r.players) { if (p.isBot) continue; p.connected = false; p.disconnectedAt = p.disconnectedAt || now(); }
+    for (const p of r.players) { if (p.isBot) continue; p.connected = false; p.disconnectedAt = p.disconnectedAt || now(); if (r.phase === 'lobby') r.scheduleLobbyDrop(p.id); }
     r.setTimer('host', HOST_GRACE_MS, () => {
       const h = r.host;
       if (h && !h.connected) r.transferHostAuto(`방장 ${h.name}님의 연결이 끊겨`);
