@@ -400,23 +400,25 @@ function openInstallGuide(tab) {
     bind();
   }, { wide: true });
 }
-// 앱이 안 깔린 휴대폰: 하루 한 번 아래에서 '앱으로 설치하면 전체 화면' 안내 (판 진행 중엔 안 띄움)
-function maybeInstallNudge() {
+// 앱이 안 깔린 휴대폰: 하루 한 번 '앱으로 설치하면 전체 화면' 안내
+// 띄우는 때: 기분 좋은 순간 — 내가 한 판 이겼을 때(방 안에선 위쪽에, 내 차례가 오면 바로 사라짐) · 판을 하고 방에서 나왔을 때
+function maybeInstallNudge(inRoom = false) {
   if (isStandalone() || !(IS_IOS || IS_ANDROID) || S.nudgeShown || document.getElementById('open-in-app')) return;
   if (document.querySelector('.modal-backdrop') || document.getElementById('inst-nudge')) return;
-  if (S.view === 'room' && S.state && S.state.room.phase === 'playing') return; // 게임 중엔 방해하지 않음
-  const today = new Date().toISOString().slice(0, 10);
+  if (inRoom) { const st = S.state; if (S.view !== 'room' || !st || (st.hand && st.me && st.hand.toActId === st.me.id && !st.hand.finished)) return; }
+  else if (S.view === 'room') return;
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   if (LS.get('chandem:instNudge', '') === today) return;
   S.nudgeShown = true;
   LS.set('chandem:instNudge', today);
   const el = document.createElement('div');
-  el.id = 'inst-nudge'; el.className = 'inst-nudge';
+  el.id = 'inst-nudge'; el.className = 'inst-nudge' + (inRoom ? ' top' : '');
   el.innerHTML = `<img src="/img/holdem-icon-192.png" alt="" width="44" height="44"><div class="grow"><b>${APP_NAME} 앱으로 설치하세요</b><small>${IS_IOS ? (IN_APP ? '카톡 브라우저 말고 사파리에서 설치돼요' : '사파리 공유 → 「홈 화면에 추가」') : '크롬 ⋮ → 「앱 설치」'} · 주소창 없이 전체 화면</small></div>
     <div class="in-btns"><button class="btn btn-gold btn-sm" type="button" data-n="go">설치 방법</button><button class="btn btn-ghost btn-sm" type="button" data-n="x">오늘은 그만</button></div>`;
   document.body.appendChild(el);
   el.querySelector('[data-n="go"]').onclick = () => { el.remove(); openInstallGuide(); };
   el.querySelector('[data-n="x"]').onclick = () => el.remove();
-  setTimeout(() => el.remove(), 20000);
+  setTimeout(() => el.remove(), inRoom ? 10000 : 20000);
 }
 // ── 앱이 이미 깔려 있는데 웹(크롬)으로 열었을 때: 위에 「앱으로 열기」 ──
 // 브라우저가 웹페이지에서 앱을 저절로 켜는 건 막아 두어서, 한 번 누르게 한다.
@@ -1131,7 +1133,7 @@ function maybeInstallPrompt() {
   if (maybeColorHelp()) return;
   if ((isStandalone() && HOLDEM_APP) || IS_KAKAO || S.installAsked) return;
   const inGw = isStandalone() && !HOLDEM_APP; // 찬이의 게임월드 앱 안: 홀덤 앱을 따로 깔 수 있게
-  const day = new Date().toISOString().slice(0, 10);
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   if (LS.get('chandem:installAsk', '') === day) return;
   S.installAsked = true;
   setTimeout(() => {
@@ -1766,9 +1768,9 @@ socket.on('state', (st) => {
   processEvents(st, first);
   onChat(st, first);
   if (!first) guestHandNudge(st);
+  if (st.me && st.hand && st.players.some((p) => p.id === st.me.id && ['inhand', 'allin'].includes(p.status))) S.playedRoom = true; // 한 판이라도 했으면 나올 때 안내
   render();
   syncChatHand();
-  maybeInstallNudge();
 });
 // 여러 테이블 토너먼트: 다른 테이블로 옮겨짐 → 새 방 정보로 바꾸고 주소도 새 방으로
 socket.on('room:moved', (d) => {
@@ -2300,7 +2302,7 @@ function render() {
   document.body.classList.toggle('in-room', S.view === 'room');
   syncChatFab();
   syncInstallBar();
-  if (S.view === 'home' || S.view === 'gamehome') setTimeout(maybeInstallNudge, 1500);
+  if ((S.view === 'home' || S.view === 'gamehome') && S.playedRoom) { S.playedRoom = false; setTimeout(() => maybeInstallNudge(), 1200); }
   if (S.view !== 'boot') setTimeout(checkInstalledApp, 800);
   // 배경음악: 메인은 메인 곡, 게임 화면·게임방은 그 게임 곡
   const th = document.body.dataset.theme;
@@ -3896,7 +3898,7 @@ function omokEffects(st) {
     else {
       banner(iWon ? '내가 이겼다!' : `${h.result.winnerNames.join(', ')} 승리`, h.result.reason === 'resign' ? '상대 기권' : '오목 완성!', iWon ? 'mywin' : 'win', 2400);
       sound.play('fanfare');
-      if (iWon) coinRain(40);
+      if (iWon) { coinRain(40); setTimeout(() => maybeInstallNudge(true), 3200); }
     }
   }
 }
@@ -4187,7 +4189,7 @@ function renderTableInner(st, el) {
   }
   el.innerHTML = `<div class="felt"><div class="felt-rail"></div>${center}${seatHTML}</div>`;
   requestAnimationFrame(() => clampSeats(el));
-  if (S.showFx && S.showFx.size) { const ids = [...S.showFx]; S.showFx.clear(); setTimeout(() => ids.forEach((id, i) => { seatBubble(id, '패 공개!'); const pl = st.players.find((x) => x.id === id); if (pl && pl.cards) setTimeout(() => showcaseCards(id, pl.cards.filter((c) => c !== '??'), `${pl.name}의 패`), i * 300); }), 120); }
+  if (S.showFx && S.showFx.size) { const ids = [...S.showFx]; S.showFx.clear(); setTimeout(() => ids.forEach((id, i) => { seatBubble(id, '패 공개!'); const pl = st.players.find((x) => x.id === id); if (pl && pl.cards) showcaseCards(id, pl.cards.filter((c) => c !== '??'), `${pl.name}의 패`); void i; }), 120); }
   if (S.riverFx && S.riverFx.hand === handNo && !S.riverFx.done) { S.riverFx.done = true; setTimeout(riverGlint, S.riverFx.slow ? 1500 : 380); }
   requestAnimationFrame(() => { unstackBets(el); fitBoard(el); });
   clearTimeout(S.fitT); S.fitT = setTimeout(() => fitBoard(el), 450); // 자리·이름표가 자리 잡은 뒤 한 번 더
@@ -4378,6 +4380,9 @@ function renderActions(st) {
   const sig = JSON.stringify([la, h && h.toActId, h && h.finished, !!(h && h.result), S.raise.open, h && h.no, st.room.nextHandAt, st.me && [st.me.canShow, (st.me.shownOne || []).join()], h && h.canRabbit, h && h.phase && [h.phase.kind, h.phase.done, h.phase.done || h.phase.watching ? h.phase.waiting : 0], S.pickSel && S.pickSel.cards.join()]); // 고르는 중엔 남은 인원 변화로 다시 그리지 않음 (누른 게 사라지지 않게)
   if (sig === S.actionSig) return;
   S.actionSig = sig;
+  // 버튼 판이 바뀐 직후(내 차례가 옴·판이 끝남 등) 0.4초는 안 눌리게 — 바뀌기 직전에 누르던 손가락이 새 버튼(폴드 등)을 누르는 실수 방지
+  const actMode = !h || h.finished ? 'end' : h.phase ? 'phase:' + h.phase.kind : la ? 'act' : 'wait';
+  if (actMode !== S.actMode) { const prev = S.actMode; S.actMode = actMode; if (prev) armActGuard(el); }
 
   if (!h || h.finished) {
     S.raise.open = false;
@@ -4654,6 +4659,24 @@ function renderSeotdaActions(el, st, la, info, awayNote = '') {
     };
   });
 }
+
+const ACT_GUARD_MS = 400;
+function armActGuard(el) {
+  const t = performance.now();
+  S.actGuard = { from: t, until: t + ACT_GUARD_MS };
+  el.classList.add('act-guard');
+  clearTimeout(S.actGuardT);
+  S.actGuardT = setTimeout(() => { const g = document.getElementById('g-actions'); if (g) g.classList.remove('act-guard'); }, ACT_GUARD_MS);
+}
+// 버튼 영역 누름 막기: 바뀐 뒤 0.4초 안 · 또는 바뀌기 전에 이미 손가락을 대고 있던 누름
+document.addEventListener('pointerdown', (e) => { if (e.target.closest && e.target.closest('#g-actions')) S.actDownAt = performance.now(); }, true);
+document.addEventListener('click', (e) => {
+  const g = S.actGuard;
+  if (!g || !e.target.closest || !e.target.closest('#g-actions')) return;
+  const t = performance.now();
+  const early = S.actDownAt && S.actDownAt < g.from && t - S.actDownAt < 1500;
+  if (t < g.until || early) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 
 async function doAct(action) {
   document.querySelectorAll('#g-actions button').forEach((b) => { b.disabled = true; });
@@ -5126,8 +5149,41 @@ function holdemFxArt(tier) {
 function fxLayer() { return document.getElementById('fx-layer') || document.body; }
 // 패 공개 연출: 공개한 카드가 자리에서 테이블 가운데로 날아와 뒷면→앞면으로 뒤집히며 크게 보였다가 자리로 돌아간다 (모두에게 보였다는 걸 확실히)
 const EYE_SVG = '<svg class="eye-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5C6.5 5 2.4 9.2 1 12c1.4 2.8 5.5 7 11 7s9.6-4.2 11-7c-1.4-2.8-5.5-7-11-7Zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9Zm0-2.3a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" fill="currentColor"/></svg>';
+// 패 공개 연출: 여러 명이 거의 같이 공개하면 겹치지 않게 — 한 번에 들어온 건 한 판에 줄지어(최대 3명), 그다음 공개는 앞 연출이 끝난 뒤 차례로
 function showcaseCards(id, cards, label, mine = false) {
   if (!cards || !cards.length) return;
+  (S.scQ || (S.scQ = [])).push({ id, cards, label, mine });
+  if (!S.scBusy) { S.scBusy = true; setTimeout(playShowcase, 80); } // 잠깐 모아서 같이 보여 줌
+}
+function playShowcase() {
+  const q = S.scQ || [];
+  if (!q.length || S.view !== 'room') { q.length = 0; S.scBusy = false; return; }
+  const batch = q.splice(0, 3);
+  const next = () => setTimeout(playShowcase, 100);
+  if (batch.length === 1) showcaseOne(batch[0], q.length ? 2000 : 2900, next); // 뒤에 기다리는 게 있으면 조금 짧게
+  else showcaseGroup(batch, q.length ? 2600 : 3400, next);
+}
+function showcaseGroup(items, ms, done) {
+  const board = document.querySelector('#g-table .board');
+  const a = fxArea();
+  const to = board ? centerOf(board) : { x: a.cx, y: a.top + a.height * 0.45 };
+  const el = document.createElement('div');
+  el.className = 'fx-showcase multi';
+  el.innerHTML = items.map((it, r) => `<div class="sc-row${it.mine ? ' mine' : ''}"><div class="sc-label">${EYE_SVG}<b>${esc(it.mine ? '내 패' : it.label)}</b></div><div class="sc-cards">${it.cards.map((c, i) => `<div class="sc-card" style="--i:${r * 2 + i}"><div class="sc-in"><div class="sc-face sc-back">${cardHTML('??', { size: 'lg' })}</div><div class="sc-face sc-front">${cardHTML(c, { size: 'lg' })}</div></div></div>`).join('')}</div></div>`).join('');
+  el.style.left = to.x + 'px'; el.style.top = to.y + 'px';
+  document.body.appendChild(el);
+  const end = () => { el.remove(); done(); };
+  if (gws.reduceMotion()) { el.classList.add('still'); setTimeout(end, ms); return; }
+  el.animate([
+    { transform: 'translate(-50%, -50%) scale(.6)', opacity: 0 },
+    { transform: 'translate(-50%, -50%) scale(1.05)', opacity: 1, offset: 0.12 },
+    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.18 },
+    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.88 },
+    { transform: 'translate(-50%, -50%) scale(.9)', opacity: 0 },
+  ], { duration: ms, easing: 'ease-out', fill: 'both' }).onfinish = end;
+  setTimeout(() => sound.play('reveal'), 420);
+}
+function showcaseOne({ id, cards, label, mine }, ms, done) {
   const seat = (mine && document.querySelector('#g-table .seat-me .seat-mycards')) || document.querySelector(`.seat[data-id="${id}"] .seat-cards`) || document.querySelector(`.seat[data-id="${id}"] .seat-av`);
   const board = document.querySelector('#g-table .board');
   const a = fxArea();
@@ -5139,7 +5195,8 @@ function showcaseCards(id, cards, label, mine = false) {
   el.style.left = to.x + 'px'; el.style.top = to.y + 'px';
   document.body.appendChild(el); // 판 끝 족보 영상(맨 위 층)보다도 위에
   const dx = from.x - to.x, dy = from.y - to.y;
-  if (gws.reduceMotion()) { el.classList.add('still'); setTimeout(() => el.remove(), 1800); return; }
+  const end = () => { el.remove(); done(); };
+  if (gws.reduceMotion()) { el.classList.add('still'); setTimeout(end, Math.min(ms, 1800)); return; }
   el.animate([
     { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.45)`, opacity: 0 },
     { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.55)`, opacity: 1, offset: 0.06 },
@@ -5147,7 +5204,7 @@ function showcaseCards(id, cards, label, mine = false) {
     { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.34 },
     { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.8 },
     { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.45)`, opacity: 0 },
-  ], { duration: 2900, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }).onfinish = () => el.remove();
+  ], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }).onfinish = end;
   setTimeout(() => sound.play('reveal'), 420);
 }
 // 큰 연출이 덮을 곳: 가로 화면이면 테이블 칸만 (오른쪽 버튼 칸까지 덮거나 글씨가 테이블 밖으로 치우치지 않게) · 세로면 화면 전체
@@ -5353,6 +5410,7 @@ function celebrate(st) {
   if (r.redeal) { banner(`${r.redeal}!`, '판돈을 걸고 재경기', 'level', 2200); sound.play('stamp'); return; }
   const meId = st.me && st.me.id;
   const iWon = r.winners.includes(meId);
+  if (iWon) setTimeout(() => maybeInstallNudge(true), 3200);
   const big = r.type === 'showdown';
   const gain = Math.max(0, ...r.winners.map((w) => r.deltas[w] || 0));
   const huge = st.hand.totalPot >= st.room.settings.startChips; // 시작 칩 이상 걸린 큰 판
