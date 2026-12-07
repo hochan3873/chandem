@@ -66,6 +66,7 @@ const FINAL_HANDS = 3;                // 방장이 게임 끝내기를 누르면
 // 실제 돈 상한: 한 방에서 한 사람이 넣을 수 있는 돈(시작 금액 + 리바인 + 칩 추가) 합계, 원 방 리바인 1번 금액
 const WON_CAP = 50000;
 const WON_REBUY = 20000;
+const WON_ONE_MSG = '실제 돈 방은 리바인·칩 추가를 합쳐 한 번에 2만 원까지예요 · 신청한 칩이 다음 판에 들어간 뒤에 더 살 수 있어요';
 const WON_DAILY = 50000; // 한 아이디가 하루(한국 날짜)에 넣을 수 있는 돈 · 방을 바꿔도 이어짐
 
 function int(v, def) {
@@ -1618,6 +1619,7 @@ class Room {
     const s = this.settings;
     if (!s.rebuyEnabled || this.phase !== 'playing' || p.role !== 'player') return false;
     if (p.rebuys >= s.rebuyMax || p.pendingRebuy > 0) return false;
+    if (this.wonPending(p)) return false; // 실제 돈 방: 신청한 칩이 들어가기 전에는 더 못 삼 (한 번에 2만 원까지)
     if (this.capLeft(p) <= 0) return false;
     if (this.revealing) return false; // 결과 공개 전에는 칩 상태를 드러내지 않는다
     if (this.isTournament) return this.reentryOpen() && this.effectiveStack(p) === 0; // 토너먼트 리바이: 다 잃었을 때만
@@ -1636,6 +1638,7 @@ class Room {
     if (!this.settings.rebuyEnabled) throw new RoomError('이 방은 리바인이 꺼져 있어요');
     if (p.rebuys >= this.settings.rebuyMax) throw new RoomError(`리바인은 최대 ${this.settings.rebuyMax}번까지예요`);
     if (p.pendingRebuy > 0) throw new RoomError('이미 신청했어요. 다음 판부터 적용돼요');
+    if (this.wonPending(p)) throw new RoomError(WON_ONE_MSG);
     if (this.capLeft(p) <= 0) throw new RoomError(this.capMsg(p));
     if (!this.canRebuy(p)) throw new RoomError(this.isTournament ? '리바이는 칩을 다 잃었을 때, 리바이 마감 전까지만 할 수 있어요' : '칩이 시작 칩의 절반보다 적을 때만 리바인할 수 있어요');
     if (this.tourney) this.tourney.busted = this.tourney.busted.filter((x) => x !== p.id);
@@ -1663,12 +1666,15 @@ class Room {
   // 리바인 1번 = 리바인 금액만큼. 남은 횟수가 되면 한 번에 여러 번치를 묶어서 추가할 수 있다
   // (예: 리바인 금액 1만 · 3번 남음 → 한 번에 최대 3만 · 2만 추가 = 리바인 2번 사용). 대기 중에 더 신청하면 금액이 합쳐진다
   addonLimit() { const s = this.settings; return s.rebuyFlex ? s.rebuyHi : s.rebuyAmount; }
+  /** 실제 돈 방에서 아직 안 들어간 리바인·추가 신청이 있나 — 있으면 더 못 삼 (대기 신청을 쌓아 한 번에 2만 원 넘게 넣는 것 막기) */
+  wonPending(p) { return this.settings.money === 'won' && !!p && ((p.pendingRebuy || 0) + (p.pendingAdd || 0)) > 0; }
   addonLeftFor(p) { return Math.max(0, this.settings.rebuyMax - (p.rebuys || 0)); }
   canAddon(p) {
     const s = this.settings;
     if (!s.rebuyEnabled || this.phase !== 'playing' || this.isTournament || this.wallet || this.practice || s.game === 'omok') return false;
     if (!p || p.isBot || p.role !== 'player' || p.leaving) return false;
     if (this.addonLeftFor(p) <= 0) return false;
+    if (this.wonPending(p)) return false;
     if (this.capLeft(p) <= 0) return false;
     if (this.revealing) return false;
     return this.effectiveStack(p) + (p.pendingRebuy || 0) + (p.pendingAdd || 0) > 0; // 다 잃었으면 리바인 버튼으로 (리바인 신청 뒤에는 더 추가 가능)
@@ -1679,6 +1685,7 @@ class Room {
     const s = this.settings;
     if (!s.rebuyEnabled) throw new RoomError('이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요 (방장이 설정에서 켤 수 있어요)');
     if ((p.rebuys || 0) >= s.rebuyMax) throw new RoomError(`리바인 ${s.rebuyMax}번을 다 써서 더 추가할 수 없어요`);
+    if (this.wonPending(p)) throw new RoomError(WON_ONE_MSG);
     if (this.capLeft(p) <= 0) throw new RoomError(this.capMsg(p));
     if (!this.canAddon(p)) throw new RoomError(p.role !== 'player' ? '자리에 앉아 있어야 칩을 추가할 수 있어요' : this.effectiveStack(p) <= 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요');
     const lim = this.addonLimit();

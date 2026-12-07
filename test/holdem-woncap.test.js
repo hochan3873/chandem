@@ -101,6 +101,27 @@ test('게임머니 친구 방도 칩 1개 = 1원으로 하루 5만 원 한도 ·
   } finally { setChipCap(false); }
 });
 
+test('원 방: 리바인·칩 추가를 겹쳐 신청해 한 번에 2만 원 넘게 넣을 수 없다 (사장님 12/07)', () => {
+  const { room, ps } = wonRoom({ buyWon: 10000 });
+  room.start(ps[0].id);
+  // 칩 추가 2만 신청 뒤 또 추가 → 막힘
+  const a = ps[1];
+  room.addon(a.id, 20000);
+  assert.equal(room.canAddon(a), false);
+  assert.throws(() => room.addon(a.id, 1000), /한 번에 2만 원/);
+  // 리바인 신청 뒤 칩 추가 → 막힘
+  const b = ps[2]; b.stack = 100;
+  room.rebuy(b.id, 20000);
+  assert.equal(room.canAddon(b), false);
+  assert.throws(() => room.addon(b.id, 5000), /한 번에 2만 원/);
+  // 칩 추가 신청 뒤 리바인 → 막힘
+  const c = ps[3] || ps[0]; c.stack = 100;
+  room.addon(c.id, 1000);
+  assert.equal(room.canRebuy(c), false);
+  assert.throws(() => room.rebuy(c.id, 20000), /한 번에 2만 원/);
+  room.clearAllTimers();
+});
+
 test('원 방: 리바인 금액을 고르면 그만큼 · 2만 원 넘게는 안 됨', () => {
   const { room, ps } = wonRoom({ buyWon: 10000 });
   room.start(ps[0].id);
