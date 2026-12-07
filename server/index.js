@@ -6,7 +6,7 @@ const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
-const { Room, RoomError, sanitizeSettings, makeCode, guestNameCheck, botStack } = require('./room');
+const { Room, RoomError, sanitizeSettings, makeCode, guestNameCheck, botStack, WON_DAILY } = require('./room');
 const { createMtt } = require('./mtt');
 const { createAccounts, hashPassword } = require('./accounts');
 const { createSite } = require('./site');
@@ -417,6 +417,20 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     r.post('/shop', wrap(async (req) => pro.buy(await who(req), String((req.body || {}).item || ''))));
     r.get('/replay/:id', wrap(async (req) => ({ replay: pro.replay(req.params.id) })));
     r.get('/daily', wrap(async () => dailyInfo()));
+    // 오늘 실제 돈 한도 (하루 5만 원 · 모든 방 합계) — 게임월드 첫 화면 · 홀덤 내 정보에 보여 주는 용도
+    r.get('/won-today', wrap(async (req) => {
+      const id = await who(req);
+      if (!id.user) return { login: false, cap: WON_DAILY };
+      await wonDaily.ready;
+      let used = wonDaily.used(id.user.id);
+      for (const x of rooms.values()) { // 아직 다음 판에 들어갈 리바인·칩 추가도 미리 셈 (게임 화면 표시와 같게)
+        const p = x.players && x.players.find((q) => q.userId === id.user.id && !q.isBot);
+        const w = p && x.wonInfo ? x.wonInfo(p) : null;
+        if (w && w.dayUsed != null) used += Math.max(0, w.dayUsed - wonDaily.used(id.user.id));
+      }
+      used = Math.round(used);
+      return { login: true, cap: WON_DAILY, used, left: Math.max(0, WON_DAILY - used) };
+    }));
     app.use('/api/holdem', r);
   }
   const pushTimer = push.enabled ? setInterval(() => { push.tick().catch((e) => console.error('[push] tick 실패:', e.message)); }, 15 * 60 * 1000) : null; // 서버가 깨어 있는 동안 15분마다
@@ -835,7 +849,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   });
 
   return {
-    app, server, io, rooms, accounts: acct, site, lbPvp, push, get rankings() { return rankings; },
+    app, server, io, rooms, accounts: acct, site, wonDaily, lbPvp, push, get rankings() { return rankings; },
     saveNow, shutdown, roomsReady: () => roomsReady,
     listen: () => new Promise((resolve) => server.listen(port, '0.0.0.0', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => {

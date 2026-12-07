@@ -1094,6 +1094,7 @@ async function enterTable(t, me) {
   });
 }
 async function loadHoldemLobby() {
+  loadWonToday('hl-won');
   const [r, rk] = await Promise.all([hApi('/me', { name: S.user ? S.user.nickname : LS.get('chandem:name', '') }), fetch('/api/holdem/rank', { cache: 'no-store' }).then((x) => x.json()).catch(() => null)]);
   if (S.view !== 'gamehome' || (S.game || 'holdem') !== 'holdem') return;
   const meBox = document.getElementById('hl-me'); const tb = document.getElementById('hl-tables'); const rb = document.getElementById('hl-rank-box');
@@ -1185,6 +1186,7 @@ function renderHoldemLobby() {
     </div>
     <div class="hl-pane ${tab === 'me' ? 'on' : ''}" data-pane="me">
       <section class="panel hl-me" id="hl-me">${hlMeHTML(null)}</section>
+      <div id="hl-won"></div>
       <div class="hl-icons hl-icons4">
         <button class="hl-ico" data-hl="ach" type="button">${IC('ribbon')}업적</button>
         <button class="hl-ico" data-hl="missions" type="button">${IC('target')}미션</button>
@@ -1849,6 +1851,31 @@ function seatBubble(id, text) {
 
 // ── 손님에게 로그인 권하기 (막지 않음 · 닫으면 이 방에서는 안 뜸) ──
 /** 대기실: 실제 돈 방이면 내 하루 한도를 보여 준다 */
+// 오늘 실제 돈 한도 (한 아이디 하루 5만 원 · 모든 방 합계) — 게임월드 첫 화면 · 홀덤 내 정보. 로그인한 사람만 보임
+function wonTodayHTML(d) {
+  if (!d || !d.ok || !d.login) return '';
+  const pct = Math.min(100, Math.round((d.used / d.cap) * 100));
+  const out = d.left <= 0;
+  return `<button type="button" class="panel lobby-cap won-today${out ? ' warn' : ''}" data-won-today>
+    <b>${out ? '오늘 실제 돈 한도를 다 썼어요' : `오늘 실제 돈 한도 ${fmt(d.left)}원 남음`}</b>
+    <span class="cap-bar"><i style="width:${pct}%"></i></span>
+    <small>하루 ${fmt(d.cap)}원 중 ${fmt(d.used)}원 사용 · 모든 방 합계 · 밤 12시에 다시 채워져요</small></button>`;
+}
+async function loadWonToday(id) {
+  const box = document.getElementById(id);
+  if (!box) return;
+  if (!S.auth) { box.innerHTML = ''; return; } // 로그인 정보(S.user)는 늦게 올 수 있어 열쇠만 보고 묻는다 · 열쇠가 틀리면 서버가 login:false
+  const d = await hApi('/won-today', null);
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.innerHTML = wonTodayHTML(d);
+  const b = el.querySelector('[data-won-today]');
+  if (b) b.onclick = () => openModal('오늘 실제 돈 한도', `<div class="cap-box">
+    <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${fmt(d.used)}원 / ${fmt(d.cap)}원</span></div><div class="cap-bar"><i style="width:${Math.min(100, Math.round((d.used / d.cap) * 100))}%"></i></div>
+    <p class="cap-left">남은 돈 <b>${fmt(d.left)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(d.cap)}원으로 채워져요</p>
+    <p class="muted small">실제 돈 방에서 넣은 시작 금액 · 리바인 · 칩 추가를 이 아이디로 오늘 넣은 만큼 모두 합친 금액이에요. 한 방에는 따로 최대 ${fmt(50000)}원까지 넣을 수 있어요.</p>
+  </div>`);
+}
 function lobbyCapHTML(st) {
   if (!st.room.needLogin || !st.me) return '';
   const w = st.me.won;
@@ -2600,6 +2627,7 @@ function renderHome() {
       <div class="hub-minis">${['seotda', 'omok'].map((k) => hubCardHTML(k, GAME_INFO[k], 'mini')).join('')}</div>
     </section>
     <div id="hub-extras">${P.hubExtrasHTML()}</div>
+    <div id="hub-won"></div>
     <section class="panel live-rooms" id="live-rooms"><h2 class="sec-title hub-sec"><i class="live-dot"></i>지금 열린 방</h2><div class="lr-list"><p class="muted small">불러오는 중…</p></div></section>
     <section class="panel">
       <div class="divider"><span>초대 코드로 참가</span></div>
@@ -2618,6 +2646,7 @@ function renderHome() {
   if (!(S.info && S.info.accounts === false)) RK.loadHubChamps();
   startRoomList('');
   loadHubLive();
+  loadWonToday('hub-won');
   // 영상이 재생되지 않는 기기(절전 모드 등): 멈춘 첫 장면(포스터)만 보이게
   // 랑방 대전 타이틀 영상: 카드가 화면에 보일 때만 재생 (안 보이면 멈춤 · 데이터 아끼기)
   const v = $app.querySelector('.gc-video');
