@@ -1857,7 +1857,7 @@ function wonTodayHTML(d) {
   const pct = Math.min(100, Math.round((d.used / d.cap) * 100));
   const out = d.left <= 0;
   return `<button type="button" class="panel lobby-cap won-today${out ? ' warn' : ''}" data-won-today>
-    <b>${out ? '오늘 실제 돈 한도를 다 썼어요' : `오늘 실제 돈 한도 ${fmt(d.left)}원 남음`}</b>
+    <b>${out ? '오늘 한도를 다 썼어요' : `오늘 한도 ${fmt(d.left)}원 남음`}</b>
     <span class="cap-bar"><i style="width:${pct}%"></i></span>
     <small>하루 ${fmt(d.cap)}원 중 ${fmt(d.used)}원 사용 · 모든 방 합계 · 밤 12시에 다시 채워져요</small></button>`;
 }
@@ -1870,16 +1870,16 @@ async function loadWonToday(id) {
   if (!el) return;
   el.innerHTML = wonTodayHTML(d);
   const b = el.querySelector('[data-won-today]');
-  if (b) b.onclick = () => openModal('오늘 실제 돈 한도', `<div class="cap-box">
+  if (b) b.onclick = () => openModal('오늘 한도', `<div class="cap-box">
     <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${fmt(d.used)}원 / ${fmt(d.cap)}원</span></div><div class="cap-bar"><i style="width:${Math.min(100, Math.round((d.used / d.cap) * 100))}%"></i></div>
     <p class="cap-left">남은 돈 <b>${fmt(d.left)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(d.cap)}원으로 채워져요</p>
-    <p class="muted small">실제 돈 방에서 넣은 시작 금액 · 리바인 · 칩 추가를 이 아이디로 오늘 넣은 만큼 모두 합친 금액이에요. 한 방에는 따로 최대 ${fmt(50000)}원까지 넣을 수 있어요.</p>
+    <p class="muted small">친구 방에서 넣은 시작 금액 · 리바인 · 칩 추가를 이 아이디로 오늘 넣은 만큼 모두 합친 금액이에요 (게임머니 방은 칩 1개 = 1원). 한 방에는 따로 최대 ${fmt(50000)}원까지 넣을 수 있어요. 연습 테이블·토너먼트는 빼요.</p>
   </div>`);
 }
 function lobbyCapHTML(st) {
   if (!st.room.needLogin || !st.me) return '';
   const w = st.me.won;
-  if (!w || w.dayLeft == null) return `<section class="panel lobby-cap warn"><b>🔒 실제 돈 방은 로그인해야 앉을 수 있어요</b><small>로그인하면 바로 앉을 수 있어요 · 그 전엔 관전만</small>${S.user ? '' : '<div class="row"><button class="btn btn-sm btn-gold" data-nudge="login">로그인</button><button class="btn btn-sm btn-outline" data-nudge="quick">바로 시작</button></div>'}</section>`;
+  if (!w || w.dayLeft == null) return `<section class="panel lobby-cap warn"><b>🔒 친구 방은 로그인해야 앉을 수 있어요</b><small>로그인하면 바로 앉을 수 있어요 · 그 전엔 관전만</small>${S.user ? '' : '<div class="row"><button class="btn btn-sm btn-gold" data-nudge="login">로그인</button><button class="btn btn-sm btn-outline" data-nudge="quick">바로 시작</button></div>'}</section>`;
   return `<button type="button" class="panel lobby-cap" id="lobby-cap"><b>오늘 남은 한도 ${fmt(w.dayLeft)}원</b><small>하루 ${fmt(w.dailyCap)}원 중 ${fmt(w.dayUsed)}원 사용 (모든 방 합계) · 눌러서 자세히</small></button>`;
 }
 function guestNudgeHTML(st, compact = false) {
@@ -2728,7 +2728,7 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
       <select class="input" name="resultSeconds">${[[6, '6초 (빠르게)'], [10, '10초 (보통)'], [14, '14초 (여유 있게)'], [20, '20초 (천천히)']].map(([v, t]) => `<option value="${v}" ${Number(s.resultSeconds || 10) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   </fieldset>
   <div class="grid2 chips-only">
-    <label class="field money-chips-only"><span>시작 칩</span><input class="input" type="number" inputmode="numeric" name="startChips" min="100" value="${s.startChips}"></label>
+    <label class="field money-chips-only"><span>시작 칩 <small class="muted">(친구 방은 칩 1개 = 1원 · 한 사람 최대 5만 · 로그인해야 앉아요)</small></span><input class="input" type="number" inputmode="numeric" name="startChips" min="100" value="${s.startChips}"></label>
     <label class="field"><span>턴 제한시간(초)</span><input class="input" type="number" inputmode="numeric" name="turnSeconds" min="10" max="120" value="${s.turnSeconds}"></label>
     <label class="field holdem-only-f"><span>스몰 블라인드</span><input class="input" type="number" inputmode="numeric" name="sb" min="1" value="${s.sb}"></label>
     <label class="field"><span><span class="holdem-only-f">빅 블라인드</span><span class="seotda-only-f">기본 판돈 (삥)</span></span><input class="input" type="number" inputmode="numeric" name="bb" min="1" value="${s.bb}"></label>
@@ -2739,7 +2739,7 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
     <legend>돈 방식 · 게임 시간 · 정산</legend>
     <div class="field-lbl">돈 방식</div>
     <div class="seg">
-      <label class="seg-opt"><input type="radio" name="money" value="chips" ${s.money !== 'won' ? 'checked' : ''}><span>게임머니<small>칩으로만 · 돈 계산 없음</small></span></label>
+      <label class="seg-opt"><input type="radio" name="money" value="chips" ${s.money !== 'won' ? 'checked' : ''}><span>게임머니<small>칩 1개 = 1원으로 쳐서 하루 5만 원 한도</small></span></label>
       <label class="seg-opt"><input type="radio" name="money" value="won" ${s.money === 'won' ? 'checked' : ''}><span>실제 금액<small>모두 같은 금액 · 정산표에 원</small></span></label>
     </div>
     <label class="field money-won-only"><span>1인 금액 <small class="muted">(칩 1개 = 1원 · 리바인은 1번에 1원~2만 원 중 각자 선택 · 한 사람이 넣는 돈은 시작 금액·리바인·칩 추가 합쳐 최대 5만 원 · 로그인한 아이디는 하루에 모든 방 합쳐 5만 원까지 · 블라인드는 금액에 맞춰 자동)</small></span>
@@ -2865,8 +2865,20 @@ function readSettings(form) {
   };
 }
 
+/** 칩 1개가 몇 원인지 — 서버 wonRateOf 와 같은 규칙 (친구 방은 게임머니도 칩 1개 = 1원 · 토너먼트·오목은 한도 없음) */
+function wonRateOf(s) {
+  if (s.money === 'won') return 1;
+  if (s.settleValue > 0 && s.settlePer > 0) {
+    const unit = String(s.settleUnit || '').replace(/\s/g, '');
+    const k = unit === '' || unit === '원' ? 1 : unit === '천원' ? 1000 : unit === '만원' ? 10000 : 0;
+    if (k) return (s.settleValue * k) / s.settlePer;
+  }
+  return s.mode === 'tournament' || s.game === 'omok' ? 0 : 1;
+}
 function validateSettings(s) {
   if (!(s.startChips >= 100)) return '시작 칩은 100 이상이어야 해요';
+  const rate = s.mode === 'tournament' ? 0 : wonRateOf(s);
+  if (rate > 0 && s.startChips * rate > 50000 + 1e-6) return `시작 칩은 하루 한도(5만 원) 때문에 ${fmt(Math.floor(50000 / rate + 1e-9))}개까지예요`;
   if (!(s.sb >= 1) || !(s.bb >= 1)) return '블라인드는 1 이상이어야 해요';
   if (s.sb > s.bb) return '스몰 블라인드는 빅 블라인드보다 클 수 없어요';
   if (s.bb > s.startChips) return '빅 블라인드는 시작 칩보다 클 수 없어요';
@@ -3831,13 +3843,13 @@ function openCapModal() {
   const st = S.state;
   const w = st && st.me && st.me.won;
   if (!w || w.dayLeft == null) {
-    openModal('실제 돈 방', `<div class="cap-box"><p>실제 돈 방은 <b>로그인한 사람만</b> 앉을 수 있어요. (한 아이디당 하루 ${fmt(50000)}원 한도를 지키려고요)</p><p class="muted small">로그인하면 바로 빈자리에 앉을 수 있어요. 그 전엔 관전만 돼요.</p>
+    openModal('친구 방', `<div class="cap-box"><p>친구 방은 <b>로그인한 사람만</b> 앉을 수 있어요. (한 아이디당 하루 ${fmt(50000)}원 한도를 지키려고요)</p><p class="muted small">로그인하면 바로 빈자리에 앉을 수 있어요. 그 전엔 관전만 돼요.</p>
       ${S.user ? '' : '<div class="row center"><button class="btn btn-gold" data-nudge="login">로그인</button><button class="btn btn-outline" data-nudge="quick">바로 시작</button></div>'}</div>`);
     return;
   }
   const bar = (used, cap) => `<div class="cap-bar"><i style="width:${Math.min(100, Math.round((used / cap) * 100))}%"></i></div>`;
   const can = Math.min(w.dayLeft, w.roomLeft);
-  openModal('실제 돈 한도', `<div class="cap-box">
+  openModal('하루 한도', `<div class="cap-box">
     <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${fmt(w.dayUsed)}원 / ${fmt(w.dailyCap)}원</span></div>${bar(w.dayUsed, w.dailyCap)}
     <p class="cap-left">남은 돈 <b>${fmt(w.dayLeft)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(w.dailyCap)}원으로 채워져요</p>
     <div class="cap-row"><b>이 방에서</b><span>${fmt(w.roomUsed)}원 / ${fmt(w.roomCap)}원</span></div>${bar(w.roomUsed, w.roomCap)}

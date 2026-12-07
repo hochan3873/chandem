@@ -73,6 +73,32 @@ function int(v, def) {
   return Number.isFinite(n) ? n : def;
 }
 
+/** 칩 1개가 몇 원인지 (방 설정만으로) — 친구 방은 모두 하루 5만 원 한도에 들어간다 (사장님 결정 12/07: 게임머니 방도 칩 1개 = 1원)
+ *  실제 금액 방 = 1 · 정산을 원/천원/만원으로 정한 방 = 그 비율 · 그 밖의 일반 게임(홀덤·섯다) = 1 · 토너먼트·오목 = 0 (한도 없음) */
+function wonRateOf(s) {
+  if (s.money === 'won') return 1;
+  if (s.settleValue > 0 && s.settlePer > 0) {
+    const unit = String(s.settleUnit || '').replace(/\s/g, '');
+    const k = unit === '' || unit === '원' ? 1 : unit === '천원' ? 1000 : unit === '만원' ? 10000 : 0;
+    if (k) return (s.settleValue * k) / s.settlePer;
+  }
+  if (s.mode === 'tournament' || s.game === 'omok' || !CHIP_CAP) return 0;
+  return 1;
+}
+// 테스트용 스위치: 예전 테스트(손님이 게임머니 방에 앉는 경우)를 그대로 돌리려고 npm test 에서만 끈다 (test/setup-free-chips.js) · 실서버는 항상 켜짐
+let CHIP_CAP = process.env.CHANDEM_FREE_CHIPS !== '1';
+function setChipCap(on) { CHIP_CAP = !!on; }
+
+/** 친구 방(연습 테이블 말고): 시작 칩을 5만 원어치까지로 줄인다 — 방 만들기 · 설정 바꾸기에서만 부른다 (연습 테이블은 지갑 바이인이라 그대로) */
+function capStartChips(s) {
+  const rate = s.mode === 'tournament' ? 0 : wonRateOf(s);
+  if (rate > 0) {
+    const maxStart = Math.floor(WON_CAP / rate + 1e-9);
+    if (s.startChips > maxStart) s.startChips = maxStart;
+    if (s.bb > s.startChips) throw new RoomError(`시작 칩이 하루 한도(${WON_CAP.toLocaleString()}원) 때문에 ${s.startChips.toLocaleString()}개로 줄었는데, 빅 블라인드가 그보다 커요 · 블라인드를 낮춰 주세요`);
+  }
+  return s;
+}
 function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
   const s = { ...base };
   const src = input || {};
@@ -126,6 +152,7 @@ function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
     s.rebuyFlex = true; s.rebuyLo = 1; s.rebuyHi = WON_REBUY; s.rebuyAmount = Math.min(s.buyWon, WON_REBUY);
     s.settlePer = 1; s.settleValue = 1; s.settleUnit = '원';
   }
+  // 친구 방 5만 원 상한: 시작 칩이 상한보다 크면 아무도 못 앉으니 상한까지로 줄인다
   if (s.mode === 'tournament') {
     // 토너먼트: 칩을 다 잃으면 탈락. 리바이는 정한 레벨까지만, 금액은 시작 칩
     s.rebuyEnabled = s.reentryLevels > 0;
@@ -709,6 +736,7 @@ class Room {
     this.requireHost(hostId);
     if (this.phase !== 'lobby') return this.updateSettingsLive(input);
     const next = sanitizeSettings(input, this.settings);
+    if (!this.practice && !this.wallet) capStartChips(next);
     if (this.seated.length > next.maxPlayers) throw new RoomError('이미 앉은 인원보다 최대 인원을 적게 할 수 없어요');
     this.settings = next;
     // 자리 번호가 최대 인원을 넘으면 앞자리로 당긴다
@@ -724,6 +752,7 @@ class Room {
     const src = { ...(input || {}) };
     for (const k of keep) src[k] = cur[k];
     const next = sanitizeSettings(src, cur);
+    if (!this.practice && !this.wallet) capStartChips(next);
     if (this.seated.length > next.maxPlayers) throw new RoomError(`지금 앉은 사람(${this.seated.length}명)보다 최대 인원을 적게 할 수 없어요`);
     const label = {
       startChips: '늦게 온 사람 시작 칩', turnSeconds: '턴 시간', timeBank: '타임뱅크', ante: '앤티', maxPlayers: '최대 인원',
@@ -759,7 +788,7 @@ class Room {
     if (this.tourney && this.tourney.closed) throw new RoomError('파이널 테이블로 합쳐진 테이블이에요');
     for (const p of this.seated) {
       // 실제 돈 방: 로그인 안 한 손님은 시작할 때 관전으로
-      if (!p.isBot && !p.userId && this.needLogin()) { p.role = 'spectator'; p.seat = null; p.ready = false; this.pushFeed(`${p.name}님은 로그인하지 않아 관전으로 옮겼어요 (실제 돈 방은 로그인해야 앉을 수 있어요)`); continue; }
+      if (!p.isBot && !p.userId && this.needLogin()) { p.role = 'spectator'; p.seat = null; p.ready = false; this.pushFeed(`${p.name}님은 로그인하지 않아 관전으로 옮겼어요 (친구 방은 로그인해야 앉을 수 있어요)`); continue; }
       // 오늘 하루 상한(5만 원)을 다 쓴 아이디는 시작할 때 관전으로
       if (this.dailyLeft(p) < this.settings.startChips) { p.role = 'spectator'; p.seat = null; p.ready = false; this.pushFeed(`${p.name}님은 오늘 넣을 수 있는 돈(하루 ${WON_DAILY.toLocaleString()}원)을 다 써서 관전으로 옮겼어요`); }
     }
@@ -1540,13 +1569,8 @@ class Room {
   // ── 실제 돈 상한 ──
   /** 칩 1개가 몇 원인지 (원 방 = 1, 게임머니 방은 정산 환산이 원 단위일 때만, 아니면 0 = 상한 없음) */
   wonPerChip() {
-    const s = this.settings;
     if (this.wallet || this.practice) return 0;
-    if (s.money === 'won') return 1;
-    if (!(s.settleValue > 0) || !(s.settlePer > 0)) return 0;
-    const unit = String(s.settleUnit || '').replace(/\s/g, '');
-    const k = unit === '' || unit === '원' ? 1 : unit === '천원' ? 1000 : unit === '만원' ? 10000 : 0;
-    return k ? (s.settleValue * k) / s.settlePer : 0;
+    return wonRateOf(this.settings);
   }
   /** 상한까지 더 넣을 수 있는 칩 (상한 없는 방은 Infinity) */
   capLeft(p) {
@@ -1571,9 +1595,9 @@ class Room {
     if (p && this.dailyLeft(p) - (p.pendingRebuy || 0) - (p.pendingAdd || 0) <= 0) return `오늘은 한 아이디당 ${WON_DAILY.toLocaleString()}원까지만 넣을 수 있어요 (모든 방 합계 · 내일 0시에 다시 열려요)`;
     return `한 사람당 최대 ${WON_CAP.toLocaleString()}원까지만 넣을 수 있어요 (시작 금액 + 리바인 + 칩 추가)`;
   }
-  /** 실제 돈이 오가는 방(원 방, 또는 정산을 원 단위로 정한 방)은 로그인한 사람만 앉는다 — 손님은 하루 상한에 안 걸리므로 */
+  /** 하루 상한이 걸리는 방(친구 방 일반 게임 전부)은 로그인한 사람만 앉는다 — 손님은 하루 상한에 안 걸리므로 */
   needLogin() { return this.wonPerChip() > 0; }
-  loginMsg() { return '실제 돈 방은 로그인해야 앉을 수 있어요 · 로그인하면 바로 앉을 수 있어요 (손님은 관전만)'; }
+  loginMsg() { return '친구 방은 로그인해야 앉을 수 있어요 (하루 5만 원 한도 때문에) · 로그인하면 바로 앉을 수 있어요 (손님은 관전만)'; }
   /** 화면에 보여 줄 실제 돈 한도 (원) — 상한 없는 방이면 null */
   wonInfo(p) {
     const r = this.wonPerChip();
@@ -2270,4 +2294,4 @@ class Room {
   }
 }
 
-module.exports = { WON_DAILY, botStack, guestNameCheck, levelBlinds, cleanPhoto, EMOTES, Room, RoomError, sanitizeSettings, DEFAULT_SETTINGS, makeCode, cleanName };
+module.exports = { WON_DAILY, setChipCap, wonRateOf, capStartChips, botStack, guestNameCheck, levelBlinds, cleanPhoto, EMOTES, Room, RoomError, sanitizeSettings, DEFAULT_SETTINGS, makeCode, cleanName };
