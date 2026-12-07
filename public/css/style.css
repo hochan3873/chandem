@@ -2702,6 +2702,10 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .lobby-cap.warn { cursor: default; border-color: rgba(255, 140, 120, .55); }
 .lobby-cap.warn b { color: #ffd2c8; }
 .lobby-cap .row { margin-top: 6px; gap: 6px; }
+.won-today { margin: 10px 0; gap: 5px; }
+.won-today.warn { cursor: pointer; }
+.won-today .cap-bar { display: block; height: 8px; }
+.won-today small { opacity: .8; }
 /* 좁은 폰: 가운데 글이 두 줄로 밀려 한도 표시가 잘리지 않게 한 줄로 */
 .tb-mid small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 @media (max-width: 430px) {
