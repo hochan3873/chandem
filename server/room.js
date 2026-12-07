@@ -510,7 +510,7 @@ class Room {
     this.setPhoto(p, photo);
     if (user) { p.userId = user.id; p.omokRating = user.stats.omok.rating; if (user.isMaster) p.isMaster = true; }
     if (masterPeek) p.masterPeek = true;
-    p.wantSpectator = !!spectator;
+    p.wantSpectator = !!spectator || (!p.userId && this.needLogin()); // 실제 돈 방은 로그인한 사람만 앉는다 (손님은 관전)
     if (seat !== undefined && seat !== null && seat !== '') p.wantSeat = Number(seat); // 초대 링크에서 고른 빈자리
     // 토너먼트가 진행 중이면 관전으로만 (늦은 참가 시간 안이면 앉을 수 있음)
     if (this.phase === 'playing' && this.isTournament && !this.reentryOpen()) p.wantSpectator = true;
@@ -560,6 +560,7 @@ class Room {
 
   /** 앉을 수 없는 이유 (칩도 리바인도 다 쓴 사람) */
   seatBlock(p) {
+    if (!p.isBot && !p.userId && this.needLogin()) return this.loginMsg();
     if (!this.isTournament && !((p.totalBuyIn || 0) > 0) && this.dailyLeft(p) < this.settings.startChips) return this.dailyMsg();
     if (p.ipBlocked && this.phase === 'playing' && !this.isTournament && (p.totalBuyIn || 0) === 0 && this.ipBusted(p.ip)) return `같은 인터넷에서 ${p.ipBlocked}님이 칩을 다 잃고 리바인도 다 써서 나갔어요. 이번 게임엔 앉을 수 없어요 (관전만)`;
     if (this.phase !== 'playing' || this.isTournament || !p.wasBack || p.stack > 0) return null;
@@ -757,6 +758,8 @@ class Room {
     if (this.phase !== 'lobby') throw new RoomError('이미 게임이 시작됐어요');
     if (this.tourney && this.tourney.closed) throw new RoomError('파이널 테이블로 합쳐진 테이블이에요');
     for (const p of this.seated) {
+      // 실제 돈 방: 로그인 안 한 손님은 시작할 때 관전으로
+      if (!p.isBot && !p.userId && this.needLogin()) { p.role = 'spectator'; p.seat = null; p.ready = false; this.pushFeed(`${p.name}님은 로그인하지 않아 관전으로 옮겼어요 (실제 돈 방은 로그인해야 앉을 수 있어요)`); continue; }
       // 오늘 하루 상한(5만 원)을 다 쓴 아이디는 시작할 때 관전으로
       if (this.dailyLeft(p) < this.settings.startChips) { p.role = 'spectator'; p.seat = null; p.ready = false; this.pushFeed(`${p.name}님은 오늘 넣을 수 있는 돈(하루 ${WON_DAILY.toLocaleString()}원)을 다 써서 관전으로 옮겼어요`); }
     }
@@ -821,15 +824,20 @@ class Room {
     return { at: this.now(), reason: reason || null, hands: this.handNo, rows, transfers, value, bots: this.players.some((p) => p.isBot), sumNet, lastHand, leftCount: rows.filter((r) => r.left).length };
   }
 
-  /** 일반 게임 끝내기 예약 (방장): 지금 판을 포함해 N판 더 하고 자동으로 끝내고 정산 */
+  /** 일반 게임 끝내기 예약 (방장): 지금 판을 포함해 N판 더 하고 자동으로 끝내고 정산.
+   *  n = 1 이면 '이번 판까지' (판 사이면 다음 한 판까지). 이미 예약돼 있으면 남은 판 수를 새로 정한다 */
   finishAfter(hostId, n = FINAL_HANDS) {
     this.requireHost(hostId);
     if (this.phase !== 'playing') throw new RoomError('게임 중에만 할 수 있어요');
     if (this.isTournament || this.settings.game === 'omok') return this.endGame(hostId);
-    if (this.finalHands) throw new RoomError(`이미 마지막 판을 돌리는 중이에요 (남은 ${this.finalLeft()}판)`);
+    n = Math.floor(Number(n));
+    if (!(n >= 1 && n <= 50)) throw new RoomError('1판에서 50판 사이로 정해 주세요');
+    const again = !!this.finalHands;
     const running = this.hand && !this.hand.finished;
-    this.finalHands = { last: this.handNo + n - (running ? 1 : 0) };
-    this.pushFeed(`🏁 방장이 게임 끝내기를 눌렀어요 · ${n}판 더 하고 자동으로 끝내고 정산해요`);
+    this.pendingEnd = null;
+    this.finalHands = { last: this.handNo + n - (running ? 1 : 0), n };
+    const what = n === 1 ? (running ? '이번 판이 마지막' : '다음 한 판이 마지막') : `${n}판 더 하고 끝`;
+    this.pushFeed(`🏁 방장이 ${again ? '끝내기를 바꿨어요' : '게임 끝내기를 정했어요'} · ${what} · 끝나면 모두에게 정산표가 떠요`);
     this.touch();
     return { final: n };
   }
@@ -842,8 +850,9 @@ class Room {
   }
   cancelFinish(hostId) {
     this.requireHost(hostId);
-    if (!this.finalHands) return;
+    if (!this.finalHands && !this.pendingEnd) return;
     this.finalHands = null;
+    this.pendingEnd = null;
     this.pushFeed('방장이 게임 끝내기를 취소했어요 · 계속해요');
     this.touch();
   }
@@ -943,7 +952,7 @@ class Room {
   startHand() {
     if (this.pendingEnd && this.phase === 'playing') { const why = this.pendingEnd; this.pendingEnd = null; this.endGame(null, why); return false; }
     // 방장이 '끝내기'로 정한 마지막 판까지 다 돌았으면: 자동으로 끝내고 정산
-    if (this.finalHands && this.phase === 'playing' && this.handNo >= this.finalHands.last) { this.endGame(null, `방장이 정한 마지막 ${FINAL_HANDS}판까지 끝났어요`); return false; }
+    if (this.finalHands && this.phase === 'playing' && this.handNo >= this.finalHands.last) { this.endGame(null, `방장이 정한 마지막 ${this.finalHands.n || FINAL_HANDS}판까지 끝났어요`); return false; }
     this.applyPendingAccounts(); // 방 안에서 로그인한 사람: 이 판부터 기록
     this.applySeatMoves();
     this.showIds = [];   // 판이 끝난 뒤 '내 패 보여주기'(두 장 다)를 누른 사람
@@ -1562,6 +1571,22 @@ class Room {
     if (p && this.dailyLeft(p) - (p.pendingRebuy || 0) - (p.pendingAdd || 0) <= 0) return `오늘은 한 아이디당 ${WON_DAILY.toLocaleString()}원까지만 넣을 수 있어요 (모든 방 합계 · 내일 0시에 다시 열려요)`;
     return `한 사람당 최대 ${WON_CAP.toLocaleString()}원까지만 넣을 수 있어요 (시작 금액 + 리바인 + 칩 추가)`;
   }
+  /** 실제 돈이 오가는 방(원 방, 또는 정산을 원 단위로 정한 방)은 로그인한 사람만 앉는다 — 손님은 하루 상한에 안 걸리므로 */
+  needLogin() { return this.wonPerChip() > 0; }
+  loginMsg() { return '실제 돈 방은 로그인해야 앉을 수 있어요 · 로그인하면 바로 앉을 수 있어요 (손님은 관전만)'; }
+  /** 화면에 보여 줄 실제 돈 한도 (원) — 상한 없는 방이면 null */
+  wonInfo(p) {
+    const r = this.wonPerChip();
+    if (!r || !p || p.isBot) return null;
+    const pend = (p.pendingRebuy || 0) + (p.pendingAdd || 0);
+    const roomUsed = Math.round(((p.totalBuyIn || 0) + pend) * r);
+    const out = { roomCap: WON_CAP, roomUsed, roomLeft: Math.max(0, WON_CAP - roomUsed), dailyCap: WON_DAILY, login: !!p.userId };
+    if (p.userId) {
+      const dayUsed = Math.round((this.daily ? this.daily.used(p.userId) : 0) + pend * r);
+      Object.assign(out, { dayUsed, dayLeft: Math.max(0, WON_DAILY - dayUsed) });
+    }
+    return out;
+  }
   dailyMsg() { return `오늘은 이 아이디로 넣을 수 있는 돈(하루 ${WON_DAILY.toLocaleString()}원)을 다 써서 앉을 수 없어요 · 내일 0시에 다시 열려요 (관전은 돼요)`; }
 
   // ── 리바인 ──────────────────────────────────────────
@@ -1913,7 +1938,10 @@ class Room {
         myLastCards: this.phase === 'lobby' && this.settlement && me && this.lastHoles && this.settlement.lastHand && this.lastHoles.no === this.settlement.lastHand.no ? this.lastHoles.cards[me.id] || null : null,
         tableSeats: this.tableSeats,
         blindVote: this.blindVoteView(),
-        finalLeft: this.phase === 'playing' && this.finalHands ? this.finalLeft() : 0,
+        // 끝내기를 정했으면 마지막 판이 끝난 뒤(정산 직전)에도 1로 둔다 — 버튼이 '종료'로 돌아가 취소된 것처럼 보이지 않게
+        finalLeft: this.phase !== 'playing' ? 0 : this.finalHands ? Math.max(1, this.finalLeft()) : this.pendingEnd ? 1 : 0,
+        finalDone: this.phase === 'playing' && !!(this.finalHands ? this.finalLeft() === 0 : this.pendingEnd && this.hand && this.hand.finished),
+        needLogin: this.needLogin(), // 실제 돈 방: 로그인한 사람만 앉을 수 있음
       },
       me: me && {
         id: me.id,
@@ -1929,6 +1957,7 @@ class Room {
         canAddon: this.canAddon(me),
         addonLeft: this.canAddon(me) ? Math.min(this.capLeft(me), this.addonLimit() * (this.settings.money === 'won' ? 1 : this.addonLeftFor(me))) : 0, // 실제 돈 방은 한 번에 2만 원까지
         capLeft: Number.isFinite(this.capLeft(me)) ? this.capLeft(me) : null, // 5만 원 상한까지 남은 칩 (상한 없는 방은 null)
+        won: this.wonInfo(me), // 실제 돈 한도 (원): 이 방에서 넣은 돈 · 오늘 모든 방 합계 — 화면 위 '한도' 표시용
         addonPer: this.addonLimit(),
         addonLo: this.settings.rebuyFlex ? Math.min(this.settings.rebuyLo, this.addonLimit()) : 0,
         pendingAdd: me.pendingAdd || 0,

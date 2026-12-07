@@ -4,11 +4,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Room, sanitizeSettings } = require('../server/room');
 
+// 실제 돈 방은 로그인한 사람만 앉으니 시험 손님도 로그인한 사람으로
+const member = (id) => ({ id, stats: { omok: { rating: 1000 } } });
+
 function wonRoom(extra = {}) {
   let T = 1_000_000;
   const room = new Room({ code: 'WCAPXX', settings: sanitizeSettings({ money: 'won', sb: 100, bb: 200, rebuyMax: 9, ...extra }), now: () => T, pace: 0.001 });
   const ps = [];
-  for (let i = 0; i < 3; i++) { const { player } = room.join({ name: 'P' + i }); room.connect(player.id); player.ready = true; ps.push(player); }
+  for (let i = 0; i < 3; i++) { const { player } = room.join({ name: 'P' + i, user: member('u' + i) }); room.connect(player.id); player.ready = true; ps.push(player); }
   room.hostId = ps[0].id;
   return { room, ps };
 }
@@ -128,4 +131,26 @@ test('하루 상한: 같은 아이디는 방을 바꿔도 하루 5만 원까지 
   assert.equal(daily.used('u1'), 0);
   assert.equal(again.used('u1'), 0);
   for (const x of [A, B, C]) x.room.clearAllTimers();
+});
+
+test('실제 돈 방: 손님(로그인 안 함)은 관전만 · 로그인하면 앉는다 · 환산 없는 게임머니 방은 손님도 앉는다', () => {
+  const { room, ps } = wonRoom({ buyWon: 10000 });
+  assert.equal(room.needLogin(), true);
+  const { player: g } = room.join({ name: '손님' });
+  room.connect(g.id);
+  assert.notEqual(g.role, 'player', '손님은 관전으로 들어옴');
+  assert.match(room.seatBlock(g), /로그인/);
+  assert.equal(room.viewFor(g.id).room.needLogin, true);
+  // 로그인한 사람은 한도 정보가 보인다
+  const w = room.viewFor(ps[1].id).me.won;
+  assert.deepEqual([w.roomCap, w.dailyCap, w.login], [50000, 50000, true]);
+  room.start(ps[0].id);
+  assert.ok(!room.seated.some((p) => p.id === g.id), '손님은 자리에 안 앉음');
+  assert.equal(room.viewFor(ps[1].id).me.won.roomUsed, 10000);
+  room.clearAllTimers();
+  const { room: r2 } = wonRoom({ money: 'chips', startChips: 1000, settleValue: 0 });
+  assert.equal(r2.needLogin(), false);
+  const { player: g2 } = r2.join({ name: '손님2' });
+  assert.equal(g2.role, 'player');
+  r2.clearAllTimers();
 });

@@ -2670,3 +2670,42 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .kakao-out .btn-lg { width: 100%; }
 .kakao-out .ko-stay { opacity: .7; margin-top: 6px; }
 .ko-hello { border-color: rgba(241, 199, 106, .7) !important; }
+
+/* 게임 끝내기(방장) · 실제 돈 한도 표시 (2026-12-07) */
+.tb-fin span { font-size: .74rem; }
+.tb-fin.on { border-color: #ffcf5a; background: linear-gradient(180deg, #d99a1e, #8a5a08); color: #fff8e0; animation: finPulse 1.6s ease-in-out infinite; }
+@keyframes finPulse { 50% { box-shadow: 0 0 0 3px rgba(255, 207, 90, .35), 0 2px 6px rgba(0, 0, 0, .4); } }
+.tb-final { color: #ffd36b !important; font-weight: 900; font-style: normal; }
+.tb-pills { display: flex; gap: 4px; justify-content: center; max-width: 100%; min-width: 0; margin-top: 1px; }
+.tb-pills .tb-spec { margin: 0; min-width: 0; }
+.tb-cap { flex: none; border: 1px solid rgba(120, 220, 150, .5); background: rgba(10, 60, 30, .55); color: #c9f5d6; border-radius: 99px; padding: 1px 9px; font: 700 .66rem/1.5 var(--font); white-space: nowrap; cursor: pointer; }
+.tb-cap b { color: #fff; font-size: inherit; }
+.tb-cap.warn { border-color: rgba(255, 140, 120, .6); background: rgba(90, 20, 14, .6); color: #ffd2c8; }
+.g-info .tb-cap { margin-left: 6px; }
+.fin-btn { white-space: nowrap; }
+.fin-pick { display: flex; flex-direction: column; gap: 10px; }
+.fin-now { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(255, 200, 80, .14); border: 1px solid rgba(255, 200, 80, .4); }
+.fin-q { margin: 0; font-weight: 800; }
+.fin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.fin-grid .btn { padding: 12px 6px; font-weight: 800; }
+.fin-own { display: flex; gap: 8px; }
+.fin-own input { flex: 1; min-width: 0; padding: 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .25); background: rgba(0, 0, 0, .3); color: inherit; font: inherit; }
+.fin-cancel { margin-top: 4px; }
+.cap-box { display: flex; flex-direction: column; gap: 6px; }
+.cap-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.cap-bar { height: 10px; border-radius: 99px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.cap-bar i { display: block; height: 100%; background: linear-gradient(90deg, #4fd27a, #e8b33a); }
+.cap-left { margin: 0; font-size: .85rem; }
+.cap-sum { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(80, 200, 120, .14); }
+.lobby-cap { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; cursor: pointer; border: 1px solid rgba(120, 220, 150, .45); color: inherit; font: inherit; }
+.lobby-cap b { font-size: 1.05rem; color: #c9f5d6; }
+.lobby-cap.warn { cursor: default; border-color: rgba(255, 140, 120, .55); }
+.lobby-cap.warn b { color: #ffd2c8; }
+.lobby-cap .row { margin-top: 6px; gap: 6px; }
+/* 좁은 폰: 가운데 글이 두 줄로 밀려 한도 표시가 잘리지 않게 한 줄로 */
+.tb-mid small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+@media (max-width: 430px) {
+  .g-top.top2 { gap: 4px; padding: 6px 5px; }
+  .g-top.top2 .tb-ico { min-width: 36px; padding: 0 6px; }
+  .tb-cap { padding: 0 7px; font-size: .62rem; }
+}
