@@ -1848,6 +1848,13 @@ function seatBubble(id, text) {
 }
 
 // ── 손님에게 로그인 권하기 (막지 않음 · 닫으면 이 방에서는 안 뜸) ──
+/** 대기실: 실제 돈 방이면 내 하루 한도를 보여 준다 */
+function lobbyCapHTML(st) {
+  if (!st.room.needLogin || !st.me) return '';
+  const w = st.me.won;
+  if (!w || w.dayLeft == null) return `<section class="panel lobby-cap warn"><b>🔒 실제 돈 방은 로그인해야 앉을 수 있어요</b><small>로그인하면 바로 앉을 수 있어요 · 그 전엔 관전만</small>${S.user ? '' : '<div class="row"><button class="btn btn-sm btn-gold" data-nudge="login">로그인</button><button class="btn btn-sm btn-outline" data-nudge="quick">바로 시작</button></div>'}</section>`;
+  return `<button type="button" class="panel lobby-cap" id="lobby-cap"><b>오늘 남은 한도 ${fmt(w.dayLeft)}원</b><small>하루 ${fmt(w.dailyCap)}원 중 ${fmt(w.dayUsed)}원 사용 (모든 방 합계) · 눌러서 자세히</small></button>`;
+}
 function guestNudgeHTML(st, compact = false) {
   if (!st || (S.info && S.info.accounts === false)) return '';
   const meRow = st.me && st.players.find((p) => p.id === st.me.id);
@@ -3139,6 +3146,7 @@ function renderLobby() {
     </header>
     ${guestNudgeHTML(st)}
     ${st.room.settlement ? settlementHTML(st.room.settlement, isHost) : ''}
+    ${lobbyCapHTML(st)}
     <section class="panel">
       <h2 class="sec-title">친구 초대</h2>
       ${inviteHTML(st.room.code)}
@@ -3176,6 +3184,8 @@ function renderLobby() {
   </main>`;
   bindInvite($app, st.room.code);
   bindCommon();
+  const lcap = $app.querySelector('#lobby-cap');
+  if (lcap) lcap.onclick = () => openCapModal();
   const cp = $app.querySelector('#settle-copy');
   const sl = $app.querySelector('#settle-log');
   if (sl) sl.onclick = () => openHistory('hands');
@@ -3682,12 +3692,14 @@ function renderTop(st) {
   if (holdem) {
     const tn = st.room.tournament;
     const mid = tn && tn.running ? `<b>레벨 ${tn.level} · ${fmt(tn.sb)}/${fmt(tn.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}</b><small>${tn.paused ? '⏸ 멈춤' : `다음 <i data-level-at="${tn.nextAt}">-</i>`}</small>`
-      : `<b>${st.room.practiceTable ? esc(st.room.practiceTable) + ' · ' : ''}${fmt(st.room.settings.sb)}/${fmt(st.room.settings.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}</b><small>${st.room.endsAt ? `⏰ 정산까지 <i data-level-at="${st.room.endsAt}">-</i>` : `${st.room.practiceTable ? '연습 테이블' : `방 ${esc(st.room.code)}`}${st.room.handNo ? ` · ${st.room.handNo}번째 판` : ''}`}</small>`;
+      : `<b>${st.room.practiceTable ? esc(st.room.practiceTable) + ' · ' : ''}${fmt(st.room.settings.sb)}/${fmt(st.room.settings.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}</b><small>${st.room.finalLeft ? `<i class="tb-final">${finalText(st)}</i>` : st.room.endsAt ? `⏰ 정산까지 <i data-level-at="${st.room.endsAt}">-</i>` : `${st.room.practiceTable ? '연습 테이블' : `방 ${esc(st.room.code)}`}${st.room.handNo ? ` · ${st.room.handNo}번째 판` : ''}`}</small>`;
     // 관전 중인 사람: 위 줄에 '관전 N명' (누르면 이름 목록)
     const specs = st.players.filter((p) => p.role === 'spectator' && !p.leaving && !p.isBot);
+    const specBtn = specs.length ? `<button type="button" class="tb-spec" id="tb-spec">관전 ${specs.length}명${capPillHTML(st) ? '' : ` · ${esc(specs.slice(0, 2).map((p) => p.name).join(', '))}${specs.length > 2 ? ' 외' : ''}`}</button>` : '';
     el.innerHTML = `
       <button class="tb-ico" id="menu-btn" aria-label="메뉴">${TI.menu}${pendingCount ? `<span class="dot">${pendingCount}</span>` : ''}</button>
-      <div class="tb-mid">${mid}${specs.length ? `<button type="button" class="tb-spec" id="tb-spec">관전 ${specs.length}명 · ${esc(specs.slice(0, 2).map((p) => p.name).join(', '))}${specs.length > 2 ? ' 외' : ''}</button>` : ''}</div>
+      ${finishBtnHTML(st)}
+      <div class="tb-mid">${mid}${capPillHTML(st) || specBtn ? `<div class="tb-pills">${capPillHTML(st)}${specBtn}</div>` : ''}</div>
       <button class="tb-ico" id="log-btn" aria-label="기록 · 칩 장부">${TI.list}</button>
       <button class="tb-ico" id="orient-btn" aria-label="가로 세로 바꾸기">${TI.rotate}</button>
       ${isStandalone() && IS_IOS ? '' : `<button class="tb-ico" id="fs-btn" aria-label="${fsEl() ? '전체 화면 끄기' : '전체 화면'}">${fsEl() ? TI.unfull : TI.full}</button>`}
@@ -3700,13 +3712,15 @@ function renderTop(st) {
     if (sp) sp.onclick = () => openModal(`관전 중 ${specs.length}명`, `<div class="spec-list">${specs.map((p) => `<div class="list-row">${avatarHTML(p, 'avatar-sm')}<div class="grow"><b>${esc(p.name)}</b>${p.connected ? '' : ' <small class="muted">연결 끊김</small>'}</div></div>`).join('')}</div>`);
     el.querySelector('#orient-btn').onclick = toggleOrient;
     el.querySelector('#menu-btn').onclick = openMenuModal;
+    bindTopExtras(el, st);
     tickLevel();
     return;
   }
   el.innerHTML = `
     ${logoHTML(true)}
-    <div class="g-info"><span class="mono">${esc(st.room.code)}</span><span>${st.room.handNo ? `${st.room.handNo}번째 판` : ''}</span></div>
+    <div class="g-info"><span class="mono">${esc(st.room.code)}</span><span>${st.room.finalLeft ? `<b class="tb-final">${finalText(st)}</b>` : st.room.handNo ? `${st.room.handNo}번째 판` : ''}</span>${capPillHTML(st)}</div>
     <div class="spacer"></div>
+    ${finishBtnHTML(st, true)}
     <button class="icon-btn share-icon" id="share-top" aria-label="초대 링크 공유">${P.hubIcon('link')}</button>
     <button class="btn btn-sm btn-ghost" id="chart-btn">족보표</button>
     <button class="icon-btn txt-btn" id="log-btn" aria-label="베팅 내역">기록</button>
@@ -3715,6 +3729,93 @@ function renderTop(st) {
   bindCommon();
   el.querySelector('#log-btn').onclick = openLogModal;
   el.querySelector('#menu-btn').onclick = openMenuModal;
+  bindTopExtras(el, st);
+}
+
+// ── 게임 끝내기(방장) · 실제 돈 한도 표시 ──
+function canFinish(st) {
+  return !!(st.me && st.me.isHost && st.room.phase === 'playing' && !st.room.tournament && gameOf(st) !== 'omok');
+}
+function finalText(st) {
+  const n = st.room.finalLeft;
+  return st.room.finalDone ? '🏁 곧 정산' : n === 1 ? '🏁 마지막 판!' : `🏁 남은 ${n}판`;
+}
+/** 방장에게만: 위 줄의 '종료' 버튼 (예약하면 남은 판 수) */
+function finishBtnHTML(st, txt = false) {
+  if (!canFinish(st)) return '';
+  const n = st.room.finalLeft;
+  if (txt) return `<button class="btn btn-sm ${n ? 'btn-gold' : 'btn-outline'} fin-btn" id="fin-btn">🏁 ${st.room.finalDone ? '곧 정산' : n ? `남은 ${n}판` : '종료'}</button>`;
+  return `<button class="tb-ico tb-fin ${n ? 'on' : ''}" id="fin-btn" aria-label="게임 끝내기">${TI.flag}<span>${st.room.finalDone ? '정산' : n ? `${n}판` : '종료'}</span></button>`;
+}
+/** 실제 돈 방: 오늘 남은 한도 (누르면 자세히) · 손님은 '로그인해야 앉아요' */
+function capPillHTML(st) {
+  const me = st.me;
+  if (!me) return '';
+  const w = me.won;
+  if (!w) return st.room.needLogin && !S.user ? '<button type="button" class="tb-cap warn" id="tb-cap">🔒 로그인해야 앉아요</button>' : '';
+  if (w.dayLeft == null) return '<button type="button" class="tb-cap warn" id="tb-cap">🔒 로그인해야 앉아요</button>';
+  const left = Math.min(w.dayLeft, w.roomLeft);
+  return `<button type="button" class="tb-cap ${left <= 0 ? 'warn' : ''}" id="tb-cap">오늘 한도 <b>${fmt(w.dayLeft)}원</b> 남음</button>`;
+}
+function bindTopExtras(el, st) {
+  const fb = el.querySelector('#fin-btn');
+  if (fb) fb.onclick = () => openFinishModal();
+  const cb = el.querySelector('#tb-cap');
+  if (cb) cb.onclick = () => openCapModal();
+  // 마지막 판이 시작되면 모두에게 크게 한 번 알림
+  const n = st.room.finalLeft;
+  if (n === 1 && st.room.handNo && S.finalToast !== st.room.code + ':' + st.room.handNo) {
+    S.finalToast = st.room.code + ':' + st.room.handNo;
+    toast('🏁 마지막 판이에요! 이 판이 끝나면 게임을 마치고 정산표가 떠요', 'ok');
+    try { sound.play('turn'); } catch {}
+  }
+}
+/** 방장: 몇 판 더 하고 끝낼지 고르기 */
+function openFinishModal() {
+  const st = S.state;
+  if (!st || !canFinish(st)) return;
+  const n = st.room.finalLeft;
+  const running = !!(st.hand && !st.hand.finished);
+  const choices = [[1, running ? '이번 판까지' : '다음 한 판까지'], [2, '2판 더'], [3, '3판 더'], [5, '5판 더'], [10, '10판 더']];
+  openModal('게임 끝내기', `<div class="fin-pick">
+    ${n ? `<p class="fin-now">${n === 1 ? '🏁 지금 <b>마지막 판</b>이에요' : `🏁 지금 <b>${n}판</b> 남았어요`} · 다 끝나면 자동으로 정산해요</p>` : ''}
+    <p class="fin-q">${n ? '남은 판 수를 바꾸려면 고르세요' : '몇 판 더 하고 끝낼까요?'}</p>
+    <div class="fin-grid">${choices.map(([k, t]) => `<button type="button" class="btn ${k === 1 ? 'btn-gold' : 'btn-outline'}" data-fin="${k}">${t}</button>`).join('')}</div>
+    <div class="fin-own"><input type="number" id="fin-n" min="1" max="50" inputmode="numeric" placeholder="직접 (1~50)"><button type="button" class="btn btn-outline" id="fin-go">판으로 정하기</button></div>
+    <p class="muted small">정한 판이 다 끝나면 <b>모두 대기실로 돌아가고 정산표(누가 누구에게 얼마)가 모두에게 떠요.</b> 마지막 판이 되면 화면 위에 「🏁 마지막 판!」이 보여요.</p>
+    ${n ? '<button type="button" class="btn btn-outline danger fin-cancel" id="fin-cancel">끝내기 취소 (계속하기)</button>' : ''}
+  </div>`, (b) => {
+    const go = async (k) => {
+      k = Math.floor(Number(k));
+      if (!(k >= 1 && k <= 50)) { toast('1판에서 50판 사이로 정해 주세요', 'info'); return; }
+      const r = await emit('host:finish', { n: k });
+      if (r && r.ok !== false) { closeModal(); toast(k === 1 ? (running ? '이번 판이 끝나면 정산해요' : '다음 한 판만 하고 정산해요') : `${k}판 더 하고 자동으로 정산해요`, 'ok'); }
+    };
+    b.querySelectorAll('[data-fin]').forEach((x) => { x.onclick = () => go(x.dataset.fin); });
+    b.querySelector('#fin-go').onclick = () => go(b.querySelector('#fin-n').value);
+    const c = b.querySelector('#fin-cancel');
+    if (c) c.onclick = async () => { await emit('host:finishCancel'); closeModal(); toast('끝내기를 취소했어요 · 계속해요', 'info'); };
+  });
+}
+/** 실제 돈 한도 자세히: 오늘(모든 방 합계) · 이 방 */
+function openCapModal() {
+  const st = S.state;
+  const w = st && st.me && st.me.won;
+  if (!w || w.dayLeft == null) {
+    openModal('실제 돈 방', `<div class="cap-box"><p>실제 돈 방은 <b>로그인한 사람만</b> 앉을 수 있어요. (한 아이디당 하루 ${fmt(50000)}원 한도를 지키려고요)</p><p class="muted small">로그인하면 바로 빈자리에 앉을 수 있어요. 그 전엔 관전만 돼요.</p>
+      ${S.user ? '' : '<div class="row center"><button class="btn btn-gold" data-nudge="login">로그인</button><button class="btn btn-outline" data-nudge="quick">바로 시작</button></div>'}</div>`);
+    return;
+  }
+  const bar = (used, cap) => `<div class="cap-bar"><i style="width:${Math.min(100, Math.round((used / cap) * 100))}%"></i></div>`;
+  const can = Math.min(w.dayLeft, w.roomLeft);
+  openModal('실제 돈 한도', `<div class="cap-box">
+    <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${fmt(w.dayUsed)}원 / ${fmt(w.dailyCap)}원</span></div>${bar(w.dayUsed, w.dailyCap)}
+    <p class="cap-left">남은 돈 <b>${fmt(w.dayLeft)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(w.dailyCap)}원으로 채워져요</p>
+    <div class="cap-row"><b>이 방에서</b><span>${fmt(w.roomUsed)}원 / ${fmt(w.roomCap)}원</span></div>${bar(w.roomUsed, w.roomCap)}
+    <p class="cap-left">남은 돈 <b>${fmt(w.roomLeft)}원</b></p>
+    <p class="cap-sum">지금 더 넣을 수 있는 돈: <b>${fmt(can)}원</b></p>
+    <p class="muted small">시작 금액 · 리바인 · 칩 추가를 모두 합친 금액이에요. 신청만 하고 아직 안 들어간 리바인·칩 추가도 미리 빼서 보여 줘요.</p>
+  </div>`);
 }
 
 function renderBanner(st) {
@@ -3750,7 +3851,8 @@ function renderBanner(st) {
     else msgs.push(['tourney', `레벨 ${tn.level} · ${fmt(tn.sb)}/${fmt(tn.bb)} · ${tn.mtt && tn.mtt.tables > 1 ? `테이블 ${tn.mtt.tableNo}/${tn.mtt.tables} · 전체 남은 ${tn.mtt.alive}/${tn.mtt.entrants}명` : tn.mtt ? `파이널 · 남은 ${tn.mtt.alive}/${tn.mtt.entrants}명` : `남은 ${tn.alive}/${tn.entrants}명`}`, `<span class="lvl-next">다음 ${fmt(tn.nextSb)}/${fmt(tn.nextBb)} · ${tn.paused ? '<b>멈춤</b>' : `<b data-level-at="${tn.nextAt}">-</b>`}</span>${pauseBtn}`]);
     if (tn.paused) msgs.push(['gold', me && me.isHost ? '⏸ 잠깐 멈춤 중 · 블라인드 시계도 멈춰 있어요' : '⏸ 방장이 잠깐 멈췄어요 · 곧 다시 시작해요']);
   }
-  if (st.room.finalLeft) msgs.push(['gold', st.room.finalLeft === 1 ? '🏁 마지막 판이에요 · 이 판이 끝나면 자동으로 정산해요' : `🏁 마지막 ${st.room.finalLeft}판 남았어요 · 다 돌면 자동으로 정산해요`]);
+  if (st.room.finalDone) msgs.push(['gold', '🏁 마지막 판이 끝났어요 · 곧 모두에게 정산표가 떠요']);
+  else if (st.room.finalLeft) msgs.push(['gold', st.room.finalLeft === 1 ? '🏁 마지막 판이에요 · 이 판이 끝나면 자동으로 정산해요' : `🏁 마지막 ${st.room.finalLeft}판 남았어요 · 다 돌면 자동으로 정산해요`]);
   // 블라인드 변경 투표: 자리에 앉은 사람 모두 동의해야 다음 판부터 바뀜
   const bv = st.room.blindVote;
   if (bv) {
@@ -4723,7 +4825,7 @@ function tickTimers() {
   }
   if (st.room.nextHandAt) {
     const s2 = Math.max(0, Math.ceil((st.room.nextHandAt - now) / 1000));
-    document.querySelectorAll('[data-next]').forEach((e) => { e.textContent = s2 > 0 ? `다음 판까지 ${s2}초` : '곧 다음 판을 시작해요'; });
+    document.querySelectorAll('[data-next]').forEach((e) => { e.textContent = st.room.finalDone ? (s2 > 0 ? `🏁 ${s2}초 뒤 정산표가 떠요` : '🏁 곧 정산표가 떠요') : s2 > 0 ? `다음 판까지 ${s2}초` : '곧 다음 판을 시작해요'; });
   }
 }
 setInterval(tickTimers, 250);
@@ -4825,8 +4927,8 @@ function openMenuModal() {
     if (st.players.some((p) => !p.leaving && p.id !== me.id)) host.push(tile('kick', 'door', '내보내기', st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id) ? '연결 끊긴 사람 있음' : '잘못 들어온 사람', st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id) ? 'warn' : ''));
     if (cashGame && !st.room.blindVote) host.push(tile('blinds', 'up', g === 'seotda' ? '판돈 올리기' : '블라인드 올리기', '모두 동의하면'));
     if (cashGame) {
-      if (st.room.finalLeft) { host.push(tile('end', 'flag', '지금 끝내기', '바로 정산', 'warn')); host.push(tile('finishCancel', 'play', '끝내기 취소')); }
-      else host.push(tile('finish', 'flag', '게임 끝내기', '3판 더 하고 정산'));
+      if (st.room.finalLeft) { host.push(tile('finish', 'flag', '끝내기 바꾸기', `남은 ${st.room.finalLeft}판`, 'gold')); host.push(tile('end', 'flag', '지금 끝내기', '바로 정산', 'warn')); host.push(tile('finishCancel', 'play', '끝내기 취소')); }
+      else host.push(tile('finish', 'flag', '게임 끝내기', '몇 판 더 할지 고르기'));
     } else if (playing || st.room.tournament) host.push(tile('end', 'flag', st.room.tournament ? '대기실로' : '끝내고 정산'));
   }
   const view = [
@@ -4881,7 +4983,7 @@ function openMenuModal() {
         if (m === 'end') { if (!confirm(st.room.settings.mode === 'tournament' ? '게임을 끝내고 대기실로 돌아갈까요?' : '게임을 끝내고 정산할까요? (모두 대기실로 돌아가 정산표를 봐요)')) return; const r = await emit('host:end'); if (r && r.scheduled) toast('이번 판이 끝나면 게임을 끝내고 정산할게요', 'info'); }
         if (m === 'leave') { await leaveRoom(); return; }
         if (m === 'blinds') { openBlindsModal(st); return; }
-        if (m === 'finish') { if (!confirm('3판 더 하고 자동으로 게임을 끝낼까요? (끝나면 모두에게 정산표가 떠요)')) return; const r = await emit('host:finish'); if (r && r.final) toast(`${r.final}판 더 하고 자동으로 정산해요`, 'ok'); }
+        if (m === 'finish') { openFinishModal(); return; }
         if (m === 'finishCancel') await emit('host:finishCancel');
         if (m === 'seat') {
           const mine = st.players.find((p) => p.id === me.id);

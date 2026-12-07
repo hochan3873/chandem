@@ -93,11 +93,21 @@ test('게임 끝내기: 지금 판 포함 3판 더 하고 자동으로 정산 ·
   const first = room.handNo;
   assert.deepEqual(room.finishAfter(ps[0].id), { final: 3 });
   assert.equal(room.viewFor(ps[1].id).room.finalLeft, 3);
-  assert.throws(() => room.finishAfter(ps[0].id), /이미/);
+  // 다시 정하면 바뀐다: 1판 = 지금 판이 마지막
+  assert.deepEqual(room.finishAfter(ps[0].id, 1), { final: 1 });
+  assert.equal(room.viewFor(ps[1].id).room.finalLeft, 1);
+  assert.throws(() => room.finishAfter(ps[0].id, 0), /1판/);
+  assert.throws(() => room.finishAfter(ps[0].id, 51), /50판/);
+  room.finishAfter(ps[0].id, 3);
   for (let i = 0; i < 2; i++) { foldOut(room); room.nextHandAt = 0; room.startHand(); }
   assert.equal(room.handNo, first + 2);
   assert.equal(room.viewFor(ps[1].id).room.finalLeft, 1);
-  foldOut(room); room.nextHandAt = 0; room.startHand();
+  assert.equal(room.viewFor(ps[1].id).room.finalDone, false);
+  foldOut(room);
+  // 마지막 판이 끝난 뒤(정산 직전)에도 끝내기 표시는 남아 있다
+  assert.equal(room.viewFor(ps[1].id).room.finalLeft, 1);
+  assert.equal(room.viewFor(ps[1].id).room.finalDone, true);
+  room.nextHandAt = 0; room.startHand();
   assert.equal(room.phase, 'lobby');
   assert.ok(room.settlement && room.settlement.rows.length === 3);
   assert.equal(room.viewFor(ps[2].id).room.settlement.hands, first + 2);

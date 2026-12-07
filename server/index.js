@@ -629,6 +629,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         let code;
         do { code = makeCode(); } while (rooms.has(code));
         const room = new Room({ code, settings, pace });
+        if (!user && room.needLogin()) throw new RoomError('실제 돈 방은 로그인해야 만들 수 있어요 · 로그인한 뒤 다시 만들어 주세요');
         room.creatorIp = ip;
         wire(room);
         rooms.set(code, room);
@@ -762,7 +763,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     socket.on('host:kick', handler((d) => { const { room, pid } = ctx(); room.kick(pid, d.id); }));
     socket.on('host:transfer', handler((d) => { const { room, pid } = ctx(); room.transferHost(pid, d.id); }));
     socket.on('host:end', handler(() => { const { room, pid } = ctx(); return room.endGame(pid); }));
-    socket.on('host:finish', handler(() => { const { room, pid } = ctx(); return room.finishAfter(pid); }));
+    socket.on('host:finish', handler((d) => { const { room, pid } = ctx(); return room.finishAfter(pid, d && d.n !== undefined ? d.n : undefined); }));
     socket.on('host:finishCancel', handler(() => { const { room, pid } = ctx(); room.cancelFinish(pid); }));
     socket.on('room:chat', handler((d) => { const { room, pid } = ctx(); room.say(pid, d.text); }));
     // 무전: 누르고 말한 음성 한 토막을 같은 방의 다른 사람에게 바로 넘긴다 (저장 안 함)
