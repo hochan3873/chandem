@@ -3307,7 +3307,7 @@ function openAddonModal(st) {
     <p class="small center" id="ad-use"></p>
     <input type="range" id="ad-r" min="${Math.min(Math.max(step, lo), hi)}" max="${hi}" step="${step}" value="${start}">
     <div class="rp-quick">${quick.map((v) => `<button type="button" class="btn btn-sm btn-outline" data-ad="${v}">${label(v)}</button>`).join('')}</div>
-    <p class="muted tiny">리바인 1번 = 최대 ${fmt(per)}. 남은 횟수 안이면 <b>여러 번치를 한 번에</b> 추가할 수 있어요. 진행 중인 판이 끝나면 칩에 더해지고, 정산표에서 내 바이인에 더해져요${me.pendingAdd ? ' · 대기 중인 금액에 합쳐져요' : ''}</p>
+    <p class="muted tiny">${s.money === 'won' ? `실제 돈 방은 리바인·칩 추가를 합쳐 <b>한 번에 최대 ${fmt(Math.min(per, 20000))}원</b> (몰아 사기·겹쳐 신청 없음) · 한 사람 합계 5만 원 · 아이디당 하루 5만 원. 진행 중인 판이 끝나면 칩에 더해지고, 그다음에 또 살 수 있어요` : `리바인 1번 = 최대 ${fmt(per)}. 남은 횟수 안이면 <b>여러 번치를 한 번에</b> 추가할 수 있어요. 진행 중인 판이 끝나면 칩에 더해지고, 정산표에서 내 바이인에 더해져요${me.pendingAdd ? ' · 대기 중인 금액에 합쳐져요' : ''}`}</p>
     <button class="btn btn-gold btn-lg" id="ad-go" type="button">칩 추가 신청</button></div>`, (b) => {
     const r = b.querySelector('#ad-r'); const v = b.querySelector('#ad-v'); const u = b.querySelector('#ad-use');
     const set = (x) => { r.value = x; const n = Number(r.value); v.textContent = fmt(n); const k = usesOf(n); u.innerHTML = `리바인 <b>${k}번</b> 사용${left >= 99 ? '' : ` · 남는 리바인 ${left - k}번`}${n % per && k > 1 ? ` <span class="muted tiny">(${fmt(per * k)}까지 같은 횟수)</span>` : ''}`; };
@@ -5009,7 +5009,7 @@ function openMenuModal() {
         if (m === 'hist') { openHistory(); return; }
         if (m === 'settings') { openSettingsModal(); return; }
         if (m === 'kick') { openKickModal(); return; }
-        if (m === 'addon') { if (me.canAddon) openAddonModal(S.state); else toast(me.pendingAdd ? `칩 추가 +${fmt(me.pendingAdd)} 대기 중 · 다음 판부터 들어가요` : '지금은 칩을 추가할 수 없어요', 'info'); return; }
+        if (m === 'addon') { if (me.canAddon) openAddonModal(S.state); else toast(me.pendingAdd || me.pendingRebuy ? `${me.pendingAdd ? '칩 추가' : '리바인'} +${fmt(me.pendingAdd || me.pendingRebuy)} 대기 중 · 다음 판부터 들어가요${S.state.room.settings.money === 'won' ? ' (실제 돈 방은 한 번에 2만 원까지라, 들어간 뒤에 더 살 수 있어요)' : ''}` : '지금은 칩을 추가할 수 없어요', 'info'); return; }
         if (m === 'rebuy') { closeModal(); if (rebuyPickable(S.state)) openRebuyPick(S.state); else doRebuy(); return; }
         if (m === 'fullscreen') { closeModal(); toggleFullscreen(); return; }
         if (m === 'orient') { closeModal(); toggleOrient(); return; }
