@@ -1095,6 +1095,7 @@ async function enterTable(t, me) {
 }
 async function loadHoldemLobby() {
   loadWonToday('hl-won');
+  loadMyRooms('hl-myrooms', 'holdem');
   const [r, rk] = await Promise.all([hApi('/me', { name: S.user ? S.user.nickname : LS.get('chandem:name', '') }), fetch('/api/holdem/rank', { cache: 'no-store' }).then((x) => x.json()).catch(() => null)]);
   if (S.view !== 'gamehome' || (S.game || 'holdem') !== 'holdem') return;
   const meBox = document.getElementById('hl-me'); const tb = document.getElementById('hl-tables'); const rb = document.getElementById('hl-rank-box');
@@ -1157,6 +1158,7 @@ function renderHoldemLobby() {
     <div class="hl-pane ${tab === 'home' ? 'on' : ''}" data-pane="home">
       <div class="hl-head"><h1 class="hl-logo"><img src="${GAME_LOGO.holdem}" alt="찬덤 홀덤" draggable="false"></h1>
         <button class="hl-mebar" id="hl-mebar" type="button" data-go-tab="me"><span class="muted small">불러오는 중…</span></button></div>
+      <div id="hl-myrooms"></div>
       <section class="panel hl-podium-box" data-go-tab="rank"><div class="pd-head"><b>${IC('trophy', 'ic-in')}티어 순위</b><small id="pd-sub">연습 테이블 실력 점수</small><span class="pd-more">전체 ›</span></div><div id="hl-podium"><p class="muted small">불러오는 중…</p></div></section>
       <div class="hl-play">
         <button class="hl-quick" id="hl-quick" type="button"><span>${IC('cards')}</span><b>바로 한 판</b><small>상주 플레이어들과 · 내 칩으로</small></button>
@@ -1650,6 +1652,11 @@ async function boot() {
     nav('/r/' + code);
   }
   S.session = LS.get(sessKey(code));
+  if (!S.session && S.auth) { // 다른 기기(PC↔폰)에서 같은 아이디로 들어가 있던 방이면 그 자리 그대로
+    const mine = await myRooms();
+    const r = mine.find((x) => x.code === code);
+    if (r) { S.session = { token: r.token, playerId: r.playerId }; LS.set(sessKey(code), S.session); }
+  }
   if (S.session) {
     S.view = 'boot';
     render();
@@ -1894,6 +1901,35 @@ async function loadWonToday(id) {
 const WON_GAME = { holdem: '홀덤', seotda: '섯다', omok: '오목' };
 const signWon = (n) => (n > 0 ? `+${fmt(n)}원` : n < 0 ? `−${fmt(-n)}원` : '0원');
 const wonCls = (n) => (n > 0 ? 'won-plus' : n < 0 ? 'won-minus' : '');
+// ── 다른 기기에서 하던 방 이어서 하기 (같은 아이디면 PC → 폰, 폰 → PC 그대로) ──
+async function myRooms() {
+  if (!S.auth) return [];
+  const d = await hApi('/my-rooms', null);
+  return d && d.ok && Array.isArray(d.rooms) ? d.rooms : [];
+}
+async function loadMyRooms(id, game) {
+  const box = document.getElementById(id);
+  if (!box) return;
+  if (!S.auth) { box.innerHTML = ''; return; }
+  const list = (await myRooms()).filter((r) => !game || r.game === game);
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (!list.length) { el.innerHTML = ''; return; }
+  const what = (r) => [GAME_INFO[r.game] ? GAME_INFO[r.game].name : '', r.tournament ? '토너먼트' : r.practice ? '연습' : '친구 방', r.phase === 'playing' ? '게임 중' : '대기 중'].filter(Boolean).join(' · ');
+  el.innerHTML = `<section class="panel my-rooms"><h2 class="sec-title hub-sec">🎮 하던 방 이어서 하기</h2>
+    ${list.map((r) => `<button type="button" class="my-room" data-my-room="${esc(r.code)}"><span class="mr-txt"><b>${esc(r.code)} 방</b><small>${esc(what(r))}${r.role === 'player' && r.stack ? ` · 내 칩 ${fmt(r.stack)}` : r.role === 'player' ? '' : ' · 관전'}${r.hostName ? ` · 방장 ${esc(r.hostName)}` : ''}</small></span><span class="btn btn-sm btn-gold">이어서 하기</span></button>`).join('')}
+    <small class="muted">같은 아이디로 다른 기기(PC·폰)에서 들어가 있던 방이에요 · 누르면 그 자리·칩 그대로 이어져요</small></section>`;
+  el.querySelectorAll('[data-my-room]').forEach((b) => {
+    b.onclick = () => {
+      const r = list.find((x) => x.code === b.dataset.myRoom);
+      if (!r) return;
+      S.session = { token: r.token, playerId: r.playerId };
+      LS.set(sessKey(r.code), S.session);
+      nav('/r/' + r.code);
+      boot();
+    };
+  });
+}
 function wonHistBtnHTML() {
   return S.auth ? '<button type="button" class="btn btn-sm btn-outline won-hist-btn" data-won-hist>📒 내 실제 돈 기록 (딴 돈 · 잃은 돈)</button>' : '';
 }
@@ -2609,12 +2645,14 @@ function renderGameHome() {
         ${g === 'omok' ? '<button class="btn btn-ghost grow" id="go-rank">랭킹</button>' : ''}
       </div>
     </section>
+    <div id="gh-myrooms"></div>
     <section class="panel live-rooms" id="live-rooms"><h2 class="sec-title">지금 열린 ${info.name} 방</h2><div class="lr-list"><p class="muted small">불러오는 중…</p></div></section>
     ${g === 'holdem' && !(S.info && S.info.accounts === false) ? RK.hallHTML(g) : ''}
     <p class="fine">${g === 'omok' ? '로그인하면 대국 결과로 티어가 올라가요.' : '칩은 현금 가치가 없는 친목용 점수예요. 입금·출금·환전 기능은 없어요.'}</p>
   </main>`;
   bindCommon();
   startRoomList(g);
+  loadMyRooms('gh-myrooms', g);
   if (document.getElementById('hall')) RK.loadHall(g);
   $app.querySelector('#to-hub').onclick = () => { S.view = 'home'; nav('/'); render(); };
   $app.querySelector('#go-create').onclick = () => { nav('/'); S.view = 'create'; render(); };
@@ -2716,6 +2754,7 @@ function renderHome() {
       <div class="hub-minis">${['seotda', 'omok'].map((k) => hubCardHTML(k, GAME_INFO[k], 'mini')).join('')}</div>
     </section>
     <div id="hub-extras">${P.hubExtrasHTML()}</div>
+    <div id="hub-myrooms"></div>
     <div id="hub-won"></div>
     <section class="panel live-rooms" id="live-rooms"><h2 class="sec-title hub-sec"><i class="live-dot"></i>지금 열린 방</h2><div class="lr-list"><p class="muted small">불러오는 중…</p></div></section>
     <section class="panel">
@@ -2736,6 +2775,7 @@ function renderHome() {
   startRoomList('');
   loadHubLive();
   loadWonToday('hub-won');
+  loadMyRooms('hub-myrooms');
   // 영상이 재생되지 않는 기기(절전 모드 등): 멈춘 첫 장면(포스터)만 보이게
   // 랑방 대전 타이틀 영상: 카드가 화면에 보일 때만 재생 (안 보이면 멈춤 · 데이터 아끼기)
   const v = $app.querySelector('.gc-video');
