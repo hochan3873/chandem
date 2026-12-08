@@ -224,11 +224,11 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   }
   /** 한 번만: 그날 장부를 '실제로 잃은 돈' 기준으로 다시 맞춘다 (사장님 12/08: 2천 잃었는데 1만 원 사용, 오전에 5만 넣은 사람 못 들어감)
    *  = 그날 기록(넣은 돈 − 가지고 나간 돈) + 지금 테이블에 걸린 칩 · 기존 장부보다 적을 때만 낮춤 (딴 돈은 그대로) */
-  async function fixWonLedger(day) {
+  async function fixWonLedger(day, tag = day) {
     await roomsReady; await wonDaily.ready; await wonHistory.ready;
     if (wonDaily.today() !== day) return { skipped: 'day' };
     const kvGet = (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)).catch(() => null);
-    if ((await kvGet('wonDailyFix')) === day) return { skipped: 'done' };
+    if ((await kvGet('wonDailyFix')) === tag) return { skipped: 'done' };
     const want = { ...wonHistory.dayNets(day) };
     for (const r of rooms.values()) {
       const rate = r.wonPerChip();
@@ -247,11 +247,12 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       if (next !== before) { wonDaily.set(id, next); changed.push({ id, before, next }); }
     }
     await wonDaily.flush();
-    await Promise.resolve(site.ready).then(() => site.store.setKv('wonDailyFix', day)).catch(() => {});
+    await Promise.resolve(site.ready).then(() => site.store.setKv('wonDailyFix', tag)).catch(() => {});
     console.log(`[wonDaily] ${day} 장부 바로잡기: ${changed.length}명`);
     return { changed };
   }
-  if (process.env.RENDER) fixWonLedger('2026-12-08').catch((e) => console.error('[wonDaily] 바로잡기 실패:', e.message));
+  // 12/08 밤 두 번째: '정산 환산'을 적은 토너먼트가 하루 한도를 깎던 것을 돌려줌 (토너먼트는 이제 실제 돈이 아님)
+  if (process.env.RENDER) fixWonLedger('2026-12-08', '2026-12-08b').catch((e) => console.error('[wonDaily] 바로잡기 실패:', e.message));
   /** 꺼지기 직전(배포): 알리고 · 마지막으로 저장 */
   async function shutdown() {
     try { io.emit('server:restarting', { message: '🔧 서버 업데이트 중 — 잠시 후 자동으로 돌아와요' }); } catch {}

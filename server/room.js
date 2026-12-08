@@ -78,6 +78,7 @@ function int(v, def) {
  *  실제 금액 방 = 1 · 정산을 원/천원/만원으로 정한 방 = 그 비율 · 그 밖의 게임머니 방·토너먼트·오목 = 0 (한도 없음)
  *  (12/07 밤 게임머니 방에도 한도를 걸었다가 12/08 사장님 말씀으로 되돌림: '게임돈이니 한도 있으면 안 됨') */
 function wonRateOf(s) {
+  if (s.mode === 'tournament' || s.game === 'omok') return 0; // 토너먼트·오목은 실제 돈이 아님 — '정산 환산'을 적어도 하루 한도에서 빼지 않음 (예전엔 한도만 깎이고 기록엔 안 남았음 · 12/08)
   if (s.money === 'won') return 1;
   if (s.settleValue > 0 && s.settlePer > 0) {
     const unit = String(s.settleUnit || '').replace(/\s/g, '');

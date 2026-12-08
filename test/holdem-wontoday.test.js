@@ -208,6 +208,13 @@ test('오늘 장부 한 번 바로잡기: 실제로 잃은 돈(기록) + 테이�
     assert.equal(p1.riskDayIn, p1.riskIn);
     assert.deepEqual(await srv.fixWonLedger(day), { skipped: 'done' });
     assert.deepEqual(await srv.fixWonLedger('2000-01-01'), { skipped: 'day' });
+    // 두 번째 바로잡기(다른 이름표): 토너먼트로 깎인 한도(기록 없음)를 돌려줌 · 기록된 손실은 그대로
+    srv.wonDaily.set('tourney', 5000);
+    const again = await srv.fixWonLedger(day, day + 'b');
+    assert.ok(again.changed);
+    assert.equal(srv.wonDaily.used('tourney'), 0);
+    assert.equal(srv.wonDaily.used('lost2k'), 2000);
+    assert.deepEqual(await srv.fixWonLedger(day, day + 'b'), { skipped: 'done' });
     r.clearAllTimers(); srv.rooms.delete(r.code); void p2;
   } finally { await srv.close(); }
 });
