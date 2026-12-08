@@ -2,7 +2,7 @@
 // 실제 돈 방: 리바인은 1번에 1원~2만 원 중 선택 · 한 사람이 넣는 돈 합계 최대 5만 원
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Room, sanitizeSettings, setChipCap, wonRateOf, capStartChips } = require('../server/room');
+const { Room, sanitizeSettings, wonRateOf, capStartChips } = require('../server/room');
 
 // 실제 돈 방은 로그인한 사람만 앉으니 시험 손님도 로그인한 사람으로
 const member = (id) => ({ id, stats: { omok: { rating: 1000 } } });
@@ -58,47 +58,28 @@ test('게임머니 방: 정산 환산이 원이면 5만 원어치 칩까지 · �
   const { room, ps } = wonRoom({ money: 'chips', startChips: 1000, settlePer: 1000, settleValue: 10000, settleUnit: '원' });
   room.start(ps[0].id);
   assert.equal(room.capLeft(ps[1]), 5000 - 1000); // 칩 1000개 = 1만 원 → 5만 원 = 칩 5000개
-  // 환산 없는 게임머니 방: 테스트 스위치를 끈 상태(npm test 기본)면 상한 없음
-  setChipCap(false);
+  // 환산 없는 게임머니 방: 상한 없음
   const { room: r2, ps: q } = wonRoom({ money: 'chips', startChips: 1000, settleValue: 0 });
   r2.start(q[0].id);
   assert.equal(r2.capLeft(q[1]), Infinity);
   room.clearAllTimers(); r2.clearAllTimers();
 });
 
-test('게임머니 친구 방도 칩 1개 = 1원으로 하루 5만 원 한도 · 로그인 필요 (사장님 결정 12/07) · 연습·토너먼트·오목은 제외', async () => {
-  setChipCap(true);
-  try {
-    // 시작 칩은 5만 개까지 줄어든다
-    assert.equal(capStartChips(sanitizeSettings({ money: 'chips', startChips: 1_000_000, sb: 100, bb: 200 })).startChips, 50000);
-    assert.equal(sanitizeSettings({ money: 'chips', startChips: 1_000_000, sb: 100, bb: 200 }).startChips, 1_000_000, '연습 테이블(지갑 바이인)은 설정 정리만 하고 줄이지 않음');
-    assert.equal(capStartChips(sanitizeSettings({ money: 'chips', startChips: 30000, sb: 100, bb: 200 })).startChips, 30000);
-    assert.throws(() => capStartChips(sanitizeSettings({ money: 'chips', startChips: 1_000_000, sb: 50000, bb: 100000 })), /블라인드/);
-    // 한도 비율: 일반 게임머니 방 1 · 토너먼트·오목 0
-    assert.equal(wonRateOf(sanitizeSettings({ money: 'chips', startChips: 1000 })), 1);
-    assert.equal(wonRateOf({ money: 'chips', mode: 'tournament' }), 0);
-    assert.equal(wonRateOf({ money: 'chips', game: 'omok' }), 0);
-    // 방 안 상한 · 하루 상한이 칩 개수 그대로
-    const { createWonDaily } = require('../server/won-daily');
-    const store = {};
-    const daily = createWonDaily({ now: () => Date.UTC(2026, 11, 7, 3), kv: { get: async (k) => store[k] || null, set: async (k, v) => { store[k] = v; } } });
-    await daily.ready;
-    const { room, ps } = wonRoom({ money: 'chips', startChips: 20000, settleValue: 0 });
-    room.daily = daily; ps.forEach((p, i) => { p.userId = 'u' + i; });
-    assert.equal(room.needLogin(), true);
-    const { player: g } = room.join({ name: '손님' });
-    assert.notEqual(g.role, 'player', '손님은 게임머니 친구 방에도 못 앉음');
-    room.start(ps[0].id);
-    assert.equal(daily.used('u1'), 20000);
-    assert.equal(room.capLeft(ps[1]), 30000);
-    assert.throws(() => room.addon(ps[1].id, 40000), /./);
-    room.clearAllTimers();
-    // 연습 테이블은 한도·로그인 없음
-    const { room: pr } = wonRoom({ money: 'chips', startChips: 1000, settleValue: 0 });
-    pr.practice = true;
-    assert.equal(pr.needLogin(), false);
-    pr.clearAllTimers();
-  } finally { setChipCap(false); }
+test('게임머니 방은 한도·로그인 없음 (12/07 밤에 걸었다가 12/08 사장님 말씀으로 되돌림) · 토너먼트·오목도 없음', () => {
+  assert.equal(capStartChips(sanitizeSettings({ money: 'chips', startChips: 1_000_000, sb: 100, bb: 200 })).startChips, 1_000_000);
+  assert.equal(wonRateOf(sanitizeSettings({ money: 'chips', startChips: 1000 })), 0);
+  assert.equal(wonRateOf({ money: 'chips', mode: 'tournament' }), 0);
+  assert.equal(wonRateOf({ money: 'chips', game: 'omok' }), 0);
+  assert.equal(wonRateOf({ money: 'won' }), 1);
+  const { room, ps } = wonRoom({ money: 'chips', startChips: 1_000_000, settleValue: 0 });
+  assert.equal(room.needLogin(), false);
+  const { player: g } = room.join({ name: '손님' });
+  assert.equal(g.role, 'player', '손님도 게임머니 방엔 앉음');
+  room.leave(g.id);
+  room.start(ps[0].id);
+  assert.equal(room.capLeft(ps[1]), Infinity);
+  assert.equal(room.viewFor(ps[1].id).me.won, null, '한도 표시 없음');
+  room.clearAllTimers();
 });
 
 test('원 방: 리바인·칩 추가를 겹쳐 신청해 한 번에 2만 원 넘게 넣을 수 없다 (사장님 12/07)', () => {
@@ -229,7 +210,6 @@ test('실제 돈 방: 손님(로그인 안 함)은 관전만 · 로그인하면 
   assert.ok(!room.seated.some((p) => p.id === g.id), '손님은 자리에 안 앉음');
   assert.equal(room.viewFor(ps[1].id).me.won.roomUsed, 10000);
   room.clearAllTimers();
-  setChipCap(false); // npm test 기본(예전 규칙) — 실서버는 게임머니 방도 로그인 필요 (위 테스트)
   const { room: r2 } = wonRoom({ money: 'chips', startChips: 1000, settleValue: 0 });
   assert.equal(r2.needLogin(), false);
   const { player: g2 } = r2.join({ name: '손님2' });

@@ -1886,7 +1886,7 @@ async function loadWonToday(id) {
     <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${d.used < 0 ? `+${fmt(-d.used)}원 땀` : `${fmt(d.used)}원 / ${fmt(d.cap)}원`}</span></div><div class="cap-bar"><i style="width:${Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)))}%"></i></div>
     <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(d.left)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(d.cap)}원으로 시작해요 (딴 돈은 그대로 이어져요)</p>
     ${wonSeatedHTML(d) ? `<p class="small">${wonSeatedHTML(d)}</p>` : ''}
-    <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(d.cap)}원'이에요. ${WON_NET_HELP} (게임머니 방은 칩 1개 = 1원 · 연습 테이블·토너먼트는 빼요)</p>
+    <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(d.cap)}원'이에요. ${WON_NET_HELP} (실제 돈 방만 셈해요 · 게임머니 방·연습·토너먼트는 한도 없음)</p>
     ${wonHistBtnHTML()}
   </div>`);
 }
@@ -1919,14 +1919,14 @@ async function openWonHistory() {
     ${days ? `<h3 class="wh-h">날짜별 (최근 7일)</h3>${days}` : ''}
     <h3 class="wh-h">최근 기록 <small class="muted">넣은 돈 → 가지고 나간 돈</small></h3>
     ${recent || '<p class="muted small">아직 기록이 없어요. 친구 방에서 게임을 하고 나가면(또는 게임이 끝나면) 여기에 쌓여요.</p>'}
-    <p class="muted small">친구 방(하루 한도가 걸린 방)만 셈해요. 게임머니 방은 칩 1개 = 1원 · 연습 테이블·AI 연습·토너먼트는 빼요. 앉아 있는 동안 딴 돈·잃은 돈은 방을 나가거나 게임이 끝날 때 기록돼요. 기록은 ${md(d.since)}부터 쌓였어요.</p>
+    <p class="muted small">실제 돈 방(원 방·원 단위 정산 방)만 셈해요. 게임머니 방·연습 테이블·AI 연습·토너먼트는 빼요. 앉아 있는 동안 딴 돈·잃은 돈은 방을 나가거나 게임이 끝날 때 기록돼요. 기록은 ${md(d.since)}부터 쌓였어요.</p>
   </div>`);
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-won-hist]')) openWonHistory(); });
 function lobbyCapHTML(st) {
   if (!st.room.needLogin || !st.me) return '';
   const w = st.me.won;
-  if (!w || w.dayLeft == null) return `<section class="panel lobby-cap warn"><b>🔒 친구 방은 로그인해야 앉을 수 있어요</b><small>로그인하면 바로 앉을 수 있어요 · 그 전엔 관전만</small>${S.user ? '' : '<div class="row"><button class="btn btn-sm btn-gold" data-nudge="login">로그인</button><button class="btn btn-sm btn-outline" data-nudge="quick">바로 시작</button></div>'}</section>`;
+  if (!w || w.dayLeft == null) return `<section class="panel lobby-cap warn"><b>🔒 실제 돈 방은 로그인해야 앉을 수 있어요</b><small>로그인하면 바로 앉을 수 있어요 · 그 전엔 관전만</small>${S.user ? '' : '<div class="row"><button class="btn btn-sm btn-gold" data-nudge="login">로그인</button><button class="btn btn-sm btn-outline" data-nudge="quick">바로 시작</button></div>'}</section>`;
   return `<button type="button" class="panel lobby-cap" id="lobby-cap"><b>오늘 남은 한도 ${fmt(w.dayLeft)}원</b><small>${wonNetText(w.dayUsed, w.dailyCap)} (모든 방 합계) · 눌러서 자세히</small></button>${buyPickBtnHTML(st)}`;
 }
 /** 들고 앉을 금액 버튼 (친구 방 · 아직 이번 게임에 안 넣었을 때) */
@@ -2817,7 +2817,7 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
       <select class="input" name="resultSeconds">${[[6, '6초 (빠르게)'], [10, '10초 (보통)'], [14, '14초 (여유 있게)'], [20, '20초 (천천히)']].map(([v, t]) => `<option value="${v}" ${Number(s.resultSeconds || 10) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   </fieldset>
   <div class="grid2 chips-only">
-    <label class="field money-chips-only"><span>시작 칩 <small class="muted">(친구 방은 칩 1개 = 1원 · 한 사람 최대 5만 · 로그인해야 앉아요)</small></span><input class="input" type="number" inputmode="numeric" name="startChips" min="100" value="${s.startChips}"></label>
+    <label class="field money-chips-only"><span>시작 칩</span><input class="input" type="number" inputmode="numeric" name="startChips" min="100" value="${s.startChips}"></label>
     <label class="field"><span>턴 제한시간(초)</span><input class="input" type="number" inputmode="numeric" name="turnSeconds" min="10" max="120" value="${s.turnSeconds}"></label>
     <label class="field holdem-only-f"><span>스몰 블라인드</span><input class="input" type="number" inputmode="numeric" name="sb" min="1" value="${s.sb}"></label>
     <label class="field"><span><span class="holdem-only-f">빅 블라인드</span><span class="seotda-only-f">기본 판돈 (삥)</span></span><input class="input" type="number" inputmode="numeric" name="bb" min="1" value="${s.bb}"></label>
@@ -2828,7 +2828,7 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
     <legend>돈 방식 · 게임 시간 · 정산</legend>
     <div class="field-lbl">돈 방식</div>
     <div class="seg">
-      <label class="seg-opt"><input type="radio" name="money" value="chips" ${s.money !== 'won' ? 'checked' : ''}><span>게임머니<small>칩 1개 = 1원으로 쳐서 하루 5만 원 한도</small></span></label>
+      <label class="seg-opt"><input type="radio" name="money" value="chips" ${s.money !== 'won' ? 'checked' : ''}><span>게임머니<small>칩으로만 · 돈 계산 없음</small></span></label>
       <label class="seg-opt"><input type="radio" name="money" value="won" ${s.money === 'won' ? 'checked' : ''}><span>실제 금액<small>모두 같은 금액 · 정산표에 원</small></span></label>
     </div>
     <label class="field money-won-only"><span>1인 금액 <small class="muted">(칩 1개 = 1원 · 리바인은 1번에 1원~2만 원 중 각자 선택 · 한 사람이 넣는 돈은 시작 금액·리바인·칩 추가 합쳐 최대 5만 원 · 로그인한 아이디는 하루에 모든 방 합쳐 5만 원까지 · 블라인드는 금액에 맞춰 자동)</small></span>
@@ -2954,7 +2954,7 @@ function readSettings(form) {
   };
 }
 
-/** 칩 1개가 몇 원인지 — 서버 wonRateOf 와 같은 규칙 (친구 방은 게임머니도 칩 1개 = 1원 · 토너먼트·오목은 한도 없음) */
+/** 칩 1개가 몇 원인지 — 서버 wonRateOf 와 같은 규칙 (실제 돈 방만 · 게임머니 방·토너먼트·오목은 0 = 한도 없음) */
 function wonRateOf(s) {
   if (s.money === 'won') return 1;
   if (s.settleValue > 0 && s.settlePer > 0) {
@@ -2962,7 +2962,7 @@ function wonRateOf(s) {
     const k = unit === '' || unit === '원' ? 1 : unit === '천원' ? 1000 : unit === '만원' ? 10000 : 0;
     if (k) return (s.settleValue * k) / s.settlePer;
   }
-  return s.mode === 'tournament' || s.game === 'omok' ? 0 : 1;
+  return 0;
 }
 function validateSettings(s) {
   if (!(s.startChips >= 100)) return '시작 칩은 100 이상이어야 해요';
@@ -3275,7 +3275,7 @@ function renderLobby() {
       <button class="btn btn-sm btn-ghost" id="chart-btn">족보표</button>
     </header>
     ${guestNudgeHTML(st)}
-    ${st.room.settlement ? settlementHTML(st.room.settlement, isHost) : ''}
+    ${st.room.settlement && st.room.needLogin ? settlementHTML(st.room.settlement, isHost) : ''}
     ${lobbyCapHTML(st)}
     <section class="panel">
       <h2 class="sec-title">친구 초대</h2>
@@ -3323,7 +3323,7 @@ function renderLobby() {
   if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(settlementText(st.room.settlement)); toast('정산표를 복사했어요 · 단톡방에 붙여 넣어 보세요', 'ok'); } catch { toast('복사하지 못했어요', 'error'); } };
   // 게임이 끝나면: 참여했던 사람에게 정산표(딴 돈·잃은 돈)를 바로 띄운다 (한 번만)
   const stl = st.room.settlement;
-  if (stl && S.settleSeen !== stl.at && st.me) {
+  if (stl && st.room.needLogin && S.settleSeen !== stl.at && st.me) { // 정산표는 실제 돈 방에서만 (게임머니·AI 연습은 없음)
     S.settleSeen = stl.at;
     openModal('게임 끝 · 정산표', settlementHTML(stl, false).replace('<section class="panel settle">', '<section class="settle settle-pop">'), (b) => {
       const lg = b.querySelector('#settle-log');
@@ -3865,7 +3865,7 @@ function renderTop(st) {
 
 // ── 게임 끝내기(방장) · 실제 돈 한도 표시 ──
 function canFinish(st) {
-  return !!(st.me && st.me.isHost && st.room.phase === 'playing' && !st.room.tournament && gameOf(st) !== 'omok');
+  return !!(st.me && st.me.isHost && st.room.phase === 'playing' && !st.room.tournament && gameOf(st) !== 'omok' && st.room.needLogin); // 실제 돈 방에서만
 }
 function finalText(st) {
   const n = st.room.finalLeft;
@@ -3933,7 +3933,7 @@ function openCapModal() {
   const st = S.state;
   const w = st && st.me && st.me.won;
   if (!w || w.dayLeft == null) {
-    openModal('친구 방', `<div class="cap-box"><p>친구 방은 <b>로그인한 사람만</b> 앉을 수 있어요. (한 아이디당 하루 ${fmt(50000)}원 한도를 지키려고요)</p><p class="muted small">로그인하면 바로 빈자리에 앉을 수 있어요. 그 전엔 관전만 돼요.</p>
+    openModal('실제 돈 방', `<div class="cap-box"><p>실제 돈 방은 <b>로그인한 사람만</b> 앉을 수 있어요. (한 아이디당 하루 ${fmt(50000)}원 한도를 지키려고요)</p><p class="muted small">로그인하면 바로 빈자리에 앉을 수 있어요. 그 전엔 관전만 돼요.</p>
       ${S.user ? '' : '<div class="row center"><button class="btn btn-gold" data-nudge="login">로그인</button><button class="btn btn-outline" data-nudge="quick">바로 시작</button></div>'}</div>`);
     return;
   }
@@ -5062,10 +5062,10 @@ function openMenuModal() {
     if (!st.room.tournament && g !== 'omok') host.push(tile('settings', 'gear', playing ? '설정 바꾸기' : '방 설정', playing ? '리바인·칩 추가·시간' : ''));
     if (st.players.some((p) => !p.leaving && p.id !== me.id)) host.push(tile('kick', 'door', '내보내기', st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id) ? '연결 끊긴 사람 있음' : '잘못 들어온 사람', st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id) ? 'warn' : ''));
     if (cashGame && !st.room.blindVote) host.push(tile('blinds', 'up', g === 'seotda' ? '판돈 올리기' : '블라인드 올리기', '모두 동의하면'));
-    if (cashGame) {
+    if (cashGame && st.room.needLogin) {
       if (st.room.finalLeft) { host.push(tile('finish', 'flag', '끝내기 바꾸기', `남은 ${st.room.finalLeft}판`, 'gold')); host.push(tile('end', 'flag', '지금 끝내기', '바로 정산', 'warn')); host.push(tile('finishCancel', 'play', '끝내기 취소')); }
       else host.push(tile('finish', 'flag', '게임 끝내기', '몇 판 더 할지 고르기'));
-    } else if (playing || st.room.tournament) host.push(tile('end', 'flag', st.room.tournament ? '대기실로' : '끝내고 정산'));
+    } else if (playing || st.room.tournament) host.push(tile('end', 'flag', st.room.tournament ? '대기실로' : st.room.needLogin ? '끝내고 정산' : '게임 끝내기', cashGame && !st.room.needLogin ? '대기실로' : ''));
   }
   const view = [
     isStandalone() && IS_IOS ? '' : tile('fullscreen', fsEl() ? 'unfull' : 'full', fsEl() ? '전체 화면 끄기' : '전체 화면'),
@@ -5116,7 +5116,7 @@ function openMenuModal() {
         if (m === 'sitin') await emit('game:sitin');
         if (m === 'sitout') await emit('game:sitout');
         if (m === 'role') { if (me.role === 'spectator') { closeModal(); pickThenSit(st, () => emit('lobby:role', { spectator: false })); return; } await emit('lobby:role', { spectator: true }); }
-        if (m === 'end') { if (!confirm(st.room.settings.mode === 'tournament' ? '게임을 끝내고 대기실로 돌아갈까요?' : '게임을 끝내고 정산할까요? (모두 대기실로 돌아가 정산표를 봐요)')) return; const r = await emit('host:end'); if (r && r.scheduled) toast('이번 판이 끝나면 게임을 끝내고 정산할게요', 'info'); }
+        if (m === 'end') { if (!confirm(st.room.settings.mode === 'tournament' || !st.room.needLogin ? '게임을 끝내고 대기실로 돌아갈까요?' : '게임을 끝내고 정산할까요? (모두 대기실로 돌아가 정산표를 봐요)')) return; const r = await emit('host:end'); if (r && r.scheduled) toast('이번 판이 끝나면 게임을 끝내고 정산할게요', 'info'); }
         if (m === 'leave') { await leaveRoom(); return; }
         if (m === 'blinds') { openBlindsModal(st); return; }
         if (m === 'finish') { openFinishModal(); return; }
