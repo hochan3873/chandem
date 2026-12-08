@@ -2726,3 +2726,10 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
   .g-top.top2 .tb-ico { min-width: 36px; padding: 0 6px; }
   .tb-cap { padding: 0 7px; font-size: .62rem; }
 }
+
+/* 방장이 나갈 때 방장 넘길 사람 고르기 */
+.host-pick{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid rgba(255,214,102,.35);border-radius:12px;background:rgba(255,214,102,.06);text-align:left}
+.host-pick>b{font-size:14px}
+.host-pick label{display:flex;align-items:center;gap:8px;padding:6px 4px;cursor:pointer;font-size:14px}
+.host-pick input{accent-color:#e9b949;width:18px;height:18px;flex:none}
+.host-pick small{font-size:12px}
