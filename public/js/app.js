@@ -1854,10 +1854,10 @@ function seatBubble(id, text) {
 // 오늘 실제 돈 한도 (한 아이디 하루 5만 원 · 모든 방 합계) — 게임월드 첫 화면 · 홀덤 내 정보. 로그인한 사람만 보임
 /** 하루 한도(순손실) 한 줄: 쓴 돈이 마이너스면 '딴 돈' 으로 */
 function wonNetText(used, cap) {
-  if (used < 0) return `오늘 ${fmt(-used)}원 따서 가지고 나감 · 그만큼 한도가 늘었어요`;
+  if (used < 0) return `딴 돈 ${fmt(-used)}원이 남아 있어 그만큼 한도가 늘었어요 (밤 12시가 지나도 이어져요)`;
   return `하루 ${fmt(cap)}원 중 ${fmt(used)}원 사용`;
 }
-const WON_NET_HELP = '넣은 돈(시작 금액 · 리바인 · 칩 추가)에서 가지고 나간 칩을 뺀 금액이에요. 딴 돈을 가지고 나가면(방을 나가거나 게임이 끝나면) 그만큼 다시 넣을 수 있어요 — 하루에 5만 원 넘게 잃지만 않게. 테이블에 있는 칩은 나갈 때 셈해요.';
+const WON_NET_HELP = '넣은 돈(시작 금액 · 리바인 · 칩 추가)에서 가지고 나간 칩을 뺀 금액이에요. 딴 돈을 가지고 나가면(방을 나가거나 게임이 끝나면) 그만큼 다시 넣을 수 있어요 — 하루에 5만 원 넘게 잃지만 않게. 테이블에 있는 칩은 나갈 때 셈해요. 딴 돈은 밤 12시가 지나도 남아서, 딴 만큼 다 잃을 때까지 더 넣을 수 있어요.';
 function wonTodayHTML(d) {
   if (!d || !d.ok || !d.login) return '';
   const pct = Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)));
@@ -1865,7 +1865,7 @@ function wonTodayHTML(d) {
   return `<button type="button" class="panel lobby-cap won-today${out ? ' warn' : ''}" data-won-today>
     <b>${out ? '오늘 한도를 다 썼어요' : `오늘 한도 ${fmt(d.left)}원 남음`}</b>
     <span class="cap-bar"><i style="width:${pct}%"></i></span>
-    <small>${wonNetText(d.used, d.cap)} · 모든 방 합계 · 밤 12시에 다시 채워져요</small>${wonSeatedHTML(d)}</button>`;
+    <small>${wonNetText(d.used, d.cap)} · 모든 방 합계 · 밤 12시에 다시 채워져요 (딴 돈은 이어짐)</small>${wonSeatedHTML(d)}</button>`;
 }
 /** 아직 칩을 들고 앉아 있는 방: 나가야(또는 다른 방에 들어가야) 남은 칩이 한도에 돌려 적힌다 */
 function wonSeatedHTML(d) {
@@ -1884,7 +1884,7 @@ async function loadWonToday(id) {
   const b = el.querySelector('[data-won-today]');
   if (b) b.onclick = () => openModal('오늘 한도', `<div class="cap-box">
     <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${d.used < 0 ? `+${fmt(-d.used)}원 땀` : `${fmt(d.used)}원 / ${fmt(d.cap)}원`}</span></div><div class="cap-bar"><i style="width:${Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)))}%"></i></div>
-    <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(d.left)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(d.cap)}원으로 시작해요</p>
+    <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(d.left)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(d.cap)}원으로 시작해요 (딴 돈은 그대로 이어져요)</p>
     ${wonSeatedHTML(d) ? `<p class="small">${wonSeatedHTML(d)}</p>` : ''}
     <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(d.cap)}원'이에요. ${WON_NET_HELP} (게임머니 방은 칩 1개 = 1원 · 연습 테이블·토너먼트는 빼요)</p>
     ${wonHistBtnHTML()}
@@ -3941,7 +3941,7 @@ function openCapModal() {
   const can = Math.min(w.dayLeft, w.roomLeft);
   openModal('하루 한도', `<div class="cap-box">
     <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${w.dayUsed < 0 ? `+${fmt(-w.dayUsed)}원 땀` : `${fmt(w.dayUsed)}원 / ${fmt(w.dailyCap)}원`}</span></div>${bar(w.dayUsed, w.dailyCap)}
-    <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(w.dayLeft)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(w.dailyCap)}원으로 시작해요</p>
+    <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(w.dayLeft)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(w.dailyCap)}원으로 시작해요 (딴 돈은 그대로 이어져요)</p>
     ${w.roomCap ? `<div class="cap-row"><b>이 방에서</b><span>${fmt(w.roomUsed)}원 / ${fmt(w.roomCap)}원</span></div>${bar(w.roomUsed, w.roomCap)}
     <p class="cap-left">남은 돈 <b>${fmt(w.roomLeft)}원</b></p>` : `<div class="cap-row"><b>이 방에서 넣은 돈</b><span>${fmt(w.roomUsed)}원</span></div><p class="muted small">방마다 따로 한도는 없고, 오늘 남은 한도 안에서 리바인·칩 추가를 할 수 있어요</p>`}
     <p class="cap-sum">지금 더 넣을 수 있는 돈: <b>${fmt(can)}원</b></p>

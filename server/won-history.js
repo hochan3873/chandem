@@ -62,6 +62,12 @@ function createWonHistory({ now = Date.now, kv = null } = {}) {
         recent: u ? u.recent.slice(0, 50) : [],
       };
     },
+    /** 그날 아이디별 (넣은 돈 − 가지고 나간 돈) — 장부 바로잡기용 */
+    dayNets(day) {
+      const out = {};
+      for (const [id, u] of Object.entries(users)) { const s = u && u.days && u.days[day]; if (s) out[id] = (s.in || 0) - (s.out || 0); }
+      return out;
+    },
     async flush() { if (timer) { clearTimeout(timer); timer = null; } await write(); },
   };
 }

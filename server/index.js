@@ -218,6 +218,36 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     try { restoreFrom(JSON.parse(fs.readFileSync(dataFile, 'utf8'))); }
     catch (e) { console.error('저장 파일을 읽지 못했어요:', e.message); }
   }
+  /** 한 번만: 그날 장부를 '실제로 잃은 돈' 기준으로 다시 맞춘다 (사장님 12/08: 2천 잃었는데 1만 원 사용, 오전에 5만 넣은 사람 못 들어감)
+   *  = 그날 기록(넣은 돈 − 가지고 나간 돈) + 지금 테이블에 걸린 칩 · 기존 장부보다 적을 때만 낮춤 (딴 돈은 그대로) */
+  async function fixWonLedger(day) {
+    await roomsReady; await wonDaily.ready; await wonHistory.ready;
+    if (wonDaily.today() !== day) return { skipped: 'day' };
+    const kvGet = (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)).catch(() => null);
+    if ((await kvGet('wonDailyFix')) === day) return { skipped: 'done' };
+    const want = { ...wonHistory.dayNets(day) };
+    for (const r of rooms.values()) {
+      const rate = r.wonPerChip();
+      if (!(rate > 0) || r.phase !== 'playing' || r.isTournament || r.settings.game === 'omok') continue;
+      for (const p of r.players) {
+        if (p.isBot || !p.userId || p.leaving || !((p.riskIn || 0) > 0)) continue;
+        p.riskDay = day; p.riskDayIn = p.riskIn; // 테이블에 걸린 칩은 오늘 넣은 것으로 (나갈 때 그대로 돌려 적힘)
+        want[p.userId] = (want[p.userId] || 0) + p.riskIn * rate;
+      }
+    }
+    const cur = wonDaily.all();
+    const changed = [];
+    for (const id of new Set([...Object.keys(cur), ...Object.keys(want)])) {
+      const before = cur[id] || 0;
+      const next = Math.round(Math.min(before, want[id] || 0));
+      if (next !== before) { wonDaily.set(id, next); changed.push({ id, before, next }); }
+    }
+    await wonDaily.flush();
+    await Promise.resolve(site.ready).then(() => site.store.setKv('wonDailyFix', day)).catch(() => {});
+    console.log(`[wonDaily] ${day} 장부 바로잡기: ${changed.length}명`);
+    return { changed };
+  }
+  if (process.env.RENDER) fixWonLedger('2026-12-08').catch((e) => console.error('[wonDaily] 바로잡기 실패:', e.message));
   /** 꺼지기 직전(배포): 알리고 · 마지막으로 저장 */
   async function shutdown() {
     try { io.emit('server:restarting', { message: '🔧 서버 업데이트 중 — 잠시 후 자동으로 돌아와요' }); } catch {}
@@ -679,9 +709,9 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         room.creatorIp = ip;
         wire(room);
         rooms.set(code, room);
+        leaveOtherRooms(user, room.code); // 예전 방 칩을 먼저 돌려 적어야 새 방에 남은 한도로 앉음
         const { player } = room.join({ name: payload.name, password: settings.password, avatar: payload.avatar, photo: payload.photo, user, ip });
         bind(room, player.id);
-        leaveOtherRooms(user, room.code);
         broadcast(room);
         reply(ack, { ok: true, code, playerId: player.id, token: player.token });
       } catch (e) { fail(ack, e); }
@@ -696,6 +726,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       try {
         const room = rooms.get(String(payload.code || '').toUpperCase());
         if (!room) throw new RoomError('방을 찾을 수 없어요. 코드를 확인해 주세요');
+        // 예전 친구 방 칩을 먼저 돌려 적는다 (앉을 수 있는지 볼 때 한도가 이미 열려 있게 · 나중에 하면 관전으로 들어가던 문제)
+        if (!room.isTournament && !room.practice) leaveOtherRooms(user, room.code);
         const joined = room.join({ name: payload.name, password: payload.password, spectator: payload.spectator, avatar: payload.avatar, photo: payload.photo, user, seat: payload.seat, ip: clientIp(socket) });
         const { player, pending } = joined;
         if (room.isDaily) { const pr = pro.profile({ user, guest: payload.guest }, payload.name); if (pr) player.proKey = pr.key; }
@@ -717,7 +749,6 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
           return;
         }
         bind(room, player.id);
-        leaveOtherRooms(user, room.code);
         broadcast(room);
         reply(ack, { ok: true, code: room.code, playerId: player.id, token: player.token });
       } catch (e) { fail(ack, e); }
@@ -886,7 +917,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   });
 
   return {
-    app, server, io, rooms, accounts: acct, site, wonDaily, wonHistory, lbPvp, push, get rankings() { return rankings; },
+    app, server, io, rooms, accounts: acct, site, wonDaily, wonHistory, fixWonLedger, lbPvp, push, get rankings() { return rankings; },
     saveNow, shutdown, roomsReady: () => roomsReady,
     listen: () => new Promise((resolve) => server.listen(port, '0.0.0.0', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => {
