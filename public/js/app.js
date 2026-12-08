@@ -413,7 +413,7 @@ function maybeInstallNudge(inRoom = false) {
   LS.set('chandem:instNudge', today);
   const el = document.createElement('div');
   el.id = 'inst-nudge'; el.className = 'inst-nudge' + (inRoom ? ' top' : '');
-  el.innerHTML = `<img src="/img/holdem-icon-192.png" alt="" width="44" height="44"><div class="grow"><b>${APP_NAME} 앱으로 설치하세요</b><small>${IS_IOS ? (IN_APP ? '카톡 브라우저 말고 사파리에서 설치돼요' : '사파리 공유 → 「홈 화면에 추가」') : '크롬 ⋮ → 「앱 설치」'} · 주소창 없이 전체 화면</small></div>
+  el.innerHTML = `<img src="/img/holdem-icon-192.png?v=2" alt="" width="44" height="44"><div class="grow"><b>${APP_NAME} 앱으로 설치하세요</b><small>${IS_IOS ? (IN_APP ? '카톡 브라우저 말고 사파리에서 설치돼요' : '사파리 공유 → 「홈 화면에 추가」') : '크롬 ⋮ → 「앱 설치」'} · 주소창 없이 전체 화면</small></div>
     <div class="in-btns"><button class="btn btn-gold btn-sm" type="button" data-n="go">설치 방법</button><button class="btn btn-ghost btn-sm" type="button" data-n="x">오늘은 그만</button></div>`;
   document.body.appendChild(el);
   el.querySelector('[data-n="go"]').onclick = () => { el.remove(); openInstallGuide(); };
@@ -441,7 +441,7 @@ function showOpenInApp() {
   if (sessionStorage.getItem('chandem:openAppX')) return;
   const el = document.createElement('div');
   el.id = 'open-in-app'; el.className = 'open-in-app';
-  el.innerHTML = `<img src="/img/holdem-icon-192.png" alt="" width="34" height="34"><div class="grow"><b>${APP_NAME} 앱이 깔려 있어요</b><small>${IS_ANDROID ? '안 넘어가면 크롬 ⋮ → 「앱에서 열기」' : '안 넘어가면 주소창 오른쪽 「앱에서 열기」 아이콘'}</small></div>
+  el.innerHTML = `<img src="/img/holdem-icon-192.png?v=2" alt="" width="34" height="34"><div class="grow"><b>${APP_NAME} 앱이 깔려 있어요</b><small>${IS_ANDROID ? '안 넘어가면 크롬 ⋮ → 「앱에서 열기」' : '안 넘어가면 주소창 오른쪽 「앱에서 열기」 아이콘'}</small></div>
     <a class="btn btn-gold btn-sm" href="${esc(openInAppHref())}" ${IS_ANDROID ? '' : 'target="_blank" rel="noopener"'}>앱으로 열기</a><button type="button" class="oia-x" aria-label="닫기">✕</button>`;
   document.body.appendChild(el);
   el.querySelector('.oia-x').onclick = () => { try { sessionStorage.setItem('chandem:openAppX', '1'); } catch {} el.remove(); };
@@ -593,7 +593,7 @@ function installPick() {
   box.className = 'share-pick';
   const gwDone = isStandalone() && !HOLDEM_APP;
   box.innerHTML = `<div class="sp-card"><h3>앱 설치</h3>
-    <button class="sp-opt sp-app" data-ap="holdem"><img src="/img/holdem-icon-192.png" alt="" draggable="false"><span><b>찬덤 홀덤</b><small>홀덤만 바로 여는 앱 · 토너먼트</small></span></button>
+    <button class="sp-opt sp-app" data-ap="holdem"><img src="/img/holdem-icon-192.png?v=2" alt="" draggable="false"><span><b>찬덤 홀덤</b><small>홀덤만 바로 여는 앱 · 토너먼트</small></span></button>
     <button class="sp-opt sp-app" data-ap="gw" ${gwDone ? 'disabled' : ''}><img src="/img/gw2-icon-192.png" alt="" draggable="false"><span><b>찬이의 게임월드</b><small>${gwDone ? '이미 설치됨' : '랑방 대전 · 홀덤 · 섯다 · 오목 모음'}</small></span></button>
     <button class="sp-x" data-ap="x">닫기</button></div>`;
   box.addEventListener('click', (ev) => {
@@ -1141,7 +1141,7 @@ function maybeInstallPrompt() {
   setTimeout(() => {
     if (S.view !== 'gamehome' || document.querySelector('#modal-root .modal')) return;
     LS.set('chandem:installAsk', day);
-    openModal('찬덤 홀덤 앱 설치', `<div class="inst-ask"><img src="/img/holdem-icon-192.png" alt="" width="72" height="72">
+    openModal('찬덤 홀덤 앱 설치', `<div class="inst-ask"><img src="/img/holdem-icon-192.png?v=2" alt="" width="72" height="72">
       <p>${inGw ? '바탕화면에 <b>홀덤만 바로 여는 「찬덤 홀덤」 아이콘</b>을 하나 더 만들 수 있어요.' : '<b>홈 화면에 앱으로 설치</b>하면 주소창 없이 전체 화면으로, 링크 없이 바로 열려요. 설치는 몇 초면 끝나요.'}</p>
       <button class="btn btn-gold btn-lg" id="ia-go">지금 설치하기</button><button class="btn btn-ghost" id="ia-no">다음에</button></div>`, (b) => {
       b.querySelector('#ia-go').onclick = () => { closeModal(); if (inGw || !HOLDEM_APP) installHoldemApp(); else installApp(); };
@@ -2339,7 +2339,7 @@ function syncInstallBar() {
   if (!bar) {
     bar = document.createElement('div');
     bar.id = 'install-bar'; bar.className = 'install-bar';
-    bar.innerHTML = `<img src="/img/holdem-icon-192.png" alt="" width="40" height="40"><span><b>찬덤 홀덤 앱 설치</b><small>${IS_IOS ? '사파리 공유 → 홈 화면에 추가' : '홈 화면에서 전체 화면으로 바로'}</small></span><button class="btn btn-gold btn-sm" type="button">설치</button>`;
+    bar.innerHTML = `<img src="/img/holdem-icon-192.png?v=2" alt="" width="40" height="40"><span><b>찬덤 홀덤 앱 설치</b><small>${IS_IOS ? '사파리 공유 → 홈 화면에 추가' : '홈 화면에서 전체 화면으로 바로'}</small></span><button class="btn btn-gold btn-sm" type="button">설치</button>`;
     bar.querySelector('button').onclick = installApp;
     document.body.appendChild(bar);
     if (/[?&]install=1\b/.test(location.search) || S.wantInstall) { S.wantInstall = true; bar.classList.add('install-bar-hl'); }
@@ -2718,7 +2718,7 @@ function render() {
 
 function logoHTML(small = false) {
   // 찬덤 홀덤 앱(또는 홀덤 방): 게임월드 대신 찬덤 홀덤 이름표
-  if (HOLDEM_APP || (S.state && gameOf(S.state) === 'holdem')) return `<div class="logo ${small ? 'logo-sm' : ''}"><img class="logo-icon" src="/img/holdem-icon-192.png" alt="" onerror="this.remove()"><div class="logo-text"><span class="logo-ko">찬덤 홀덤</span>${small ? '' : '<span class="logo-en">CHANDEM HOLDEM</span>'}</div></div>`;
+  if (HOLDEM_APP || (S.state && gameOf(S.state) === 'holdem')) return `<div class="logo ${small ? 'logo-sm' : ''}"><img class="logo-icon" src="/img/holdem-icon-192.png?v=2" alt="" onerror="this.remove()"><div class="logo-text"><span class="logo-ko">찬덤 홀덤</span>${small ? '' : '<span class="logo-en">CHANDEM HOLDEM</span>'}</div></div>`;
   return `<div class="logo ${small ? 'logo-sm' : ''}">
     <img class="logo-icon" src="/img/gw2-icon-192.png" alt="" onerror="this.remove()">
     <div class="logo-text">${small ? '<span class="logo-ko">게임월드</span>' : '<span class="logo-ko logo-pop" data-text="찬이의 게임월드">찬이의 게임월드</span>'}<span class="logo-en">CHAN'S GAME WORLD</span></div>
@@ -6224,7 +6224,7 @@ function kakaoOut() {
   const el = document.createElement('div');
   el.id = 'kakao-out'; el.className = 'kakao-out';
   el.innerHTML = `<div class="ko-card">
-    <img src="/img/${HOLDEM_APP ? 'holdem' : 'gw2'}-icon-192.png" alt="" width="64" height="64">
+    <img src="/img/${HOLDEM_APP ? 'holdem-icon-192.png?v=2' : 'gw2-icon-192.png'}" alt="" width="64" height="64">
     <h2>${IS_ANDROID ? '앱(없으면 크롬)으로' : `${name}로`} 여는 중이에요</h2>
     <p>카카오톡 안에서는 <b>앱 설치가 안 되고</b> 화면이 꺼지면 게임이 자주 끊겨요. 그래서 <b>${name}</b>로 옮겨서 열어요.</p>
     <button class="btn btn-gold btn-lg" type="button" data-ko="go">${IS_ANDROID ? '앱 · 브라우저로 열기' : `${name}로 열기`}</button>
