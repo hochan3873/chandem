@@ -143,19 +143,37 @@ test('정산: 정한 시간이 지나면 그 판 뒤 자동으로 끝나고, 손
   room.clearAllTimers();
 });
 
-test('일반 게임: 칩을 다 잃고 리바인도 다 쓰면 관전석으로 옮겨 자리가 빈다 · 리바인할 수 있으면 자리를 지켜 준다', () => {
+test("일반 게임: 칩을 다 잃으면 관전석으로 옮겨 자리가 빈다 · 리바인이 남았으면 관전석에서 '리바인하고 앉기'로 바로 돌아온다 (사장님 12/08)", () => {
   const { room, ps } = cash(3, { rebuyMax: 1 });
   room.start(ps[0].id);
   foldOut(room);
   const B = ps[1];
-  B.stack = 0; B.rebuys = 0; // 리바인 1번 남음 → 자리 유지
-  room.startHand();
-  assert.equal(B.role, 'player');
-  foldOut(room);
-  B.stack = 0; B.rebuys = 1; // 다 씀 → 관전
+  const seatB = B.seat;
+  B.stack = 0; B.rebuys = 0; // 리바인 1번 남음 → 그래도 관전으로 (헷갈리지 않게)
   room.startHand();
   assert.equal(B.role, 'spectator');
   assert.equal(B.seat, null);
+  assert.equal(B.autoSpec, true);
+  assert.equal(B.lastSeat, seatB);
+  const info = room.comeBackInfo(B);
+  assert.deepEqual([info.kind, info.left, info.why], ['rebuy', 1, undefined]);
+  room.comeBack(B.id); // 관전석에서 '리바인하고 앉기' → 원래 자리로
+  assert.equal(B.role, 'player');
+  assert.equal(B.seat, seatB);
+  assert.ok(B.pendingRebuy > 0);
+  assert.equal(B.rebuys, 1);
+  foldOut(room);
+  room.startHand();
+  assert.ok(!B.pendingRebuy, '다음 판에 리바인 칩이 들어옴');
+  assert.ok(B.stack >= 980 && B.stack <= 1000, `1000칩에서 블라인드만 빠짐 (${B.stack})`);
+  foldOut(room);
+  B.stack = 0; // 리바인 다 씀 → 관전 · 돌아오기 막힘
+  room.startHand();
+  assert.equal(B.role, 'spectator');
+  assert.equal(B.seat, null);
+  assert.equal(room.comeBackInfo(B).why, '리바인 1번을 다 썼어요');
+  assert.throws(() => room.comeBack(B.id), /리바인 1번을 다 썼어요/);
+  assert.throws(() => room.setRole(B.id, false), /칩을 다 잃어서 앉을 수 없어요/);
   room.clearAllTimers();
 });
 
@@ -180,7 +198,7 @@ test('일반 게임: 나갔다 다시 들어와도 칩·리바인 횟수·바이
   room.leave(C.id);
   const { player: C2 } = room.join({ name: 'P2' });
   assert.equal(C2.role, 'spectator');
-  assert.throws(() => room.setRole(C2.id, false), /리바인도 다 써서/);
+  assert.throws(() => room.setRole(C2.id, false), /칩을 다 잃어서 앉을 수 없어요 · 리바인 2번을 다 썼어요/);
   room.clearAllTimers();
 });
 
@@ -270,7 +288,7 @@ test('빨리빨리: 지금 차례인 사람에게만 · 8초에 한 번 · 내 �
   room.clearAllTimers();
 });
 
-test('돈 방식 · 실제 금액: 시작 칩 = 리바인 = 1인 금액, 정산표는 원 (토너먼트는 게임머니로)', () => {
+test('돈 방식 · 실제 금액: 시작 칩 = 리바인 = 1인 금액, 정산표는 원 (토너먼트도 실제 돈 · 참가비 = 1인 금액)', () => {
   const s = sanitizeSettings({ money: 'won', buyWon: 20000, sb: 100, bb: 200, startChips: 1000, rebuyAmount: 500, rebuyFlex: true });
   assert.equal(s.money, 'won');
   assert.equal(s.startChips, 20000);
@@ -279,7 +297,11 @@ test('돈 방식 · 실제 금액: 시작 칩 = 리바인 = 1인 금액, 정산�
   assert.deepEqual([s.rebuyLo, s.rebuyHi], [1, 20000]);
   assert.deepEqual([s.settlePer, s.settleValue, s.settleUnit], [1, 1, '원']);
   const t = sanitizeSettings({ money: 'won', mode: 'tournament', startChips: 1500 });
-  assert.equal(t.money, 'chips');
+  assert.equal(t.money, 'won');
+  assert.equal(t.startChips, 10000);
+  assert.equal(t.rebuyAmount, 10000);
+  assert.equal(t.rebuyFlex, false);
+  assert.equal(sanitizeSettings({ money: 'won', game: 'omok' }).money, 'chips');
   assert.equal(sanitizeSettings({}).money, 'chips');
   assert.equal(sanitizeSettings({ sessionMinutes: 10 }).sessionMinutes, 10);
 });

@@ -13,6 +13,7 @@ const { createSite } = require('./site');
 const { createWonDaily } = require('./won-daily');
 const { createWonHistory } = require('./won-history');
 const { createTourneyHistory } = require('./tourney-history');
+const { createCashHistory, friendBoard } = require('./cash-history');
 const { createAdmin } = require('./admin');
 const { createRankings } = require('./rankings');
 const { createSunggu } = require('./sunggu');
@@ -50,6 +51,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   const wonHistory = createWonHistory({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // 친구 토너먼트 기록: '방 만들기'로 만든 토너먼트 순위 · 리바인 횟수 · 상품 (server/tourney-history.js)
   const tourneyHistory = createTourneyHistory({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
+  // 친구 일반 게임 기록: '방 만들기'로 만든 일반 게임이 끝날 때마다 정산표(넣은 칩 · 가지고 나간 칩 · 리바인) → 친구 순위 · 승률 (server/cash-history.js)
+  const cashHistory = createCashHistory({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // ── 찬덤 홀덤 정기 토너먼트: 매일 밤 9시(한국 시간) · 10분 전에 방이 열리고 알림 · 9시에 자동 시작 ──
   const KST = 9 * 3600e3;
   function dailyTimes(t = now()) {
@@ -261,6 +264,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     try { await wonDaily.flush(); } catch {}
     try { await wonHistory.flush(); } catch {}
     try { await tourneyHistory.flush(); } catch {}
+    try { await cashHistory.flush(); } catch {}
   }
 
   function wire(room) {
@@ -291,6 +295,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       for (const s of h.seats) { const p = room.get(s.id); names[s.id] = p ? p.name : '?'; avatars[s.id] = p ? p.avatar : 1; }
       pro.recordHand(w.key, h, w.pid, { names, avatars, table: w.tableName, shown: (id) => room.handShown(id) });
     };
+    // 일반 게임이 끝나면 친구 기록(순위 · 승률)에
+    room.onCashEnd = (st, who) => recordFriendCash(room, st, who || {});
     // 정기 토너먼트: 끝나면 1~3등 상금을 지갑으로
     room.onTourneyEnd = (result, who) => {
       if (!room.isDaily) { recordFriendTourney(room, result, who || {}); return; }
@@ -316,7 +322,19 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     tourneyHistory.record({
       code: main.code, at: result.at, game: room.settings.game || 'holdem', by: main.creatorUserId || room.creatorUserId || null, hostName: host ? host.name : '',
       startChips: room.settings.startChips || 0, rebuyMax: result.rebuyOn ? result.rebuyMax || 0 : 0,
-      rows: result.ranking.map((r) => ({ place: r.place, name: r.name, uid: (who[r.id] && who[r.id].uid) || null, bot: !!(who[r.id] && who[r.id].bot), rebuys: r.rebuys || 0, prize: prizeOf(r.place) })),
+      rows: result.ranking.map((r) => ({ place: r.place, name: r.name, uid: (who[r.id] && who[r.id].uid) || null, bot: !!(who[r.id] && who[r.id].bot), rebuys: r.rebuys || 0, prize: prizeOf(r.place), paid: r.paid || 0, won: r.won || 0 })),
+      money: result.money || null, // 실제 돈 토너먼트: 참가비 · 상금 합계 · 나누기
+    });
+  }
+  /** 친구 일반 게임 기록: '방 만들기'로 만든 방만 (정기전 · 연습 테이블 · AI 연습은 뺌) */
+  function recordFriendCash(room, st, who) {
+    if (!st || !Array.isArray(st.rows) || room.isDaily || room.practice || room.wallet || room.isTournament) return;
+    const host = room.get && room.get(room.hostId);
+    cashHistory.record({
+      code: room.code, at: st.at, game: room.settings.game || 'holdem', by: room.creatorUserId || null, hostName: host ? host.name : '',
+      hands: st.hands || 0, rate: room.wonPerChip(), bots: !!st.bots,
+      rows: st.rows.map((r) => ({ name: r.name, uid: (who[r.id] && who[r.id].uid) || null, bot: !!(who[r.id] && who[r.id].bot), in: r.buyIn || 0, out: r.out || 0, rebuys: r.rebuys || 0, left: !!r.left })),
+      transfers: st.transfers || [],
     });
   }
   /** 연습 테이블에서 나가거나 방이 닫히면 남은 칩을 지갑으로 */
@@ -417,7 +435,12 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     if (!room.isEmpty) return false;
     if (room.practice) { walletOut(room); room.clearAllTimers(); rooms.delete(room.code); return true; }
     room.setTimer('empty', LIM.emptyRoomMs, () => {
-      if (room.isEmpty && rooms.get(room.code) === room) { room.clearAllTimers(); rooms.delete(room.code); }
+      if (!(room.isEmpty && rooms.get(room.code) === room)) return;
+      // 여러 테이블 토너먼트의 본 방은 다른 테이블이 아직 하는 중이면 안 지운다 (참가비 장부 · 파이널 테이블이 여기)
+      const g = mtt.groupOf && mtt.groupOf(room);
+      if (g && g.main === room.code && g.tables.length > 1 && room.phase === 'playing') return;
+      room.cashOutAll(); // 끝나기 전에 비어 버린 실제 돈 토너먼트: 참가비는 없던 걸로 (일반 게임은 나갈 때 이미 정산됨)
+      room.clearAllTimers(); rooms.delete(room.code);
     });
     return false;
   }
@@ -504,6 +527,14 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       if (!id.user) return { login: false };
       await tourneyHistory.ready;
       return { login: true, ...tourneyHistory.view(id.user.id) };
+    }));
+    // 친구 순위 · 지난 일반 게임: 같이 한 친구들끼리 실제 돈 합계 · 일반 게임 승률 · 토너먼트 우승 (같이 한 게임 · 내가 만든 방만)
+    r.get('/friends', wrap(async (req) => {
+      const id = await who(req);
+      if (!id.user) return { login: false };
+      await Promise.all([cashHistory.ready, tourneyHistory.ready]);
+      const v = cashHistory.view(id.user.id);
+      return { login: true, ranking: friendBoard(cashHistory.stats(id.user.id), tourneyHistory.stats(id.user.id)), count: v.count, recent: v.recent };
     }));
     // 같은 아이디로 들어가 있는 방 (PC에서 하다가 폰으로 넘어가도 그 자리 그대로 이어서 하기)
     r.get('/my-rooms', wrap(async (req) => {
@@ -924,6 +955,24 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       room.rebuy(pid, d && d.amount);
     }));
     socket.on('game:addon', handler((d) => { const { room, pid } = ctx(); return room.addon(pid, d && d.amount); }));
+    // 칩을 다 잃어 관전 중인 사람이 관전석에서 바로 다시 앉기 (일반 게임: 리바인하고 앉기 · 토너먼트: 다시 참가)
+    socket.on('game:comeBack', handler((d) => {
+      const { room, pid } = ctx();
+      const out = room.comeBack(pid, d && d.amount, d && d.seat);
+      if (out && out.movedTo) {
+        // 여러 테이블 토너먼트: 이 테이블이 꽉 차서 자리가 빈 다른 테이블로 옮겨 앉음
+        const t = rooms.get(out.movedTo);
+        const p = t && t.get(pid);
+        if (t && p) {
+          delete p.movedTo;
+          socket.leave('room:' + room.code);
+          bind(t, pid);
+          socket.emit('room:moved', { code: t.code, playerId: pid, token: p.token, tableNo: t.tourney.tableNo });
+          broadcast(room);
+        }
+      }
+      return out;
+    }));
     socket.on('game:sitin', handler(() => { const { room, pid } = ctx(); room.sitIn(pid); }));
     socket.on('game:sitout', handler(() => { const { room, pid } = ctx(); room.sitOut(pid); }));
 
@@ -960,7 +1009,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   });
 
   return {
-    app, server, io, rooms, accounts: acct, site, wonDaily, wonHistory, tourneyHistory, fixWonLedger, lbPvp, push, get rankings() { return rankings; },
+    app, server, io, rooms, accounts: acct, site, wonDaily, wonHistory, tourneyHistory, cashHistory, fixWonLedger, lbPvp, push, get rankings() { return rankings; },
     saveNow, shutdown, roomsReady: () => roomsReady,
     listen: () => new Promise((resolve) => server.listen(port, '0.0.0.0', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => {
