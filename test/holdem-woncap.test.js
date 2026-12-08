@@ -331,3 +331,27 @@ test('들고 앉을 금액 고르기: 빅 블라인드 ~ 시작 칩(오늘 남�
   assert.equal(daily.used('u9'), 7000);
   room.clearAllTimers();
 });
+
+test('딴 돈은 밤 12시가 지나도 이어진다: 5만 원 따서 10만 원이면 다음 날 10만 원까지 잃을 수 있음 · 잃은 돈은 0으로 (사장님 12/08)', async () => {
+  const { createWonDaily } = require('../server/won-daily');
+  let T = Date.UTC(2026, 11, 8, 10); // 한국 12/08 저녁 7시
+  const store = {};
+  const kv = { get: async (k) => store[k] || null, set: async (k, v) => { store[k] = JSON.parse(JSON.stringify(v)); } };
+  const daily = createWonDaily({ now: () => T, kv });
+  await daily.ready;
+  daily.add('win', 50000); daily.credit('win', 100000); // 5만 넣고 10만 가지고 나감
+  daily.add('lose', 30000);
+  assert.equal(daily.used('win'), -50000);
+  T = Date.UTC(2026, 11, 8, 16); // 다음 날 새벽 1시
+  assert.equal(daily.used('win'), -50000, '딴 5만 원은 그대로');
+  assert.equal(daily.used('lose'), 0, '잃은 돈은 새로');
+  daily.add('win', 90000);
+  assert.equal(50000 - daily.used('win'), 10000, '딴 돈까지 9만 원 넣고도 1만 원 더');
+  await daily.flush();
+  // 서버를 다시 켰는데 장부가 지난날 것이면: 딴 돈만 이어받음
+  store.wonDaily = { day: '2026-12-07', used: { a: -20000, b: 40000 } };
+  const again = createWonDaily({ now: () => T, kv });
+  await again.ready;
+  assert.equal(again.used('a'), -20000);
+  assert.equal(again.used('b'), 0);
+});

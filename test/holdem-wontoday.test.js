@@ -139,3 +139,75 @@ test('내 실제 돈 기록: 앉았다 나가면 넣은 돈 · 가지고 나간 
     assert.deepEqual([hb.total.win, hb.total.lose, hb.total.net, hb.today.n], [6000, 0, 6000, 1]);
   } finally { socks.forEach((s) => s.close()); await srv.close(); }
 });
+
+test('5만 원 넣고 앉아 있던 사람이 다른 방 링크로 들어가면: 예전 방 칩을 먼저 돌려 적고 새 방에 바로 앉는다 (12/08 "방 안 들어가진대")', async () => {
+  const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
+  const port = await srv.listen();
+  const base = `http://127.0.0.1:${port}`;
+  const { io: connect } = require('socket.io-client');
+  const socks = [];
+  const mk = () => { const s = connect(base, { transports: ['websocket'], forceNew: true }); s.call = (e, d) => new Promise((r) => s.emit(e, d, r)); socks.push(s); return s; };
+  const signup = async (u) => (await (await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: u, password: 'secret12', nickname: u.slice(-6) }) })).json());
+  try {
+    const a = await signup('fullcap01'); const b = await signup('fullcap02'); const c = await signup('fullcap03'); const d = await signup('fullcap04');
+    const c1 = await mk().call('room:create', { auth: a.token, settings: { money: 'won', buyWon: 50000, sb: 100, bb: 200 } });
+    assert.equal(c1.ok, true, c1.message);
+    assert.equal((await mk().call('room:join', { auth: b.token, code: c1.code })).ok, true);
+    const A = srv.rooms.get(c1.code);
+    A.players.forEach((p) => { p.ready = true; });
+    A.start(A.hostId);
+    assert.equal(srv.wonDaily.used(a.user.id), 50000, '오늘 한도를 다 넣고 앉아 있음');
+    // 친구들이 이미 게임 중인 다른 방 링크로 들어감 (예전 방은 나가기 안 누름)
+    const c2 = await mk().call('room:create', { auth: c.token, settings: { money: 'won', buyWon: 10000, sb: 100, bb: 200 } });
+    assert.equal((await mk().call('room:join', { auth: d.token, code: c2.code })).ok, true);
+    const B0 = srv.rooms.get(c2.code);
+    B0.players.forEach((p) => { p.ready = true; });
+    B0.start(B0.hostId);
+    const j = await mk().call('room:join', { auth: a.token, code: c2.code });
+    assert.equal(j.ok, true, j.message);
+    const B = srv.rooms.get(c2.code);
+    const me = B.players.find((p) => p.userId === a.user.id);
+    assert.equal(me.role, 'player', '관전이 아니라 자리에 앉음');
+    assert.ok(srv.wonDaily.used(a.user.id) < 50000, '예전 방 칩이 먼저 돌려 적힘');
+    // 새로 방을 만들 때도 마찬가지
+    const A2 = srv.rooms.get(c1.code);
+    const pb = A2.players.find((p) => p.userId === b.user.id);
+    assert.ok(pb && pb.stack > 0);
+    const c3 = await mk().call('room:create', { auth: b.token, settings: { money: 'won', buyWon: 50000, sb: 100, bb: 200 } });
+    assert.equal(c3.ok, true, c3.message);
+    assert.equal(srv.rooms.get(c3.code).players.find((p) => p.userId === b.user.id).role, 'player');
+  } finally { socks.forEach((s) => s.close()); await srv.close(); }
+});
+
+test('오늘 장부 한 번 바로잡기: 실제로 잃은 돈(기록) + 테이블에 걸린 칩 기준으로 낮춤 · 딴 돈은 그대로 · 두 번은 안 함', async () => {
+  const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
+  await srv.listen();
+  try {
+    await srv.wonDaily.ready; await srv.wonHistory.ready;
+    const day = srv.wonDaily.today();
+    srv.wonDaily.set('stuck', 10000);                 // 옛 방식으로 1만 원 그대로 남은 사람 (기록 없음) → 0
+    srv.wonDaily.set('lost2k', 10000);                // 1만 넣고 8천 가지고 나감 → 2천
+    srv.wonHistory.record('lost2k', { code: 'X', inn: 10000, out: 8000 });
+    srv.wonDaily.set('winner', -6000);                // 딴 사람 → 그대로
+    srv.wonHistory.record('winner', { code: 'X', inn: 10000, out: 12000 });
+    const { Room, sanitizeSettings } = require('../server/room');
+    const r = new Room({ code: 'FIXT01', settings: sanitizeSettings({ money: 'won', buyWon: 10000, sb: 100, bb: 200 }) });
+    r.daily = srv.wonDaily;
+    const { player: p1 } = r.join({ name: '앉음1', user: { id: 'seated', nickname: '앉음1', stats: { omok: { rating: 1000 } } } });
+    const { player: p2 } = r.join({ name: '앉음2', user: { id: 'other', nickname: '앉음2', stats: { omok: { rating: 1000 } } } });
+    r.players.forEach((p) => { p.ready = true; });
+    r.start(r.hostId);
+    srv.wonDaily.set('seated', 50000);                // 오전에 4만 넣고 나간 몫이 장부에 남아 있음
+    srv.rooms.set(r.code, r);
+    const out = await srv.fixWonLedger(day);
+    assert.ok(out.changed);
+    assert.equal(srv.wonDaily.used('stuck'), 0);
+    assert.equal(srv.wonDaily.used('lost2k'), 2000, '2천 원 잃은 사람은 4만 8천 남음');
+    assert.equal(srv.wonDaily.used('winner'), -6000);
+    assert.equal(srv.wonDaily.used('seated'), 10000, '지금 테이블에 걸린 1만 원만');
+    assert.equal(p1.riskDayIn, p1.riskIn);
+    assert.deepEqual(await srv.fixWonLedger(day), { skipped: 'done' });
+    assert.deepEqual(await srv.fixWonLedger('2000-01-01'), { skipped: 'day' });
+    r.clearAllTimers(); srv.rooms.delete(r.code); void p2;
+  } finally { await srv.close(); }
+});
