@@ -7,7 +7,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --require ./test/setup-free-chips.js --test \"test/*.test.js\"",
+    "test": "node --test \"test/*.test.js\"",
     "bots": "node scripts/bots.js"
   },
   "engines": {

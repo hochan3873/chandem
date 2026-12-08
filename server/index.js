@@ -700,8 +700,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       if (user) payload.name = user.nickname;
       else if (!(payload.code === undefined && payload.bots !== undefined)) { try { guestNameCheck(payload.name); } catch (e) { return fail(ack, e); } } // 손님은 진짜 닉네임 (AI 연습 제외)
       try {
-        const settings = capStartChips(sanitizeSettings(payload.settings || {})); // 친구 방: 시작 칩 5만 원어치까지
-        if (!user && wonRateOf(settings) > 0) throw new RoomError('친구 방은 하루 5만 원 한도 때문에 로그인해야 만들 수 있어요 · 로그인한 뒤 다시 만들어 주세요');
+        const settings = capStartChips(sanitizeSettings(payload.settings || {})); // 실제 돈 방: 시작 칩 5만 원어치까지
+        if (!user && wonRateOf(settings) > 0) throw new RoomError('실제 돈 방은 하루 5만 원 한도 때문에 로그인해야 만들 수 있어요 · 로그인한 뒤 다시 만들어 주세요');
         const ip = checkCreate(socket, false, user);
         let code;
         do { code = makeCode(); } while (rooms.has(code));
