@@ -29,7 +29,7 @@ const KINDS = {
 const USER_KINDS = ['raid', 'stamina', 'checkin', 'comeback']; // 먼저 볼 순서
 const ALL_KINDS = Object.keys(KINDS);
 // 직접 켜야만 받는 알림 (기본 목록에는 없음): 찬덤 홀덤 정기 토너먼트
-const OPT_IN = { holdemTour: { title: '♠ 찬덤 홀덤 정기 토너먼트', body: '10분 뒤 시작해요! 지금 들어와서 자리를 잡으세요', tag: 'holdem-daily', url: '/holdem', icon: '/img/holdem-icon-192.png' } };
+const OPT_IN = { holdemTour: { title: '♠ 찬덤 홀덤 정기 토너먼트', body: '10분 뒤 시작해요! 지금 들어와서 자리를 잡으세요', tag: 'holdem-daily', url: '/holdem', icon: '/img/holdem-icon-192.png?v=2' } };
 
 const kstDay = (now) => Math.floor((now + KST) / DAY);
 const kstHour = (now) => new Date(now + KST).getUTCHours();

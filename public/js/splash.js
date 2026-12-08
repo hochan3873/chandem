@@ -4,6 +4,7 @@
 // 조용히 풀기를 먼저 해 보고 안 될 때만 보여 준다. 전에 와 본 사람은 진행 막대 없이 바로 "터치해서 시작".
 // 로딩 화면을 건너뛰었는데도 소리가 막혀 있으면 오른쪽 아래에 "소리 켜기" 버튼을 띄운다.
 import * as sound from './sound.js';
+import { reduceMotion } from './settings.js';
 import { activeSeason, syncHub } from '/langbang/season.js'; // 랑방 시즌 테마(할로윈 등): 기간이면 시즌 로딩 그림 · 시즌 키 아트 (허브 카드 그림 값도 여기서 새로 적는다)
 
 const html = document.documentElement;
@@ -38,8 +39,32 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const SSN = (() => { try { syncHub(); return activeSeason(); } catch { return null; } })();
 const lbArt0 = () => { let n = 1; try { n = Math.trunc(Number(JSON.parse(localStorage.getItem('langbang:chapter') || '1'))); } catch {} return n >= 1 && n <= 8 ? `/img/lb/keyart${n}.webp` : '/img/lb/keyart1.webp'; };
 const lbArt = () => (SSN && SSN.keyart) || lbArt0();
-const spArt = HOLDEM ? '/img/holdem/splash.webp?v=1' : (SSN && SSN.splash) || '/img/splash2.webp';
+const spArt = HOLDEM ? '/img/holdem/splash.webp?v=2' : (SSN && SSN.splash) || '/img/splash2.webp';
 if (!HOLDEM && SSN && SSN.splash && el) { const a = el.querySelector('.sp-art'); if (a) a.style.backgroundImage = `url('${SSN.splash}')`; }
+
+// 찬덤 홀덤: 캐릭터 영상. 첫 장면이 로딩 그림과 같아서 그림 위에 겹쳐 틀면 그림이 살아 움직이는 것처럼 보인다.
+// 한 번만 틀고 마지막 장면에서 멈춘다. 화면 흔들림 줄이기·데이터 절약·느린 인터넷이거나 자동 재생이 막히면 그림만.
+// 아직 영상 파일이 없어서 꺼 둠: public/img/holdem/ 에 영상을 넣으면 아래에 주소를 적는다 (예: '/img/holdem/splash.mp4?v=1').
+const HOLDEM_VID = '';
+function holdemVideo() {
+  const art = HOLDEM_VID && HOLDEM && el && el.querySelector('.sp-art');
+  if (!art) return;
+  const c = navigator.connection;
+  if (reduceMotion() || (matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || (c && (c.saveData || /2g/.test(c.effectiveType || '')))) return;
+  const v = document.createElement('video');
+  v.className = 'sp-vid';
+  v.muted = true; v.defaultMuted = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); v.setAttribute('aria-hidden', 'true');
+  v.disablePictureInPicture = true;
+  const drop = () => { v.remove(); art.classList.remove('has-vid'); };
+  v.addEventListener('playing', () => v.classList.add('on'), { once: true });
+  v.addEventListener('error', drop, { once: true });
+  v.src = HOLDEM_VID;
+  art.classList.add('has-vid');
+  art.appendChild(v);
+  const p = v.play();
+  if (p && p.catch) p.catch(() => { if (!v.classList.contains('on')) drop(); });
+}
 
 // ── 소리 켜기 (소리가 막혀 있을 때만) ──
 function soundPill() {
@@ -87,6 +112,7 @@ async function start() {
     html.classList.remove('splash-quiet');
     html.classList.add('splash-fast');
   }
+  try { holdemVideo(); } catch {}
   const t0 = performance.now();
   const bar = el.querySelector('.sp-bar i');
   const pctEl = el.querySelector('[data-sp-pct]');
