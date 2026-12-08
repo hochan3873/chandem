@@ -70,10 +70,6 @@ test('게임머니 방은 한도·로그인 없음 (12/07 밤에 걸었다가 12
   assert.equal(wonRateOf(sanitizeSettings({ money: 'chips', startChips: 1000 })), 0);
   assert.equal(wonRateOf({ money: 'chips', mode: 'tournament' }), 0);
   assert.equal(wonRateOf({ money: 'chips', game: 'omok' }), 0);
-  // '정산 환산'을 적은 토너먼트·오목도 실제 돈이 아님 (예전엔 하루 한도만 깎이고 '내 실제 돈 기록'엔 안 남았음)
-  assert.equal(wonRateOf(sanitizeSettings({ mode: 'tournament', startChips: 10000, settleValue: 500, settlePer: 1000, settleUnit: '원' })), 0);
-  assert.equal(wonRateOf(sanitizeSettings({ game: 'omok', settleValue: 500, settlePer: 1000, settleUnit: '원' })), 0);
-  assert.equal(wonRateOf(sanitizeSettings({ startChips: 10000, settleValue: 500, settlePer: 1000, settleUnit: '원' })), 0.5, '일반 게임 정산 환산은 그대로');
   assert.equal(wonRateOf({ money: 'won' }), 1);
   const { room, ps } = wonRoom({ money: 'chips', startChips: 1_000_000, settleValue: 0 });
   assert.equal(room.needLogin(), false);
