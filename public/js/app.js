@@ -1865,7 +1865,13 @@ function wonTodayHTML(d) {
   return `<button type="button" class="panel lobby-cap won-today${out ? ' warn' : ''}" data-won-today>
     <b>${out ? '오늘 한도를 다 썼어요' : `오늘 한도 ${fmt(d.left)}원 남음`}</b>
     <span class="cap-bar"><i style="width:${pct}%"></i></span>
-    <small>${wonNetText(d.used, d.cap)} · 모든 방 합계 · 밤 12시에 다시 채워져요</small></button>`;
+    <small>${wonNetText(d.used, d.cap)} · 모든 방 합계 · 밤 12시에 다시 채워져요</small>${wonSeatedHTML(d)}</button>`;
+}
+/** 아직 칩을 들고 앉아 있는 방: 나가야(또는 다른 방에 들어가야) 남은 칩이 한도에 돌려 적힌다 */
+function wonSeatedHTML(d) {
+  const a = (d && Array.isArray(d.seated)) ? d.seated : [];
+  if (!a.length) return '';
+  return `<small class="won-seated">🪑 아직 ${a.map((x) => `${x.code} 방에 ${fmt(x.won)}원어치`).join(', ')} 칩을 들고 앉아 있어요 · 그 방에서 나가거나 다른 방에 들어가면 남은 칩만큼 한도가 다시 열려요</small>`;
 }
 async function loadWonToday(id) {
   const box = document.getElementById(id);
@@ -1879,6 +1885,7 @@ async function loadWonToday(id) {
   if (b) b.onclick = () => openModal('오늘 한도', `<div class="cap-box">
     <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${d.used < 0 ? `+${fmt(-d.used)}원 땀` : `${fmt(d.used)}원 / ${fmt(d.cap)}원`}</span></div><div class="cap-bar"><i style="width:${Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)))}%"></i></div>
     <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(d.left)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(d.cap)}원으로 시작해요</p>
+    ${wonSeatedHTML(d) ? `<p class="small">${wonSeatedHTML(d)}</p>` : ''}
     <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(d.cap)}원'이에요. ${WON_NET_HELP} (게임머니 방은 칩 1개 = 1원 · 연습 테이블·토너먼트는 빼요)</p>
   </div>`);
 }

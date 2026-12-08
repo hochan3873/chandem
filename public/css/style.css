@@ -2705,6 +2705,7 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .won-today { margin: 10px 0; gap: 5px; }
 .won-today.warn { cursor: pointer; }
 .won-today .cap-bar { display: block; height: 8px; }
+.won-seated { display: block; color: #f0c674; margin-top: 2px; }
 .won-today small { opacity: .8; }
 /* 좁은 폰: 가운데 글이 두 줄로 밀려 한도 표시가 잘리지 않게 한 줄로 */
 .tb-mid small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

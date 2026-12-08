@@ -318,7 +318,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     for (const [code, r] of rooms) {
       // 연습 방은 사람이 떠나고 15분 지나면 정리
       const idle = r.practice && !r.players.some((p) => !p.isBot && p.connected);
-      if (t - r.touchedAt > ROOM_TTL_MS || (idle && t - r.touchedAt > PRACTICE_IDLE_MS)) { walletOut(r); r.clearAllTimers(); rooms.delete(code); }
+      if (t - r.touchedAt > ROOM_TTL_MS || (idle && t - r.touchedAt > PRACTICE_IDLE_MS)) { walletOut(r); r.cashOutAll(); r.clearAllTimers(); rooms.delete(code); }
     }
   }, 2 * 60 * 1000);
   sweeper.unref();
@@ -336,10 +336,26 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       s.data.playerId = null; s.data.pendingId = null;
     }
     walletOut(room);
+    room.cashOutAll();
     room.clearAllTimers();
     rooms.delete(code);
     scheduleSave();
     return true;
+  }
+  /** 같은 아이디가 다른 친구 방(하루 한도 방)에 아직 앉아 있으면 그 방에서 나오게 한다
+   *  → 나가기를 안 누르고 링크로 다른 방에 들어가도, 들고 있던 칩이 하루 한도에 돌려 적힘 */
+  function leaveOtherRooms(user, keepCode) {
+    if (!user || !user.id) return;
+    for (const [code, r] of rooms) {
+      if (code === keepCode || r.isTournament || r.practice || r.wallet || !(r.wonPerChip() > 0)) continue;
+      const p = r.players.find((x) => !x.isBot && !x.leaving && x.userId === user.id);
+      if (!p) continue;
+      try {
+        r.leftNote = { ...(r.leftNote || {}), [p.id]: '다른 방에 들어가서 이 방에서 나왔어요 · 들고 있던 칩은 하루 한도에 돌려 적었어요' };
+        r.leave(p.id, '다른 방으로 옮겨 나갔어요');
+        if (!closeIfEmpty(r)) broadcast(r);
+      } catch (e) { console.error('[leaveOtherRooms]', e); }
+    }
   }
   // 사람이 모두 나간 방: 연습 방은 바로, 친구 방은 잠깐(5분) 기다렸다가 그래도 비어 있으면 지운다
   function closeIfEmpty(room) {
@@ -429,7 +445,9 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         if (w && w.dayUsed != null) used += Math.max(0, w.dayUsed - wonDaily.used(id.user.id));
       }
       used = Math.round(used);
-      return { login: true, cap: WON_DAILY, used, left: Math.max(0, WON_DAILY - used) };
+      const seated = []; // 아직 칩을 들고 앉아 있는 방 (나가면 돌려 적힘)
+      for (const x of rooms.values()) { const c = x.seatedChips ? x.seatedChips(id.user.id) : null; if (c) seated.push(c); }
+      return { login: true, cap: WON_DAILY, used, left: Math.max(0, WON_DAILY - used), seated };
     }));
     app.use('/api/holdem', r);
   }
@@ -649,6 +667,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         rooms.set(code, room);
         const { player } = room.join({ name: payload.name, password: settings.password, avatar: payload.avatar, photo: payload.photo, user, ip });
         bind(room, player.id);
+        leaveOtherRooms(user, room.code);
         broadcast(room);
         reply(ack, { ok: true, code, playerId: player.id, token: player.token });
       } catch (e) { fail(ack, e); }
@@ -684,6 +703,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
           return;
         }
         bind(room, player.id);
+        leaveOtherRooms(user, room.code);
         broadcast(room);
         reply(ack, { ok: true, code: room.code, playerId: player.id, token: player.token });
       } catch (e) { fail(ack, e); }
