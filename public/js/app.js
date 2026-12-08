@@ -1852,14 +1852,20 @@ function seatBubble(id, text) {
 // ── 손님에게 로그인 권하기 (막지 않음 · 닫으면 이 방에서는 안 뜸) ──
 /** 대기실: 실제 돈 방이면 내 하루 한도를 보여 준다 */
 // 오늘 실제 돈 한도 (한 아이디 하루 5만 원 · 모든 방 합계) — 게임월드 첫 화면 · 홀덤 내 정보. 로그인한 사람만 보임
+/** 하루 한도(순손실) 한 줄: 쓴 돈이 마이너스면 '딴 돈' 으로 */
+function wonNetText(used, cap) {
+  if (used < 0) return `오늘 ${fmt(-used)}원 따서 가지고 나감 · 그만큼 한도가 늘었어요`;
+  return `하루 ${fmt(cap)}원 중 ${fmt(used)}원 사용`;
+}
+const WON_NET_HELP = '넣은 돈(시작 금액 · 리바인 · 칩 추가)에서 가지고 나간 칩을 뺀 금액이에요. 딴 돈을 가지고 나가면(방을 나가거나 게임이 끝나면) 그만큼 다시 넣을 수 있어요 — 하루에 5만 원 넘게 잃지만 않게. 테이블에 있는 칩은 나갈 때 셈해요.';
 function wonTodayHTML(d) {
   if (!d || !d.ok || !d.login) return '';
-  const pct = Math.min(100, Math.round((d.used / d.cap) * 100));
+  const pct = Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)));
   const out = d.left <= 0;
   return `<button type="button" class="panel lobby-cap won-today${out ? ' warn' : ''}" data-won-today>
     <b>${out ? '오늘 한도를 다 썼어요' : `오늘 한도 ${fmt(d.left)}원 남음`}</b>
     <span class="cap-bar"><i style="width:${pct}%"></i></span>
-    <small>하루 ${fmt(d.cap)}원 중 ${fmt(d.used)}원 사용 · 모든 방 합계 · 밤 12시에 다시 채워져요</small></button>`;
+    <small>${wonNetText(d.used, d.cap)} · 모든 방 합계 · 밤 12시에 다시 채워져요</small></button>`;
 }
 async function loadWonToday(id) {
   const box = document.getElementById(id);
@@ -1871,16 +1877,16 @@ async function loadWonToday(id) {
   el.innerHTML = wonTodayHTML(d);
   const b = el.querySelector('[data-won-today]');
   if (b) b.onclick = () => openModal('오늘 한도', `<div class="cap-box">
-    <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${fmt(d.used)}원 / ${fmt(d.cap)}원</span></div><div class="cap-bar"><i style="width:${Math.min(100, Math.round((d.used / d.cap) * 100))}%"></i></div>
-    <p class="cap-left">남은 돈 <b>${fmt(d.left)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(d.cap)}원으로 채워져요</p>
-    <p class="muted small">친구 방에서 넣은 시작 금액 · 리바인 · 칩 추가를 이 아이디로 오늘 넣은 만큼 모두 합친 금액이에요 (게임머니 방은 칩 1개 = 1원). 한 방에는 따로 최대 ${fmt(50000)}원까지 넣을 수 있어요. 연습 테이블·토너먼트는 빼요.</p>
+    <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${d.used < 0 ? `+${fmt(-d.used)}원 땀` : `${fmt(d.used)}원 / ${fmt(d.cap)}원`}</span></div><div class="cap-bar"><i style="width:${Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)))}%"></i></div>
+    <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(d.left)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(d.cap)}원으로 시작해요</p>
+    <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(d.cap)}원'이에요. ${WON_NET_HELP} (게임머니 방은 칩 1개 = 1원 · 연습 테이블·토너먼트는 빼요)</p>
   </div>`);
 }
 function lobbyCapHTML(st) {
   if (!st.room.needLogin || !st.me) return '';
   const w = st.me.won;
   if (!w || w.dayLeft == null) return `<section class="panel lobby-cap warn"><b>🔒 친구 방은 로그인해야 앉을 수 있어요</b><small>로그인하면 바로 앉을 수 있어요 · 그 전엔 관전만</small>${S.user ? '' : '<div class="row"><button class="btn btn-sm btn-gold" data-nudge="login">로그인</button><button class="btn btn-sm btn-outline" data-nudge="quick">바로 시작</button></div>'}</section>`;
-  return `<button type="button" class="panel lobby-cap" id="lobby-cap"><b>오늘 남은 한도 ${fmt(w.dayLeft)}원</b><small>하루 ${fmt(w.dailyCap)}원 중 ${fmt(w.dayUsed)}원 사용 (모든 방 합계) · 눌러서 자세히</small></button>`;
+  return `<button type="button" class="panel lobby-cap" id="lobby-cap"><b>오늘 남은 한도 ${fmt(w.dayLeft)}원</b><small>${wonNetText(w.dayUsed, w.dailyCap)} (모든 방 합계) · 눌러서 자세히</small></button>`;
 }
 function guestNudgeHTML(st, compact = false) {
   if (!st || (S.info && S.info.accounts === false)) return '';
@@ -3847,15 +3853,15 @@ function openCapModal() {
       ${S.user ? '' : '<div class="row center"><button class="btn btn-gold" data-nudge="login">로그인</button><button class="btn btn-outline" data-nudge="quick">바로 시작</button></div>'}</div>`);
     return;
   }
-  const bar = (used, cap) => `<div class="cap-bar"><i style="width:${Math.min(100, Math.round((used / cap) * 100))}%"></i></div>`;
+  const bar = (used, cap) => `<div class="cap-bar"><i style="width:${Math.max(0, Math.min(100, Math.round((used / cap) * 100)))}%"></i></div>`;
   const can = Math.min(w.dayLeft, w.roomLeft);
   openModal('하루 한도', `<div class="cap-box">
-    <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${fmt(w.dayUsed)}원 / ${fmt(w.dailyCap)}원</span></div>${bar(w.dayUsed, w.dailyCap)}
-    <p class="cap-left">남은 돈 <b>${fmt(w.dayLeft)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(w.dailyCap)}원으로 채워져요</p>
+    <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${w.dayUsed < 0 ? `+${fmt(-w.dayUsed)}원 땀` : `${fmt(w.dayUsed)}원 / ${fmt(w.dailyCap)}원`}</span></div>${bar(w.dayUsed, w.dailyCap)}
+    <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(w.dayLeft)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(w.dailyCap)}원으로 시작해요</p>
     ${w.roomCap ? `<div class="cap-row"><b>이 방에서</b><span>${fmt(w.roomUsed)}원 / ${fmt(w.roomCap)}원</span></div>${bar(w.roomUsed, w.roomCap)}
     <p class="cap-left">남은 돈 <b>${fmt(w.roomLeft)}원</b></p>` : `<div class="cap-row"><b>이 방에서 넣은 돈</b><span>${fmt(w.roomUsed)}원</span></div><p class="muted small">방마다 따로 한도는 없고, 오늘 남은 한도 안에서 리바인·칩 추가를 할 수 있어요</p>`}
     <p class="cap-sum">지금 더 넣을 수 있는 돈: <b>${fmt(can)}원</b></p>
-    <p class="muted small">시작 금액 · 리바인 · 칩 추가를 모두 합친 금액이에요. 신청만 하고 아직 안 들어간 리바인·칩 추가도 미리 빼서 보여 줘요.</p>
+    <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(w.dailyCap)}원'이에요. ${WON_NET_HELP} 신청만 하고 아직 안 들어간 리바인·칩 추가도 미리 빼서 보여 줘요.</p>
   </div>`);
 }
 
