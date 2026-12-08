@@ -44,13 +44,13 @@ if (!HOLDEM && SSN && SSN.splash && el) { const a = el.querySelector('.sp-art');
 
 // 찬덤 홀덤: 캐릭터 영상. 첫 장면이 로딩 그림과 같아서 그림 위에 겹쳐 틀면 그림이 살아 움직이는 것처럼 보인다.
 // 한 번만 틀고 마지막 장면에서 멈춘다. 화면 흔들림 줄이기·데이터 절약·느린 인터넷이거나 자동 재생이 막히면 그림만.
-// 아직 영상 파일이 없어서 꺼 둠: public/img/holdem/ 에 영상을 넣으면 아래에 주소를 적는다 (예: '/img/holdem/splash.mp4?v=1').
-const HOLDEM_VID = '';
+// 영상: Kling 3.0으로 로딩 그림(splash.webp)을 움직이게 만든 5초짜리 (720x1280, 소리 없음, 약 700KB). 끄려면 '' 로.
+const HOLDEM_VID = '/img/holdem/splash.mp4?v=1';
 function holdemVideo() {
   const art = HOLDEM_VID && HOLDEM && el && el.querySelector('.sp-art');
   if (!art) return;
   const c = navigator.connection;
-  if (reduceMotion() || (matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || (c && (c.saveData || /2g/.test(c.effectiveType || '')))) return;
+  if (reduceMotion() || (matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || (c && (c.saveData || /2g|3g/.test(c.effectiveType || '')))) return; // 3G 이하: 영상(약 700KB)이 다른 파일 받기를 늦추고 다 받기 전에 시작을 누르게 되므로 그림만
   const v = document.createElement('video');
   v.className = 'sp-vid';
   v.muted = true; v.defaultMuted = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
