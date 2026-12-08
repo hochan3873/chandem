@@ -1856,6 +1856,16 @@ body[data-theme="holdem"] .game-home .gh-shade, body[data-theme="holdem"] .game-
 .inst-ask img { border-radius: 18px; box-shadow: 0 8px 20px rgba(0, 0, 0, .5); }
 .inst-ask p { margin: 0; line-height: 1.5; }
 .inst-ask .btn { width: 100%; }
+/* 홀덤 새 아이콘 '다시 설치' 안내 (예전에 설치한 앱 안에서 한 번) */
+.icn { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.icn-top { display: flex; gap: 12px; align-items: center; }
+.icn-top img { flex: none; border-radius: 18px; box-shadow: 0 8px 20px rgba(0, 0, 0, .5); }
+.icn-top p, .icn-acct { margin: 0; font-size: .9rem; line-height: 1.5; }
+.icn-warn { display: flex; flex-direction: column; gap: 8px; padding: 9px 11px; border-radius: 10px; border: 1px solid rgba(255, 150, 110, .7); background: rgba(255, 120, 80, .08); }
+.icn-warn p { margin: 0; font-size: .88rem; line-height: 1.5; }
+.icn .hih-way li + li { margin-top: 4px; }
+.icn .hih-way li small { display: block; font-size: .76rem; line-height: 1.4; }
+.icn .hih-way > p { margin: 6px 0 0; }
 
 /* 찬덤 홀덤 로비 채우기: 금빛 제목 · 오늘의 팁 · 상주 플레이어 · 최근 10판 */
 .hl-lobby .gh-title h1 { font-family: 'Noto Serif KR', serif; font-weight: 900; letter-spacing: -.01em; background: linear-gradient(180deg, #fff6d5 0%, #ffd66b 45%, #c8862a 70%, #ffe7a3 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; text-shadow: none; filter: drop-shadow(0 2px 0 #5a1a08) drop-shadow(0 8px 16px rgba(0, 0, 0, .7)); }

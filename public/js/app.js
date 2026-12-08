@@ -1130,10 +1130,89 @@ async function loadHoldemLobby() {
   if (lg) lg.onclick = (e) => { e.preventDefault(); openLogin(); };
   document.querySelectorAll('[data-table]').forEach((b) => { b.onclick = () => enterTable(r.tables.find((t) => t.id === b.dataset.table), r.me); });
 }
+// ── 홀덤 앱 새 아이콘(판다 포커, 12/08 밤) — 예전에 설치한 폰에 '다시 설치' 안내를 한 번 ──
+// 홈 화면 아이콘은 설치할 때 그림으로 남아서 앱을 다시 깔아야 바뀐다 (데스크톱 크롬은 스스로 물어봐서 폰만).
+// 안드로이드는 앱을 지워도 크롬에 로그인·칩이 남는다(같은 저장소) → 지우고 크롬에서 다시 설치.
+// 아이폰은 홈 화면 앱마다 저장소가 따로라 지우면 로그인·'이 기기 계정'·손님 칩도 같이 지워진다
+//  → 새 아이콘을 먼저 만들어 로그인한 뒤 예전 것을 지우게, 비밀번호 없는 계정·손님은 먼저 비밀번호·가입부터.
+const ICON_V2_AT = Date.UTC(2026, 11, 8, 11, 0); // 12/08 20:00(한국 시간) 뒤에 설치했으면 이미 새 아이콘
+const ICON_FLAG = 'chandem:iconNotice2';
+// 확인용: 주소에 ?iconNotice(=ios · =android)를 붙이면 브라우저에서도 띄워 본다
+const ICON_TEST = (() => { const m = location.search.match(/[?&]iconNotice(?:=(ios|android))?\b/); return m ? (m[1] || (IS_IOS ? 'ios' : 'android')) : ''; })();
+function iconNoticeWanted() {
+  if (ICON_TEST) return !S.iconNoticeShown;
+  if (!HOLDEM_APP || !isStandalone() || !(IS_ANDROID || IS_IOS) || LS.get(ICON_FLAG, 0)) return false;
+  if (Number(LS.get('chandem:installed:holdem', 0)) >= ICON_V2_AT) { LS.set(ICON_FLAG, 'new'); return false; }
+  return true;
+}
+// 로딩 화면·다른 창이 다 닫히고 1.4초쯤 조용할 때 띄운다 (방에 들어가 있으면 로비로 올 때까지 기다림, 못 띄우면 다음 로비 때)
+function maybeIconNotice(maxTries = 170) { // 0.7초마다 살핌 — 170번 ≈ 2분
+  if (S.iconNoticeAsked || !iconNoticeWanted()) return;
+  S.iconNoticeAsked = true;
+  let calm = 0;
+  let tries = 0;
+  const tick = () => {
+    if (!iconNoticeWanted()) { S.iconNoticeAsked = false; return; }
+    const free = S.view === 'gamehome' && !document.hidden && !document.documentElement.classList.contains('splashing') && !document.querySelector('#modal-root .modal, .share-pick');
+    calm = free ? calm + 1 : 0;
+    if (calm >= 2) { S.iconNoticeAsked = false; openIconNotice(); return; }
+    if (++tries < maxTries) setTimeout(tick, 700); else S.iconNoticeAsked = false;
+  };
+  setTimeout(tick, 700);
+}
+// 비밀번호 정하기·가입하러 갔다가 그 창(이어서 뜨는 복구 코드 창까지)을 다 닫으면 이 안내를 다시 띄운다 (10분 넘으면 다음 로비 때)
+function iconNoticeDetour(open) {
+  LS.del(ICON_FLAG);
+  S.iconNoticeShown = false;
+  open();
+  maybeIconNotice(860);
+}
+function openIconNotice() {
+  S.iconNoticeShown = true;
+  LS.set(ICON_FLAG, Date.now());
+  const ios = ICON_TEST ? ICON_TEST === 'ios' : IS_IOS;
+  const u = S.user;
+  const dev = LS.get('gw:device', null);
+  const isDev = !!(S.auth && dev && dev.username && dev.password && (!u || dev.username === u.username)); // 가입 없이 '이 기기로 바로 시작'한 계정
+  const idB = u ? `<b class="mono">${esc(u.username)}</b>` : ''; // 아이디 바로 뒤엔 조사를 붙이지 않음 (영어·숫자라 '와/과'가 틀릴 수 있어서)
+  let acct = '';
+  if (isDev) {
+    acct = `<div class="icn-warn"><p>${ios ? '<b>아이폰은 앱을 지우면 로그인도 같이 지워져요.</b> ' : ''}지금 계정${u ? `(아이디 ${idB})` : ''}은 비밀번호 없이 만든 <b>'이 기기 계정'</b>이에요. ${ios ? '<b>먼저 비밀번호를 정해야</b> 새 아이콘에서 다시 로그인할 수 있어요.' : '보통은 다시 깔아도 그대로지만, 혹시 몰라 비밀번호를 정해 두면 안전해요.'}</p>
+      <button class="btn btn-gold" id="icn-pw" type="button">비밀번호 정하기</button></div>`;
+  } else if (ios && S.auth) {
+    acct = `<p class="icn-acct">새 아이콘으로 열면 <b>로그인이 풀려 있어요.</b> 내 아이디${u ? `(${idB})` : ''}와 비밀번호로 다시 로그인하면 칩·기록은 그대로예요.</p>`;
+  } else if (ios) {
+    acct = `<div class="icn-warn"><p>로그인하지 않고 쌓은 칩·기록은 <b>이 앱 안에만 있어서</b> 앱을 지우면 없어져요. 지우기 전에 <b>아이디·비밀번호로 가입</b>(또는 로그인)하면 계정으로 옮겨져요.</p>
+      <div class="row"><button class="btn btn-gold grow" id="icn-signup" type="button">아이디로 가입</button><button class="btn btn-outline grow" id="icn-login" type="button">로그인</button></div></div>`;
+  }
+  const br = IS_SAMSUNG && !ios ? '삼성 인터넷' : '크롬';
+  const steps = ios
+    ? `<ol><li>아래 <b>「주소 복사」</b> → <b>사파리</b> 주소창에 붙여 넣어 열어요 <small class="muted">chandem.onrender.com/holdem</small></li>
+      <li>사파리 <b>공유</b> 버튼(네모에 위쪽 화살표) → <b>「홈 화면에 추가」</b> → <b>「추가」</b> <small class="muted">iOS 26은 주소창 옆 ⋯ → 공유 · 「웹 앱으로 열기」는 켠 채로</small></li>
+      <li>새로 생긴 아이콘(이 그림)으로 열고 <b>로그인</b>해요</li>
+      <li>로그인된 걸 확인한 뒤 <b>예전 아이콘</b>을 길게 눌러 <b>「북마크 삭제」</b>(또는 「앱 제거」) → <b>삭제</b></li></ol>`
+    : `<ol><li>아래 <b>「주소 복사」</b>를 먼저 눌러 두세요</li>
+      <li>홈 화면의 찬덤 홀덤 아이콘을 길게 눌러 <b>앱 삭제</b>(「삭제」·「제거」) <small class="muted">「홈 화면에서 삭제」처럼 아이콘만 빼면 안 돼요 · 메뉴가 헷갈리면 설정 → 애플리케이션 → 찬덤 홀덤 → 삭제</small></li>
+      <li><b>${br}</b>을 열고 주소창에 붙여 넣어요 <small class="muted">chandem.onrender.com/holdem</small></li>
+      <li>화면 아래 <b>「찬덤 홀덤 앱 설치」</b>의 <b>「설치」</b>를 눌러요 <small class="muted">${IS_SAMSUNG ? '안 되면 아래 ≡ → 「현재 페이지 추가」 → 「홈 화면」' : '안 되면 크롬 ⋮ → 「앱 설치」 → 설치'}</small></li></ol>
+      <p class="muted tiny">${S.auth ? '칩·기록은 계정에 있어서 그대로예요. 보통 로그인도 그대로고, 풀려 있으면 아이디로 다시 로그인하면 돼요.' : `로그인 안 한 손님 칩은 이 폰 ${br}에 남아서 보통 그대로예요. 걱정되면 지우기 전에 아이디로 가입해 두세요 (칩이 계정으로 옮겨져요).`}</p>`;
+  openModal('홀덤 아이콘이 바뀌었어요', `<div class="icn">
+    <div class="icn-top"><img src="/img/holdem-icon-192.png?v=2" alt="새 찬덤 홀덤 아이콘" width="72" height="72">
+      <p><b>찬덤 홀덤 아이콘이 이 그림으로 바뀌었어요!</b> 홈 화면 아이콘이 아직 <b>예전 그림</b>이면 앱을 한 번 다시 설치해 주세요. 이미 이 그림이면 그대로 두면 돼요.</p></div>
+    ${acct}
+    <div class="hih-way"><b class="hih-tag">다시 설치하는 법</b>${steps}</div>
+    <div class="row"><button class="btn btn-outline grow" id="icn-copy" type="button">주소 복사</button><button class="btn btn-gold grow" data-close type="button">알겠어요</button></div></div>`, (b) => {
+    b.querySelector('#icn-copy').onclick = ios ? copySiteLink : copyHoldemLink;
+    const pw = b.querySelector('#icn-pw'); if (pw) pw.onclick = () => iconNoticeDetour(() => P.openAccount());
+    const su = b.querySelector('#icn-signup'); if (su) su.onclick = () => iconNoticeDetour(() => openLogin('signup'));
+    const li = b.querySelector('#icn-login'); if (li) li.onclick = () => iconNoticeDetour(() => openLogin('login'));
+  });
+}
 // 앱 설치 권하기: 홀덤 로비를 설치 안 한 브라우저로 열면 하루 한 번
 function maybeInstallPrompt() {
   if (maybeColorHelp()) return;
-  if ((isStandalone() && HOLDEM_APP) || IS_KAKAO || S.installAsked) return;
+  if (ICON_TEST || (isStandalone() && HOLDEM_APP)) { maybeIconNotice(); return; } // 홀덤 앱 안: 설치 권하기 대신 (예전에 깐 폰에) 새 아이콘 안내 한 번
+  if (IS_KAKAO || S.installAsked) return;
   const inGw = isStandalone() && !HOLDEM_APP; // 찬이의 게임월드 앱 안: 홀덤 앱을 따로 깔 수 있게
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   if (LS.get('chandem:installAsk', '') === day) return;
@@ -1221,8 +1300,10 @@ function renderHoldemLobby() {
   loadHoldemLobby();
   if (tab === 'rank') loadFriendRank();
   rotateTip();
-  if (!LS.get('chandem:hlTut', 0)) setTimeout(() => { if (S.view === 'gamehome' && !document.querySelector('#modal-root .modal')) openHoldemTutorial(); }, 700); // 처음 온 사람: 튜토리얼 한 번
-  else maybeInstallPrompt();
+  if (!LS.get('chandem:hlTut', 0)) { // 처음 온 사람: 튜토리얼 한 번
+    if (!LS.get(ICON_FLAG, 0)) LS.set(ICON_FLAG, 'new'); // 새로 설치한 앱이면 아이콘도 이미 새 그림 → 아이콘 안내는 건너뜀
+    setTimeout(() => { if (S.view === 'gamehome' && !document.querySelector('#modal-root .modal')) openHoldemTutorial(); }, 700);
+  } else maybeInstallPrompt();
   const hub = $app.querySelector('#to-hub');
   if (hub) hub.onclick = () => { S.view = 'home'; nav('/'); render(); };
   const ab = $app.querySelector('#acct-btn');
