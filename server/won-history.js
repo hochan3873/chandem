@@ -28,8 +28,9 @@ function createWonHistory({ now = Date.now, kv = null } = {}) {
 
   return {
     ready,
-    /** 자리에서 일어남(나가기 · 게임 끝 · 방이 사라짐): 넣은 돈 inn · 가지고 나간 돈 out (원) */
-    record(userId, { code = '', game = 'holdem', inn = 0, out = 0 } = {}) {
+    /** 자리에서 일어남(나가기 · 게임 끝 · 방이 사라짐): 넣은 돈 inn · 가지고 나간 돈 out (원)
+     *  실제 돈 토너먼트는 kind 'tourney' · place 순위 (넣은 돈 = 참가비 합계, 가지고 나간 돈 = 받은 상금) */
+    record(userId, { code = '', game = 'holdem', inn = 0, out = 0, kind = '', place = 0 } = {}) {
       inn = Math.max(0, Math.round(inn || 0)); out = Math.max(0, Math.round(out || 0));
       if (!userId || (!inn && !out)) return;
       const t = now();
@@ -40,7 +41,9 @@ function createWonHistory({ now = Date.now, kv = null } = {}) {
       addTo(u.days[day] || (u.days[day] = blank()), inn, out);
       const keys = Object.keys(u.days).sort();
       for (const k of keys.slice(0, Math.max(0, keys.length - DAYS))) delete u.days[k];
-      u.recent.unshift({ t, code, game, in: inn, out });
+      const e = { t, code, game, in: inn, out };
+      if (kind === 'tourney') { e.kind = 'tourney'; if (place > 0) e.place = Math.floor(place); }
+      u.recent.unshift(e);
       if (u.recent.length > RECENT) u.recent.length = RECENT;
       save();
     },
