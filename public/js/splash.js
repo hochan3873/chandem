@@ -1,7 +1,7 @@
 // 첫 로딩 화면(스플래시): 글꼴·메인 그림·소리를 미리 받으면서 진행 막대를 채우고,
 // 다 되면 "화면을 터치해서 시작" → 그 터치로 소리를 풀어서(자동 재생 막힘 해결) 메인 배경음악이 바로 나온다.
 // 새로 열 때마다 뜬다 (브라우저가 터치 전엔 소리를 막아서). 단, 이 탭에서 이미 소리를 풀었으면 숨긴 채로
-// 조용히 풀기를 먼저 해 보고 안 될 때만 보여 준다. 전에 와 본 사람은 진행 막대 없이 바로 "터치해서 시작".
+// 조용히 풀기를 먼저 해 보고 안 될 때만 보여 준다. 전에 와 본 사람은 진행 막대 없이 바로 "터치해서 시작" (찬덤 홀덤은 캐릭터 영상이 끝난 뒤).
 // 로딩 화면을 건너뛰었는데도 소리가 막혀 있으면 오른쪽 아래에 "소리 켜기" 버튼을 띄운다.
 import * as sound from './sound.js';
 import { reduceMotion } from './settings.js';
@@ -45,25 +45,42 @@ if (!HOLDEM && SSN && SSN.splash && el) { const a = el.querySelector('.sp-art');
 // 찬덤 홀덤: 캐릭터 영상. 첫 장면이 로딩 그림과 같아서 그림 위에 겹쳐 틀면 그림이 살아 움직이는 것처럼 보인다.
 // 한 번만 틀고 마지막 장면에서 멈춘다. 화면 흔들림 줄이기·데이터 절약·느린 인터넷이거나 자동 재생이 막히면 그림만.
 // 영상: Kling 3.0으로 로딩 그림(splash.webp)을 움직이게 만든 5초짜리 (720x1280, 소리 없음, 약 700KB). 끄려면 '' 로.
+// 영상이 도는 동안은 "터치해서 시작"을 미뤄서 끝까지 보이게 한다 (전에 와 본 사람은 시작 글자가 바로 떠서, 영상이 돌기도 전에 눌러 그림만 봤음).
+// 못 틀면 바로 · 3초 안에 재생이 안 시작되면 그만 기다림(늦게라도 돌면 그대로 보임) · 길어도 9초면 시작할 수 있다.
 const HOLDEM_VID = '/img/holdem/splash.mp4?v=1';
+const VID_START_MS = 3000; // 이 안에 재생이 시작 안 되면 기다리지 않음
+const VID_PLAY_MS = 5600;  // 재생이 시작되고 이만큼 지나면 끝난 걸로 (영상 5초 · 중간에 멈칫해도)
+const VID_MAX_MS = 9000;   // 무슨 일이 있어도 이만큼이면 시작할 수 있게
+// 영상을 틀면 '시작해도 되는 때'를 알려 주는 약속(Promise)을, 안 틀면 null 을 돌려준다
 function holdemVideo() {
   const art = HOLDEM_VID && HOLDEM && el && el.querySelector('.sp-art');
-  if (!art) return;
+  if (!art) return null;
   const c = navigator.connection;
-  if (reduceMotion() || (matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || (c && (c.saveData || /2g|3g/.test(c.effectiveType || '')))) return; // 3G 이하: 영상(약 700KB)이 다른 파일 받기를 늦추고 다 받기 전에 시작을 누르게 되므로 그림만
+  if (reduceMotion() || (matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || (c && (c.saveData || /2g|3g/.test(c.effectiveType || '')))) return null; // 3G 이하: 영상(약 700KB)이 다른 파일 받기를 늦추므로 그림만
   const v = document.createElement('video');
   v.className = 'sp-vid';
   v.muted = true; v.defaultMuted = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
   v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); v.setAttribute('aria-hidden', 'true');
   v.disablePictureInPicture = true;
-  const drop = () => { v.remove(); art.classList.remove('has-vid'); };
-  v.addEventListener('playing', () => v.classList.add('on'), { once: true });
-  v.addEventListener('error', drop, { once: true });
-  v.src = HOLDEM_VID;
-  art.classList.add('has-vid');
-  art.appendChild(v);
-  const p = v.play();
-  if (p && p.catch) p.catch(() => { if (!v.classList.contains('on')) drop(); });
+  return new Promise((resolve) => {
+    const timers = [];
+    let started = false;
+    const fin = (why) => { timers.forEach(clearTimeout); resolve(why); };
+    const drop = () => { v.remove(); art.classList.remove('has-vid'); fin('dropped'); };
+    v.addEventListener('playing', () => {
+      v.classList.add('on');
+      if (!started) { started = true; timers.push(setTimeout(() => fin('long'), VID_PLAY_MS)); }
+    });
+    v.addEventListener('ended', () => fin('ended'), { once: true });
+    v.addEventListener('error', drop, { once: true });
+    timers.push(setTimeout(() => { if (!started) fin('slow'); }, VID_START_MS));
+    timers.push(setTimeout(() => fin('max'), VID_MAX_MS));
+    v.src = HOLDEM_VID;
+    art.classList.add('has-vid');
+    art.appendChild(v);
+    const p = v.play();
+    if (p && p.catch) p.catch(() => { if (!started) drop(); }); // 자동 재생이 막힘 (아이폰 저전력 모드 등) → 그림만, 바로 시작
+  });
 }
 
 // ── 소리 켜기 (소리가 막혀 있을 때만) ──
@@ -112,7 +129,8 @@ async function start() {
     html.classList.remove('splash-quiet');
     html.classList.add('splash-fast');
   }
-  try { holdemVideo(); } catch {}
+  let vidGate = null;
+  try { vidGate = holdemVideo(); } catch {}
   const t0 = performance.now();
   const bar = el.querySelector('.sp-bar i');
   const pctEl = el.querySelector('[data-sp-pct]');
@@ -197,16 +215,24 @@ async function start() {
   const maxTimer = setTimeout(() => { target = 1; done = total; }, MAX_MS);
   if (html.classList.contains('splash-fast')) setTimeout(() => finishLoading(), 0); // 받기는 뒤에서 계속
 
+  let loaded = false;
   let ready = false;
   function finishLoading() {
-    if (ready) return;
-    ready = true;
+    if (loaded) return;
+    loaded = true;
     cancelAnimationFrame(raf);
     clearTimeout(slowTimer); clearTimeout(maxTimer);
     bar.style.width = '100%'; pctEl.textContent = '100%';
+    if (!vidGate) { showReady(); return; }
+    el.classList.remove('loading'); // 영상이 끝날 때까지는 진행 막대 없이 영상만
+    vidGate.then(showReady, () => showReady());
+  }
+  function showReady(vid) {
+    if (ready) return;
+    ready = true;
     el.classList.add('ready');
     el.setAttribute('aria-label', '화면을 터치해서 시작');
-    window.__gwSplash = { ready: true, ms: Math.round(performance.now() - t0), fast, returning: html.classList.contains('splash-fast') };
+    window.__gwSplash = { ready: true, ms: Math.round(performance.now() - t0), fast, returning: html.classList.contains('splash-fast'), vid: typeof vid === 'string' ? vid : 'none' };
     try { localStorage.setItem('gw:seenSplash', '1'); } catch {}
   }
 

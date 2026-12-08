@@ -13,10 +13,16 @@ const carry = (obj) => {
   return out;
 };
 
+const HEAL_TOL = 100; // 반올림 차이 (원) — 이보다 크게 어긋날 때만 바로잡음
+
 function createWonDaily({ now = Date.now, kv = null } = {}) {
   let day = kstDay(now());
   let used = {};
   let timer = null;
+  let loadOk = !kv; // 저장소에서 장부를 제대로 읽어 왔나 (못 읽었으면 빈 장부로 저장소를 덮지 않게)
+  // 바로잡기 기준: (아이디, 날짜) → 그날 넣은 돈의 최대치 (기록 + 지금 앉아 있는 방 + 진행 중 토너먼트) · 없으면 안 고침
+  let bound = null;
+  const healed = []; // 최근에 바로잡은 내역 (운영자 화면용)
   const write = () => (kv ? Promise.resolve(kv.set('wonDaily', { day, used })).catch(() => {}) : Promise.resolve());
   const save = () => {
     if (!kv || timer) return;
@@ -24,7 +30,23 @@ function createWonDaily({ now = Date.now, kv = null } = {}) {
     if (timer.unref) timer.unref();
   };
   const roll = () => { const d = kstDay(now()); if (d !== day) { day = d; used = carry(used); save(); } };
+  /** 장부가 실제 기록보다 크게 남아 있으면(서버를 다시 켤 때 예전 서버가 옛 장부를 덮어쓴 경우 등) 기록에 맞춰 낮춘다 — 올리지는 않음 */
+  const heal = (id) => {
+    if (!bound || !id) return false;
+    const cur = used[id] || 0;
+    let b;
+    try { b = bound(id, day); } catch (e) { return false; }
+    if (!Number.isFinite(b) || cur - b <= HEAL_TOL) return false;
+    const next = Math.round(b);
+    if (next) used[id] = next; else delete used[id];
+    healed.unshift({ id, day, before: Math.round(cur), after: next, at: now() });
+    if (healed.length > 50) healed.length = 50;
+    console.log(`[wonDaily] 장부 바로잡음 ${id}: ${Math.round(cur)} → ${next}`);
+    save();
+    return true;
+  };
   const ready = kv ? Promise.resolve().then(() => kv.get('wonDaily')).then((v) => {
+    loadOk = true;
     if (!(v && v.used && typeof v.used === 'object')) return;
     roll();
     const from = v.day === day ? v.used : carry(v.used); // 지난날 장부면 딴 돈만 이어받음
@@ -32,7 +54,17 @@ function createWonDaily({ now = Date.now, kv = null } = {}) {
   }).catch(() => {}) : Promise.resolve();
   return {
     ready,
-    used(userId) { roll(); return used[userId] || 0; },
+    /** 오늘 순손실 (원) — 읽을 때 기록보다 크게 남아 있으면 먼저 바로잡음 */
+    used(userId) { roll(); heal(userId); return used[userId] || 0; },
+    /** 바로잡기 없이 장부 값 그대로 (운영자 확인용) */
+    raw(userId) { roll(); return used[userId] || 0; },
+    /** 바로잡기 기준 함수를 건다 (서버가 방·기록을 다 읽은 뒤) · null 이면 끔 */
+    setBound(fn) { bound = typeof fn === 'function' ? fn : null; },
+    /** 장부 전체를 한 번 훑어 바로잡음 → 고친 아이디 수 */
+    healAll() { roll(); let n = 0; for (const id of Object.keys(used)) if (heal(id)) n += 1; return n; },
+    /** 최근 바로잡은 내역 [{ id, day, before, after, at }] */
+    heals() { return healed.slice(); },
+    loadOk: () => loadOk,
     add(userId, won) { if (!userId || !(won > 0)) return; roll(); used[userId] = (used[userId] || 0) + won; save(); },
     /** 가지고 나간 돈을 돌려 적는다 (순손실이 줄어듦 · 딴 만큼 마이너스도 됨) */
     credit(userId, won) { if (!userId || !(won > 0)) return; roll(); used[userId] = (used[userId] || 0) - won; save(); },

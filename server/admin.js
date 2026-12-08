@@ -15,8 +15,9 @@ function tempPassword() {
 
 /**
  * rooms: Map(code → Room), api: { closeRoom(code, reason), kickPlayer(code, id, reason) } — index.js 가 넘겨준다
+ * won: { wonDaily, wonHistory, wonBound(userId, day), cap } — 실제 돈 하루 한도 장부 (보기 · 바로잡기) · 없으면 그 메뉴만 안 됨
  */
-function createAdmin({ acct, site, rooms, api }) {
+function createAdmin({ acct, site, rooms, api, won = null }) {
   const hits = new Map();
   function limited(key, max) {
     const t = Date.now();
@@ -167,6 +168,46 @@ function createAdmin({ acct, site, rooms, api }) {
       await acct.exclusive(() => acct.updateStats(u.id, (s) => { s.holdem = e.holdem; s.seotda = e.seotda; s.omok = e.omok; s.tourney = e.tourney; }));
       await log(me, 'user.reset_stats', u.username, { games: ['holdem', 'seotda', 'omok', 'tourney'] });
       return { user: userDetail(await findUser(u.username)) };
+    });
+
+    // ── 실제 돈 하루 한도 장부 (원) ──
+    // 서버를 바꿔 켤 때 예전 서버가 옛 장부를 덮어써서, 안 쓴 사람이 '오늘 한도 다 씀'으로 남은 일이 있었음 (12/08)
+    // → 장부 · 기록(넣은 돈 − 가지고 나간 돈) · 지금 앉아 있는 방을 같이 보고, 장부가 더 크면 낮출 수 있게 (올리지는 않음)
+    const wonView = (u) => {
+      const day = won.wonDaily.today();
+      const seated = [];
+      for (const x of rooms.values()) { const c = x.seatedChips ? x.seatedChips(u.id) : null; if (c) seated.push(c); }
+      const stored = Math.round(won.wonDaily.raw(u.id));
+      return {
+        day, cap: won.cap || 50000, stored,
+        bound: Math.round(won.wonBound(u.id, day)),
+        left: Math.max(0, (won.cap || 50000) - stored),
+        history: won.wonHistory.view(u.id).today,
+        seated,
+        heals: won.wonDaily.heals().filter((h) => h.id === u.id).slice(0, 10),
+      };
+    };
+    route('get', '/users/:username/won', async (req) => {
+      if (!won) throw new AuthError('실제 돈 장부를 쓸 수 없어요');
+      return { won: wonView(await findUser(req.params.username)) };
+    }, false);
+    route('post', '/users/:username/won-fix', async (req, me) => {
+      if (!won) throw new AuthError('실제 돈 장부를 쓸 수 없어요');
+      const u = await findUser(req.params.username);
+      const day = won.wonDaily.today();
+      const from = Math.round(won.wonDaily.raw(u.id));
+      let to = Math.round(won.wonBound(u.id, day)); // 기본: 기록 + 지금 앉아 있는 방 + 진행 중 토너먼트에 맞춤
+      const want = body(req).to;
+      if (want !== undefined && want !== null && want !== '') {
+        const n = Math.round(Number(want));
+        if (!Number.isFinite(n) || n < 0) throw new AuthError('0 이상 숫자로 적어 주세요');
+        to = n;
+      }
+      if (!(to < from)) throw new AuthError('장부가 이미 기록과 맞아요 (낮출 게 없어요)');
+      won.wonDaily.set(u.id, to);
+      await won.wonDaily.flush();
+      await log(me, 'user.won_fix', u.username, { day, from, to });
+      return { won: wonView(u) };
     });
 
     // ── 방 관리 ──
