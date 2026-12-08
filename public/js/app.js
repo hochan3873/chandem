@@ -1887,7 +1887,7 @@ async function loadWonToday(id) {
   const d = await hApi('/won-today', null);
   const el = document.getElementById(id);
   if (!el) return;
-  el.innerHTML = wonTodayHTML(d) + (d && d.login ? wonHistBtnHTML() : '');
+  el.innerHTML = wonTodayHTML(d) + (d && d.login ? wonHistBtnHTML() + tourneyHistBtnHTML() : '');
   const b = el.querySelector('[data-won-today]');
   if (b) b.onclick = () => openModal('오늘 한도', `<div class="cap-box">
     <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${d.used < 0 ? `+${fmt(-d.used)}원 땀` : `${fmt(d.used)}원 / ${fmt(d.cap)}원`}</span></div><div class="cap-bar"><i style="width:${Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)))}%"></i></div>
@@ -1959,6 +1959,49 @@ async function openWonHistory() {
   </div>`);
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-won-hist]')) openWonHistory(); });
+// ── 친구 토너먼트 기록: '방 만들기'로 한 토너먼트의 누적 순위표 · 지난 순위 · 리바인 횟수 · 상품 (나중에 정산할 때 확인용) ──
+function tourneyHistBtnHTML() {
+  return S.auth ? '<button type="button" class="btn btn-sm btn-outline won-hist-btn" data-tourney-hist>🏆 토너먼트 기록 (순위표 · 리바인)</button>' : '';
+}
+function tourneyHistText(e) {
+  const tm = (t) => { const x = new Date(t + 9 * 3600e3); return `${x.getUTCMonth() + 1}/${x.getUTCDate()} ${String(x.getUTCHours()).padStart(2, '0')}:${String(x.getUTCMinutes()).padStart(2, '0')}`; };
+  const people = e.rows.filter((r) => !r.bot);
+  const total = people.reduce((a, r) => a + r.rebuys, 0);
+  const lines = [`[찬덤 토너먼트] ${tm(e.at)} · ${e.code} 방 · ${people.length}명`];
+  for (const r of e.rows) lines.push(`${r.place}위 ${r.name}${r.bot ? ' (AI)' : ''} · ${r.rebuys ? `리바인 ${r.rebuys}번` : '리바인 없음'}${r.prize ? ` · ${r.prize}` : ''}`);
+  lines.push(`바이인 합계: 참가 ${people.length}번 + 리바인 ${total}번 = 총 ${people.length + total}번`);
+  return lines.join('\n');
+}
+async function openTourneyHistory() {
+  if (!S.auth) { openLogin(); return; }
+  const T = '토너먼트 기록';
+  openModal(T, '<p class="muted">불러오는 중…</p>');
+  const d = await hApi('/tourney-history', null);
+  if (!d || !d.ok || !d.login) {
+    openModal(T, `<p>${d && d.ok ? '로그인한 다음에 볼 수 있어요.' : esc((d && d.message) || '불러오지 못했어요. 잠시 뒤 다시 해 주세요.')}</p>`);
+    return;
+  }
+  const tm = (t) => { const x = new Date(t + 9 * 3600e3); return `${x.getUTCMonth() + 1}/${x.getUTCDate()} ${String(x.getUTCHours()).padStart(2, '0')}:${String(x.getUTCMinutes()).padStart(2, '0')}`; };
+  const board = (d.ranking || []).map((b, i) => `<tr class="${b.me ? 'is-me' : ''}"><td>${i + 1}</td><td class="th-name">${esc(b.name)}${b.me ? ' <small class="muted">(나)</small>' : ''}</td><td>${b.n}</td><td>${b.wins}</td><td>${b.top3}</td><td class="${b.rebuys ? 'th-rb' : ''}">${b.rebuys}</td><td>${b.avg}</td></tr>`).join('');
+  const recent = (d.recent || []).map((e, i) => {
+    const people = e.rows.filter((r) => !r.bot);
+    const total = people.reduce((a, r) => a + r.rebuys, 0);
+    return `<details class="th-game"${i === 0 ? ' open' : ''}><summary><b>${tm(e.at)}</b> · ${esc(e.code)} 방 · ${people.length}명 · 우승 ${esc((e.rows[0] || {}).name || '-')}${total ? ` · <span class="th-rb">리바인 ${total}번</span>` : ''}</summary>
+      <ol class="rank-list">${e.rows.map((r) => `<li class="${r.me ? 'is-me' : ''}"><span class="rank-medal">${r.place}위</span><b>${esc(r.name)}</b>${r.bot ? ' <small class="muted">(AI)</small>' : ''}${r.me ? ' <small class="muted">(나)</small>' : ''}<span class="rank-rebuy ${r.rebuys ? 'on' : ''}">${r.rebuys ? `리바인 ${r.rebuys}번` : '리바인 없음'}</span>${r.prize ? `<span class="rank-prize">${esc(r.prize)}</span>` : ''}</li>`).join('')}</ol>
+      <div class="rebuy-sum">바이인 합계: 참가 <b>${people.length}</b>번 + 리바인 <b>${total}</b>번 = 총 <b>${people.length + total}</b>번${e.startChips ? ` <small class="muted">(시작 칩 ${fmt(e.startChips)}${e.rebuyMax ? ` · 리바인 최대 ${e.rebuyMax}번` : ''})</small>` : ''}</div>
+      <button type="button" class="btn btn-outline btn-sm" data-th-copy="${i}">이 결과 복사</button>
+    </details>`;
+  }).join('');
+  openModal(T, `<div class="cap-box th-box">
+    ${d.count ? `<h3 class="wh-h">누적 순위표 <small class="muted">${d.count}번 한 토너먼트 합계</small></h3>
+    <div class="th-scroll"><table class="th-table"><thead><tr><th>#</th><th>이름</th><th>참가</th><th>우승</th><th>1~3위</th><th>리바인</th><th>평균 순위</th></tr></thead><tbody>${board}</tbody></table></div>
+    <h3 class="wh-h">지난 토너먼트 <small class="muted">눌러서 펼치기</small></h3>${recent}` : '<p class="muted">아직 기록이 없어요. 친구들과 \'방 만들기\'로 토너먼트를 하면 끝날 때마다 여기에 쌓여요.</p>'}
+    <p class="muted small">'방 만들기'로 만든 토너먼트만 기록해요 (정기전·연습 테이블·AI 연습은 빼요). 내가 참가했거나 내가 만든 방의 토너먼트만 보여요. 로그인 안 한 사람은 닉네임으로 따로 셈해요.</p>
+  </div>`, (b) => {
+    b.querySelectorAll('[data-th-copy]').forEach((x) => { x.onclick = async () => { const e = d.recent[+x.dataset.thCopy]; try { await navigator.clipboard.writeText(tourneyHistText(e)); toast('결과를 복사했어요 · 단톡방에 붙여 넣어 보세요', 'ok'); } catch { toast('복사하지 못했어요', 'error'); } }; });
+  });
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-tourney-hist]')) openTourneyHistory(); });
 function lobbyCapHTML(st) {
   if (!st.room.needLogin || !st.me) return '';
   const w = st.me.won;
@@ -2340,7 +2383,7 @@ function openTourneyResult(st) {
   const res = st.room.tournament && st.room.tournament.result;
   if (!res) return;
   openModal('토너먼트 결과', `${tourneyResultHTML(st, res)}
-      <div class="row-btns"><button class="btn btn-outline" id="tr-copy">결과 복사하기</button><button class="btn btn-gold btn-lg" data-close>확인</button></div>`, (b) => {
+      <div class="row-btns"><button class="btn btn-outline" id="tr-copy">결과 복사하기</button><button class="btn btn-gold btn-lg" data-close>확인</button></div>${S.auth && !st.room.daily && !st.room.practice && !st.room.wallet ? `<p class="muted small center">이 결과는 '토너먼트 기록'에 저장돼요 ${tourneyHistBtnHTML()}</p>` : ''}`, (b) => {
     const c = b.querySelector('#tr-copy');
     if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(tourneyResultText(st, res)); toast('결과를 복사했어요 · 단톡방에 붙여 넣어 보세요', 'ok'); } catch { toast('복사하지 못했어요', 'error'); } };
   });
@@ -3344,7 +3387,7 @@ function renderLobby() {
     </header>
     ${guestNudgeHTML(st)}
     ${st.room.settlement && st.room.needLogin ? settlementHTML(st.room.settlement, isHost) : ''}
-    ${st.room.tournament && st.room.tournament.result ? `<section class="panel tr-last"><div class="sec-head"><h2 class="sec-title">지난 토너먼트 결과</h2><small class="muted">${hhmm(st.room.tournament.result.at)}</small></div>${tourneyResultHTML(st, st.room.tournament.result)}<button class="btn btn-outline btn-sm" id="tr-open">크게 보기 · 복사</button></section>` : ''}
+    ${st.room.tournament && st.room.tournament.result ? `<section class="panel tr-last"><div class="sec-head"><h2 class="sec-title">지난 토너먼트 결과</h2><small class="muted">${hhmm(st.room.tournament.result.at)}</small></div>${tourneyResultHTML(st, st.room.tournament.result)}<div class="row-btns"><button class="btn btn-outline btn-sm" id="tr-open">크게 보기 · 복사</button>${tourneyHistBtnHTML()}</div></section>` : ''}
     ${lobbyCapHTML(st)}
     <section class="panel">
       <h2 class="sec-title">친구 초대</h2>

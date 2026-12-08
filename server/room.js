@@ -1554,13 +1554,16 @@ class Room {
     // 리바인 횟수: 그룹의 모든 테이블에 있는 사람 + 도중에 나간 사람 (끝나고 누가 몇 번 리바인했는지 확인용)
     const tables = this.mtt ? this.mtt.tablesFor(this) : [this];
     const rb = {};
+    const who = {}; // 토너먼트 기록용: { id: { uid, bot } } — 화면에는 안 보냄
     for (const tb of tables) {
       const lr = (tb.tourney && tb.tourney.leftRebuys) || {};
       for (const id of Object.keys(lr)) rb[id] = lr[id];
+      const lu = (tb.tourney && tb.tourney.leftUser) || {};
+      for (const id of Object.keys(lu)) who[id] = { uid: lu[id] || null, bot: false };
     }
-    for (const tb of tables) for (const p of tb.players) if (!p.isBot) rb[p.id] = p.rebuys || 0;
+    for (const tb of tables) for (const p of tb.players) { who[p.id] = { uid: p.userId || null, bot: !!p.isBot }; if (!p.isBot) rb[p.id] = p.rebuys || 0; }
     t.result = { at: this.now(), rebuyOn: !!this.settings.rebuyEnabled, rebuyMax: this.settings.rebuyMax, ranking: order.map((id, i) => ({ id, name: (this.get(id) && this.get(id).name) || (t.names && t.names[id]) || this.name(id), place: i + 1, rebuys: rb[id] || 0 })) };
-    if (this.onTourneyEnd) { try { this.onTourneyEnd(t.result); } catch (e) { console.error('[tourney end]', e.message); } }
+    if (this.onTourneyEnd) { try { this.onTourneyEnd(t.result, who); } catch (e) { console.error('[tourney end]', e.message); } }
     try { this.onRecord({ game: 'tourney', userIds: this.players.filter((p) => p.userId && order.includes(p.id)).map((p) => p.userId), winnerUserId: winner && winner.userId }); } catch {}
     this.pushFeed(winner ? `${winner.name}님 토너먼트 우승!` : '토너먼트가 끝났어요');
     this.phase = 'lobby';
@@ -1925,7 +1928,7 @@ class Room {
     if (p.pendingRebuy > 0) { p.rebuys = Math.max(0, (p.rebuys || 0) - (p.pendingRebuyUses || 1)); p.pendingRebuy = 0; p.pendingRebuyUses = 0; } // 적용 전에 나가면 신청 취소
     if (p.pendingAdd > 0) { p.rebuys = Math.max(0, (p.rebuys || 0) - (p.pendingAddUses || 1)); p.pendingAdd = 0; p.pendingAddUses = 0; }
     if (this.phase === 'playing' && this.isTournament && p.role === 'player') this.tourneyOut(p);
-    if (this.phase === 'playing' && this.isTournament && this.tourney && !p.isBot) { this.tourney.leftRebuys = this.tourney.leftRebuys || {}; this.tourney.leftRebuys[p.id] = p.rebuys || 0; } // 끝나고 결과에 리바인 횟수 보이게
+    if (this.phase === 'playing' && this.isTournament && this.tourney && !p.isBot) { this.tourney.leftRebuys = this.tourney.leftRebuys || {}; this.tourney.leftRebuys[p.id] = p.rebuys || 0; this.tourney.leftUser = this.tourney.leftUser || {}; this.tourney.leftUser[p.id] = p.userId || null; } // 끝나고 결과에 리바인 횟수 보이게 · 토너먼트 기록에 아이디로 남기게
     if (inHand) {
       p.leaving = true;
       this.hand.forceFold(id);
@@ -2056,7 +2059,7 @@ class Room {
         handNo: this.handNo,
         waiting: !!this.waiting,
         tournament: this.isTournament ? this.tourneyView() : null,
-        practice: !!this.practice, wallet: !!this.wallet,
+        practice: !!this.practice, wallet: !!this.wallet, daily: !!this.isDaily,
         practiceTable: this.wallet ? this.wallet.tableName : null,
         nextHandAt: this.nextHandAt,
         settings: { ...this.settings, password: undefined, hasPassword: !!this.settings.password },
