@@ -253,7 +253,7 @@ const SHARE_BTN = { toString: () => `<span class="top-btns">${installBtnHTML()}$
 
 // ── 앱 설치 (PWA) ──────────────────────────────────
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
-window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installEvt = e; });
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installEvt = e; lateInstallReady(); });
 window.addEventListener('appinstalled', () => { S.installEvt = null; LS.set('chandem:installed:' + (HOLDEM_APP ? 'holdem' : 'gw'), Date.now()); installDone(); });
 // 홀덤 전용 앱 주소(/holdem)로 열렸는지: 설치하면 '찬덤 홀덤' 앱
 const HOLDEM_APP = document.documentElement.dataset.app === 'holdem';
@@ -262,7 +262,7 @@ const APP_NAME = HOLDEM_APP ? '찬덤 홀덤' : '찬이의 게임월드';
 const INSTALL_FIND = `<div class="inst-find"><b>바탕화면에 아이콘이 안 보이면?</b><ol>
   <li>홈 화면을 위로 밀어 <b>앱 목록(모든 앱)</b>에서 「${APP_NAME}」를 찾아요</li>
   <li>아이콘을 <b>길게 눌러 → 홈 화면에 추가</b></li>
-  <li>그래도 없으면 크롬 <b>⋮ → 「앱 설치」</b>로 다시 해 주세요 (「설치 및 바로가기 만들기」는 크롬 바로가기라 앱이 아니에요)</li></ol></div>`;
+  <li>그래도 없으면 크롬 <b>⋮ → 「설치 및 바로가기 만들기」</b>를 눌러요. <b>「설치」</b>가 보이면 다시 설치하고, <b>「앱이 이미 설치되어 있습니다」</b>가 보이면 설치는 된 거라 눌러서 열면 돼요</li></ol></div>`;
 function installDone() {
   S.installing = null;
   document.querySelectorAll('#install-bar').forEach((b) => b.remove());
@@ -367,13 +367,30 @@ function androidStepsHTML() {
     <li><div class="ios-shot ios-shot-bar and-bar"><span class="ios-bar"><i class="ios-addr"></i><b class="ios-hl">⋮</b></span></div>
       <p><b>①</b> <b>크롬</b>으로 이 페이지를 열고, 주소창 오른쪽 <b>⋮</b>(점 세 개)를 눌러요</p>
       <p class="muted tiny">카카오톡에서 열었다면 오른쪽 아래 <b>⋮ → 「다른 브라우저로 열기」 → 크롬</b> · 삼성 인터넷은 아래 <b>≡ → 「현재 페이지 추가」 → 「홈 화면」</b></p></li>
-    <li><div class="ios-shot ios-shot-sheet"><span class="ios-row">새 탭</span><span class="ios-row ios-hl">${SVG_ADD}<b>앱 설치</b></span><span class="ios-row">홈 화면에 추가</span></div>
-      <p><b>②</b> 메뉴에서 <b>「앱 설치」</b>를 눌러요</p>
-      <p class="muted tiny">「앱 설치」가 없으면 <b>「홈 화면에 추가」 → 「설치」</b>를 골라요 (「바로가기 만들기」는 주소창이 보이는 바로가기라 고르지 마세요)</p></li>
+    <li><div class="ios-shot ios-shot-sheet"><span class="ios-row">새 탭</span><span class="ios-row ios-hl ios-sm"><b>설치 및 바로가기<br>만들기</b></span></div>
+      <p><b>②</b> 메뉴에서 <b>「설치 및 바로가기 만들기」</b>를 눌러요</p>
+      <p class="muted tiny">안 보이면 <b>「저장 및 공유」</b> 안에 있어요 · 예전 크롬은 <b>「앱 설치」</b></p></li>
+    <li><div class="ios-shot ios-shot-sheet"><span class="ios-row ios-hl">${SVG_ADD}<b>설치</b></span><span class="ios-row ios-sm">바로가기 만들기</span></div>
+      <p><b>③</b> 아래에 뜨는 창에서 <b>「설치」</b>를 골라요</p>
+      <p class="muted tiny">「바로가기 만들기」는 앱이 아니라 크롬 바로가기예요 · 이 창 없이 바로 설치 창이 뜨면 다음으로</p></li>
     <li><div class="ios-shot ios-shot-top"><span class="ios-title">${APP_NAME} 설치</span><b class="ios-hl ios-add">설치</b></div>
-      <p><b>③</b> 뜨는 창에서 <b>「설치」</b>를 누르면 끝! 10~30초 뒤 바탕화면·앱 목록에 아이콘이 생겨요</p></li>
-    <li><p><b>④</b> <b>「안전하지 않은 앱 차단됨」</b>이 뜨면 「확인」 말고 <b>「자세히」 → 「무시하고 설치」</b> (플레이 스토어 앱이 아니라서 뜨는 안내예요)</p></li>
-  </ol>`;
+      <p><b>④</b> 한 번 더 <b>「설치」</b>를 누르면 끝! 10~30초 뒤 바탕화면·앱 목록에 아이콘이 생겨요</p></li>
+    <li><p><b>⑤</b> <b>「안전하지 않은 앱 차단됨」</b>이 뜨면 「확인」 말고 <b>「자세히」 → 「무시하고 설치」</b> (플레이 스토어 앱이 아니라서 뜨는 안내예요)</p></li>
+  </ol>
+  <details class="hih-more"><summary>「설치」 대신 <b>「앱이 이미 설치되어 있습니다」</b>가 나와요</summary>${alreadyInstalledHTML()}</details>`;
+}
+// 크롬 설치 창에 「설치」 대신 「앱이 이미 설치되어 있습니다」: 이 주소를 맡은 앱이 폰에 남아 있다
+//  (홀덤 화면은 찬이의 게임월드 앱(주소 전체를 맡음)이나 아이콘만 지운 예전 홀덤 앱 · 게임월드 화면은 게임월드 앱이나 예전 방식 홀덤 앱)
+function alreadyInstalledHTML() {
+  return HOLDEM_APP
+    ? `<p class="small">폰에 <b>찬덤 홀덤</b> 앱이 아직 남아 있거나(아이콘만 지우면 앱은 남아요) <b>찬이의 게임월드</b> 앱이 깔려 있으면, 크롬이 이 화면을 그 앱 것으로 봐서 그래요.</p>
+    <ol class="install-steps small"><li><b>설정 → 애플리케이션</b>에서 그 앱을 찾아 <b>삭제</b>해요 <small class="muted">(로그인한 칩·기록은 그대로예요)</small></li>
+      <li>크롬에서 이 화면을 다시 열고 위 순서대로 설치해요</li>
+      <li>게임월드 앱을 지웠다면 홀덤을 깐 <b>다음에</b> 다시 깔아요 <small class="muted">(그 순서여야 둘 다 깔려요)</small></li></ol>`
+    : `<p class="small">폰에 <b>찬이의 게임월드</b> 앱이 이미 있거나, 찬덤 홀덤 앱을 <b>예전 방식</b>으로 깔았으면 크롬이 이 화면을 그 앱 것으로 봐서 그래요. 게임월드 앱이 있으면 앱 목록에서 찾아 열면 돼요.</p>
+    <ol class="install-steps small"><li>예전 홀덤 앱이면 <b>설정 → 애플리케이션 → 찬덤 홀덤 → 삭제</b> <small class="muted">(로그인한 칩·기록은 그대로예요)</small></li>
+      <li>크롬에서 <b>chandem.onrender.com/holdem</b> 을 열어 홀덤 앱을 <b>먼저</b> 깔아요</li>
+      <li>그다음 이 화면에서 위 순서대로 게임월드를 깔아요</li></ol>`;
 }
 function iosGuideHTML() {
   const inSafari = IS_IOS && !IN_APP && !IOS_OTHER;
@@ -395,7 +412,7 @@ function openInstallGuide(tab) {
     const bind = () => {
       b.querySelectorAll('[data-it]').forEach((x) => { x.onclick = () => { b.innerHTML = draw(x.dataset.it); bind(); }; });
       const go = b.querySelector('#inst-go');
-      if (go) go.onclick = () => { if (IS_IOS && IN_APP) { openIosInstall(); return; } if (!IS_IOS && S.installEvt) { closeModal(); installApp(); return; } closeModal(); toast(IS_IOS ? '사파리 아래 ⋯ 또는 공유 버튼 → 「홈 화면에 추가」' : '크롬 ⋮ → 「앱 설치」', 'info'); };
+      if (go) go.onclick = () => { if (IS_IOS && IN_APP) { openIosInstall(); return; } if (!IS_IOS && S.installEvt) { closeModal(); installApp(); return; } closeModal(); toast(IS_IOS ? '사파리 아래 ⋯ 또는 공유 버튼 → 「홈 화면에 추가」' : '크롬 ⋮ → 「설치 및 바로가기 만들기」 → 「설치」', 'info'); };
     };
     bind();
   }, { wide: true });
@@ -413,7 +430,7 @@ function maybeInstallNudge(inRoom = false) {
   LS.set('chandem:instNudge', today);
   const el = document.createElement('div');
   el.id = 'inst-nudge'; el.className = 'inst-nudge' + (inRoom ? ' top' : '');
-  el.innerHTML = `<img src="/img/holdem-icon-192.png?v=2" alt="" width="44" height="44"><div class="grow"><b>${APP_NAME} 앱으로 설치하세요</b><small>${IS_IOS ? (IN_APP ? '카톡 브라우저 말고 사파리에서 설치돼요' : '사파리 공유 → 「홈 화면에 추가」') : '크롬 ⋮ → 「앱 설치」'} · 주소창 없이 전체 화면</small></div>
+  el.innerHTML = `<img src="/img/holdem-icon-192.png?v=2" alt="" width="44" height="44"><div class="grow"><b>${APP_NAME} 앱으로 설치하세요</b><small>${IS_IOS ? (IN_APP ? '카톡 브라우저 말고 사파리에서 설치돼요' : '사파리 공유 → 「홈 화면에 추가」') : '크롬 ⋮ → 「설치 및 바로가기 만들기」'} · 주소창 없이 전체 화면</small></div>
     <div class="in-btns"><button class="btn btn-gold btn-sm" type="button" data-n="go">설치 방법</button><button class="btn btn-ghost btn-sm" type="button" data-n="x">오늘은 그만</button></div>`;
   document.body.appendChild(el);
   el.querySelector('[data-n="go"]').onclick = () => { el.remove(); openInstallGuide(); };
@@ -489,7 +506,7 @@ if (window.visualViewport) { visualViewport.addEventListener('resize', fitVisibl
 
 // 크롬 설치 창 띄우기 (안내를 본 뒤 버튼으로)
 async function promptInstall() {
-  if (!S.installEvt) { toast('크롬 ⋮ 메뉴 → 「앱 설치」를 눌러 주세요', 'info'); return; }
+  if (!S.installEvt) { toast('크롬 ⋮ → 「설치 및 바로가기 만들기」 → 「설치」를 눌러 주세요', 'info'); return; }
   S.installEvt.prompt();
   const r = await S.installEvt.userChoice.catch(() => null);
   if (r && r.outcome === 'accepted') {
@@ -540,21 +557,28 @@ async function installApp() {
       ${outer ? `<a class="btn btn-gold btn-lg" href="${outer}">${kakao ? '바깥 브라우저로 열기' : ios ? '사파리로 열기' : '크롬으로 열기'}</a>` : `<p class="muted small">오른쪽 아래(또는 위) <b>⋯ → 다른 브라우저로 열기</b>를 눌러 주세요.</p>`}`);
     return;
   }
-  // 크롬이 '설치할 수 있어요' 신호를 안 줬다: 메뉴로 직접 · 「설치 및 바로가기 만들기」만 있으면 다른 찬덤 앱이 이 주소를 맡고 있는 것
-  const otherOn = HOLDEM_APP ? LS.get('chandem:installed:gw', 0) : LS.get('chandem:installed:holdem', 0);
+  // 크롬이 '설치할 수 있어요' 신호를 아직 안 줬다: 크롬 메뉴로 직접
+  //  요즘 크롬(2026)은 ⋮ → 「설치 및 바로가기 만들기」 → 아래 창 「설치」 → 한 번 더 「설치」 (예전 크롬은 「앱 설치」)
+  //  신호가 끝내 안 오는 건 보통 이 주소를 맡은 찬덤 앱이 폰에 남아 있어서 → 크롬 창에 「앱이 이미 설치되어 있습니다」
+  const otherOn = LS.get('chandem:installed:gw', 0) || LS.get('chandem:installed:holdem', 0);
   const chromeBtn = !/Chrome\//.test(ua) || IS_SAMSUNG || /EdgA|Whale|OPR/i.test(ua)
     ? `<a class="btn btn-gold btn-lg" href="intent://${location.host}${HOLDEM_APP ? '/holdem' : '/'}#Intent;scheme=https;package=com.android.chrome;end">크롬으로 열기</a><p class="muted tiny center">설치는 <b>크롬</b>에서 하는 게 가장 잘 돼요</p>` : '';
-  openModal(`${APP_NAME} 앱 설치`, `${chromeBtn}
+  openModal(`${APP_NAME} 앱 설치`, `${chromeBtn}<div id="late-install"></div>
     <ol class="install-steps">
       <li>크롬 오른쪽 위 <b>⋮</b> 를 눌러요</li>
-      <li>메뉴에서 <b>「앱 설치」</b>를 눌러요</li>
-      <li>뜨는 창에서 <b>「설치」</b>를 누르면 바탕화면과 앱 목록에 ${APP_NAME}${HOLDEM_APP ? '이' : '가'} 생겨요</li>
+      <li>메뉴에서 <b>「설치 및 바로가기 만들기」</b>를 눌러요 <small class="muted">안 보이면 「저장 및 공유」 안에 있어요 · 예전 크롬은 「앱 설치」</small></li>
+      <li>아래에 뜨는 창에서 <b>「설치」</b>를 골라요 <small class="muted">「바로가기 만들기」는 앱이 아니에요 · 이 창 없이 바로 설치 창이 뜨면 다음으로</small></li>
+      <li>한 번 더 <b>「설치」</b>를 누르면 바탕화면과 앱 목록에 ${APP_NAME}${HOLDEM_APP ? '이' : '가'} 생겨요</li>
     </ol>
-    <details class="hih-more" ${otherOn ? 'open' : ''}><summary>메뉴에 「앱 설치」가 없고 <b>「설치 및 바로가기 만들기」</b>만 있어요</summary>
-      <p class="small">크롬이 이 주소를 <b>이미 깔린 ${HOLDEM_APP ? '찬이의 게임월드' : '찬덤 홀덤(예전 방식)'} 앱</b> 것으로 봐서 그래요. 그 메뉴로 만들면 앱이 아니라 <b>크롬 바로가기</b>(주소창이 보이는 화면)만 생겨요.</p>
-      ${(HOLDEM_APP ? holdemInstallHelpHTML() : gwInstallHelpHTML()).replace(protectHTML(), '')}</details>
-    ${protectHTML()}${ICON_NOTE}`,
-  (b) => { const c = b.querySelector('#copy-holdem'); if (c) c.onclick = copyHoldemLink; const g = b.querySelector('#copy-gw'); if (g) g.onclick = copyGwLink; });
+    <details class="hih-more" ${otherOn ? 'open' : ''}><summary>「설치」 대신 <b>「앱이 이미 설치되어 있습니다」</b>가 나와요</summary>${alreadyInstalledHTML()}</details>
+    ${protectHTML()}${ICON_NOTE}`);
+}
+// 위 안내 창이 열린 뒤에 크롬 신호가 오면(페이지를 막 열었을 때) 창 맨 위에 '바로 설치' 버튼을 띄운다
+function lateInstallReady() {
+  const slot = document.getElementById('late-install');
+  if (!slot || slot.firstChild || !S.installEvt) return;
+  slot.innerHTML = `<button class="btn btn-gold btn-lg" type="button">지금 바로 설치하기</button><p class="muted tiny center">크롬이 설치 준비를 마쳤어요 · 눌러서 바로 설치</p>`;
+  slot.firstChild.onclick = () => { closeModal(); promptInstall(); };
 }
 document.addEventListener('click', (e) => { if (e.target.closest('#install-btn')) installApp(); else if (e.target.closest('#install-pick')) installPick(); else if (e.target.closest('#install-holdem')) installHoldemApp(); else if (e.target.closest('#install-gw')) installGwApp(); else if (e.target.closest('#gh-gear')) P.openSettings(); });
 // 찬덤 홀덤 앱 안에서 '게임월드 앱 설치': 크롬(아이폰은 사파리)으로 첫 화면(/?install=gw)을 열어 거기서 설치
@@ -579,8 +603,8 @@ function gwInstallHelpHTML() {
   return `<div class="hih">
     <p class="hih-why">찬덤 홀덤 앱을 <b>예전 방식</b>으로 설치한 폰은, 크롬이 게임월드 화면도 홀덤 앱으로 열어서 설치 버튼이 나오지 않아요.</p>
     <div class="hih-way"><b class="hih-tag">이렇게 하면 돼요</b>
-      <ol><li>찬덤 홀덤 아이콘을 길게 눌러 <b>삭제</b>해요 <small class="muted">(로그인한 칩·기록은 그대로예요)</small></li>
-      <li>크롬에서 <b>chandem.onrender.com/holdem</b> 을 열고 <b>⋮ → 「앱 설치」 → 설치</b>로 홀덤 앱을 <b>먼저</b> 깔아요</li>
+      <ol><li><b>찬덤 홀덤</b> 앱을 <b>삭제</b>해요 <small class="muted">(아이콘 길게 → 「삭제」, 안 보이면 설정 → 애플리케이션 · 「홈 화면에서 삭제」는 아이콘만 빠져요 · 로그인한 칩·기록은 그대로예요)</small></li>
+      <li>크롬에서 <b>chandem.onrender.com/holdem</b> 을 열고 <b>⋮ → 「설치 및 바로가기 만들기」 → 「설치」</b>로 홀덤 앱을 <b>먼저</b> 깔아요</li>
       <li>그다음 아래 <b>링크 복사</b> → 크롬 주소창에 붙여 넣고 같은 방법으로 게임월드를 깔아요 <small class="muted">(홀덤 → 게임월드 순서여야 둘 다 깔려요)</small></li></ol></div>
     ${protectHTML()}
     <button class="btn btn-gold btn-lg" id="copy-gw" type="button">게임월드 링크 복사</button></div>`;
@@ -631,11 +655,11 @@ async function copyHoldemLink() {
 // 안드로이드: 찬이의 게임월드 앱이 깔린 폰에서 홀덤 앱 만들기
 function holdemInstallHelpHTML() {
   return `<div class="hih">
-    <p class="hih-why">찬이의 게임월드 앱이 깔린 폰은 크롬이 홀덤 화면도 <b>'이미 설치된 앱'</b>으로 봐서, 설치 버튼이 나오지 않아요.</p>
+    <p class="hih-why">찬이의 게임월드 앱이 깔린 폰은 크롬이 홀덤 화면도 <b>'이미 설치된 앱'</b>으로 봐서, 설치 창에 「설치」 대신 <b>「앱이 이미 설치되어 있습니다」</b>가 나와요.</p>
     <div class="hih-way"><b class="hih-tag">이렇게 하면 돼요</b>
-      <ol><li>찬이의 게임월드 아이콘을 길게 눌러 <b>삭제</b>해요 <small class="muted">(로그인한 칩·기록은 그대로예요)</small></li>
-      <li>아래 <b>링크 복사</b> → 크롬 주소창에 붙여 넣고 <b>⋮ → 「앱 설치」 → 설치</b></li>
-      <li>홀덤 앱이 깔리면, 크롬에서 찬이의 게임월드도 다시 설치해요</li></ol></div>
+      <ol><li><b>찬이의 게임월드</b> 앱을 <b>삭제</b>해요 <small class="muted">(아이콘 길게 → 「삭제」, 안 보이면 설정 → 애플리케이션 · 「홈 화면에서 삭제」는 아이콘만 빠져요 · 로그인한 칩·기록은 그대로예요)</small></li>
+      <li>아래 <b>링크 복사</b> → 크롬 주소창에 붙여 넣고 <b>⋮ → 「설치 및 바로가기 만들기」 → 「설치」</b></li>
+      <li>홀덤 앱이 깔리면, 크롬에서 찬이의 게임월드도 다시 설치해요 <small class="muted">(홀덤 → 게임월드 순서여야 둘 다 깔려요)</small></li></ol></div>
     ${protectHTML()}
     <button class="btn btn-gold btn-lg" id="copy-holdem" type="button">홀덤 앱 링크 복사</button></div>`;
 }
@@ -1194,7 +1218,8 @@ function openIconNotice() {
     : `<ol><li>아래 <b>「주소 복사」</b>를 먼저 눌러 두세요</li>
       <li>홈 화면의 찬덤 홀덤 아이콘을 길게 눌러 <b>앱 삭제</b>(「삭제」·「제거」) <small class="muted">「홈 화면에서 삭제」처럼 아이콘만 빼면 안 돼요 · 메뉴가 헷갈리면 설정 → 애플리케이션 → 찬덤 홀덤 → 삭제</small></li>
       <li><b>${br}</b>을 열고 주소창에 붙여 넣어요 <small class="muted">chandem.onrender.com/holdem</small></li>
-      <li>화면 아래 <b>「찬덤 홀덤 앱 설치」</b>의 <b>「설치」</b>를 눌러요 <small class="muted">${IS_SAMSUNG ? '안 되면 아래 ≡ → 「현재 페이지 추가」 → 「홈 화면」' : '안 되면 크롬 ⋮ → 「앱 설치」 → 설치'}</small></li></ol>
+      <li>화면 아래 <b>「찬덤 홀덤 앱 설치」</b>의 <b>「설치」</b>를 눌러요 <small class="muted">${IS_SAMSUNG ? '안 되면 아래 ≡ → 「현재 페이지 추가」 → 「홈 화면」' : '안 되면 크롬 ⋮ → 「설치 및 바로가기 만들기」 → 「설치」 → 한 번 더 「설치」'}</small></li></ol>
+      <p class="muted tiny">크롬 창에 <b>「앱이 이미 설치되어 있습니다」</b>가 뜨면 폰에 찬덤 홀덤 앱이 아직 남았거나 <b>찬이의 게임월드</b> 앱이 있어서예요 → 설정 → 애플리케이션에서 그 앱을 지우고, 홀덤을 먼저 깐 다음 게임월드를 다시 깔아요</p>
       <p class="muted tiny">${S.auth ? '칩·기록은 계정에 있어서 그대로예요. 보통 로그인도 그대로고, 풀려 있으면 아이디로 다시 로그인하면 돼요.' : `로그인 안 한 손님 칩은 이 폰 ${br}에 남아서 보통 그대로예요. 걱정되면 지우기 전에 아이디로 가입해 두세요 (칩이 계정으로 옮겨져요).`}</p>`;
   openModal('홀덤 아이콘이 바뀌었어요', `<div class="icn">
     <div class="icn-top"><img src="/img/holdem-icon-192.png?v=2" alt="새 찬덤 홀덤 아이콘" width="72" height="72">
@@ -4284,7 +4309,7 @@ document.addEventListener('fullscreenchange', () => { if (S.view === 'room' && S
 function openFullscreenHelp() {
   openModal('전체 화면으로 하려면', `<div class="fs-help">
     <p>${IS_IOS ? '<b>아이폰 사파리는 웹페이지가 전체 화면을 쓰지 못하게 막아 두었어요.</b> (애플 정책이라 사이트에서 바꿀 수 없어요)' : '이 브라우저는 전체 화면 버튼을 지원하지 않아요.'}</p>
-    <p class="fs-way"><b>방법: 앱으로 설치하기</b> — ${IS_IOS ? '사파리에서 「홈 화면에 추가」' : '크롬에서 「앱 설치」'}를 하고, 생긴 아이콘으로 열면 <b>주소창 없이 화면을 꽉 채워요.</b> 1분이면 돼요.</p>
+    <p class="fs-way"><b>방법: 앱으로 설치하기</b> — ${IS_IOS ? '사파리에서 「홈 화면에 추가」' : '크롬 ⋮ → 「설치 및 바로가기 만들기」 → 「설치」'}를 하고, 생긴 아이콘으로 열면 <b>주소창 없이 화면을 꽉 채워요.</b> 1분이면 돼요.</p>
     <button class="btn btn-gold btn-lg" id="fs-inst" type="button">설치 방법 보기</button>
     ${IS_IOS ? '<p class="muted tiny">당장은: 폰을 가로로 돌리면 사파리 주소창이 작아져서 화면을 더 넓게 쓸 수 있어요</p>' : ''}</div>`, (b) => { b.querySelector('#fs-inst').onclick = () => openInstallGuide(); });
 }
