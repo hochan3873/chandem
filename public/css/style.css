@@ -2748,3 +2748,16 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .rebuy-sum { margin: -6px 0 14px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 150, 70, .08); font-size: .85rem; line-height: 1.5; }
 .row-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .tr-last .rank-list li { padding: 6px 10px; }
+
+/* 친구 토너먼트 기록 (누적 순위표 · 지난 토너먼트) */
+.th-scroll { overflow-x: auto; }
+.th-table { width: 100%; border-collapse: collapse; font-size: .85rem; text-align: center; }
+.th-table th, .th-table td { padding: 6px 4px; border-bottom: 1px solid rgba(255, 255, 255, .08); white-space: nowrap; }
+.th-table th { font-weight: 600; opacity: .8; font-size: .78rem; }
+.th-table .th-name { text-align: left; white-space: normal; }
+.th-table tr.is-me td { background: rgba(255, 215, 0, .08); }
+.th-rb { color: #ffb347; font-weight: 600; }
+.th-game { margin: 6px 0; padding: 6px 10px; border-radius: 10px; background: rgba(255, 255, 255, .05); }
+.th-game summary { cursor: pointer; font-size: .88rem; padding: 4px 0; }
+.th-game .rank-list { margin: 6px 0; }
+.th-game .btn { margin-top: 6px; }
