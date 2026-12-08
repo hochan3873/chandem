@@ -1634,6 +1634,7 @@ class Room {
     const out = Math.max(0, chips || 0);
     const back = Math.min(out, dayIn) + Math.max(0, out - inn);
     if (back > 0) this.daily.credit(p.userId, back * r);
+    if (this.wonLog && (inn > 0 || out > 0)) this.wonLog.record(p.userId, { code: this.code, game: this.settings.game || 'holdem', inn: inn * r, out: out * r }); // 내 기록: 넣은 돈 · 가지고 나간 돈
     p.riskIn = 0; p.riskDayIn = 0;
   }
   /** 방이 사라질 때(오래 비어 있음 · 운영자가 닫음): 아직 앉아 있던 사람의 칩을 가지고 나간 것으로 돌려 적는다 */
@@ -1646,7 +1647,8 @@ class Room {
     if (!userId || !(this.wonPerChip() > 0) || this.phase !== 'playing' || this.isTournament) return null;
     const p = this.players.find((x) => !x.isBot && !x.leaving && x.userId === userId);
     if (!p || !((p.riskIn || 0) > 0 || (p.totalBuyIn || 0) > 0)) return null;
-    return { code: this.code, chips: Math.max(0, p.stack || 0), won: Math.round(Math.max(0, p.stack || 0) * this.wonPerChip()) };
+    const inn = p.riskIn != null ? p.riskIn : (p.totalBuyIn || 0);
+    return { code: this.code, game: this.settings.game || 'holdem', chips: Math.max(0, p.stack || 0), won: Math.round(Math.max(0, p.stack || 0) * this.wonPerChip()), in: Math.round(inn * this.wonPerChip()) };
   }
   capMsg(p) {
     if (p && this.dailyLeft(p) - (p.pendingRebuy || 0) - (p.pendingAdd || 0) <= 0) return `오늘은 한 아이디당 ${WON_DAILY.toLocaleString()}원까지만 잃을 수 있어요 (모든 방 합계 · 딴 칩을 가지고 나가면 그만큼 다시 열려요 · 내일 0시에 새로 시작)`;
@@ -2333,7 +2335,7 @@ class Room {
 
   // ── 저장/복구 ─────────────────────────────────────
   serialize() {
-    const { timers, onChange, onEmote, onHand, onTourneyEnd, emoteAt, voiceLog, now, hand, mtt, daily, ...rest } = this;
+    const { timers, onChange, onEmote, onHand, onTourneyEnd, emoteAt, voiceLog, now, hand, mtt, daily, wonLog, ...rest } = this;
     return { ...rest, hand: hand ? hand.toJSON() : null };
   }
 

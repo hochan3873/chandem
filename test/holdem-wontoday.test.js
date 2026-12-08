@@ -94,3 +94,48 @@ test('다시 연결(새로고침)한 방이 지금 방 → 다른 친구 방에 
     assert.equal(srv.wonDaily.used(a.user.id), 10000 - pa.stack, '남은 칩만큼 돌려 적음');
   } finally { socks.forEach((s) => s.close()); await srv.close(); }
 });
+
+test('내 실제 돈 기록: 앉았다 나가면 넣은 돈 · 가지고 나간 돈이 쌓이고 오늘 · 전체 합계(딴 돈 · 잃은 돈)로 보인다', async () => {
+  const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
+  const port = await srv.listen();
+  const base = `http://127.0.0.1:${port}`;
+  const { io: connect } = require('socket.io-client');
+  const socks = [];
+  const mk = () => { const s = connect(base, { transports: ['websocket'], forceNew: true }); s.call = (e, d) => new Promise((r) => s.emit(e, d, r)); socks.push(s); return s; };
+  const signup = async (u) => (await (await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: u, password: 'secret12', nickname: u.slice(-6) }) })).json());
+  const hist = async (token) => (await fetch(base + '/api/holdem/won-history', token ? { headers: { authorization: 'Bearer ' + token } } : {})).json();
+  try {
+    assert.equal((await hist()).login, false);
+    const a = await signup('wonhist1'); const b = await signup('wonhist2');
+    const h0 = await hist(a.token);
+    assert.equal(h0.login, true);
+    assert.deepEqual([h0.today.n, h0.total.n, h0.recent.length], [0, 0, 0]);
+    const sa = mk();
+    const c1 = await sa.call('room:create', { auth: a.token, settings: { money: 'won', buyWon: 10000, sb: 100, bb: 200 } });
+    assert.equal(c1.ok, true, c1.message);
+    assert.equal((await mk().call('room:join', { auth: b.token, code: c1.code })).ok, true);
+    const A = srv.rooms.get(c1.code);
+    A.players.forEach((p) => { p.ready = true; });
+    A.start(A.hostId);
+    const pa = A.players.find((p) => p.userId === a.user.id);
+    const h1 = await hist(a.token);
+    assert.equal(h1.seated.length, 1, '앉아 있는 방');
+    assert.deepEqual([h1.seated[0].in, h1.seated[0].won], [10000, pa.stack]);
+    assert.equal(h1.total.n, 0, '앉아 있는 동안은 아직 기록 안 됨');
+    A.leave(pa.id, '나갔어요');
+    const h2 = await hist(a.token);
+    assert.deepEqual(h2.seated, []);
+    const out = h2.recent[0].out; // 첫 판 블라인드를 내고 나감
+    assert.ok(out > 0 && out <= 10000);
+    assert.deepEqual([h2.today.in, h2.today.out, h2.today.win, h2.today.lose, h2.today.net, h2.today.n], [10000, out, 0, 10000 - out, out - 10000, 1]);
+    assert.deepEqual([h2.total.net, h2.recent.length, h2.recent[0].code, h2.recent[0].in], [out - 10000, 1, c1.code, 10000]);
+    assert.equal(srv.wonDaily.used(a.user.id), 10000 - out, '하루 장부와 같은 금액');
+    assert.equal(h2.days.length, 1);
+    // 상대는 게임이 끝날 때 기록 (잃은 쪽)
+    const pb = A.players.find((p) => p.userId === b.user.id);
+    pb.stack = 16000; // 6천 원 땄다고 침
+    A.cashOutAll();
+    const hb = await hist(b.token);
+    assert.deepEqual([hb.total.win, hb.total.lose, hb.total.net, hb.today.n], [6000, 0, 6000, 1]);
+  } finally { socks.forEach((s) => s.close()); await srv.close(); }
+});
