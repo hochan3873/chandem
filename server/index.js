@@ -20,6 +20,7 @@ const { createSunggu } = require('./sunggu');
 const { createHoldemPro } = require('./holdem-pro');
 const { createLbPvp } = require('./langbang-pvp');
 const { createPush, createPushStore } = require('./push');
+const { createHandoff } = require('./handoff');
 
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000; // 12시간 아무 일 없으면 방 정리
 // 과부하 방지: 전체 방 수, 연습 방 수, 한 사람(IP)이 동시에 가진 방 수, 방 만들기 간격
@@ -39,7 +40,7 @@ function lanUrls(port) {
 }
 
 // wonHeal: 하루 장부가 실제 기록보다 크게 남아 있으면 읽을 때 바로잡음 · bootGuard: 배포 때 예전 서버가 꺼지면서 새 서버 장부를 덮어쓰지 않게 (둘 다 실서버에서만 기본으로 켬)
-function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PUBLIC_URL || '', pace = 1, limits = {}, accounts = null, now = Date.now, lbpvp = {}, push: pushOpt = {}, wonHeal = !!process.env.RENDER, bootGuard = !!process.env.RENDER } = {}) {
+function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PUBLIC_URL || '', pace = 1, limits = {}, accounts = null, now = Date.now, lbpvp = {}, push: pushOpt = {}, handoff: handoffOpt = {}, wonHeal = !!process.env.RENDER, bootGuard = !!process.env.RENDER } = {}) {
   const LIM = { ...LIMITS, ...limits };
   const acct = accounts || createAccounts({ file: dataFile ? path.join(path.dirname(dataFile), 'accounts.json') : null });
   // 공지 · 출석 · 계정 관리 · 건의함 · 점검 모드 (server/site.js)
@@ -562,6 +563,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   // 웹 푸시 알림 (server/push.js) — VAPID 열쇠가 환경 변수에 있을 때만 켜진다
   const push = createPush({ acct, store: createPushStore({ pool: acct.store.pool || null, file: dataFile ? path.join(path.dirname(dataFile), 'push.json') : null }), now, ...pushOpt });
   app.use('/api/push', push.router(express));
+  // 브라우저 옮겨 가기(카톡 → 크롬·사파리): 로그인 · 칩 · 진행 기록을 새 브라우저로 한 번 넘겨주는 10분짜리 보관함 (server/handoff.js)
+  app.use('/api/handoff', createHandoff({ now, ...handoffOpt }).router(express));
   // 찬덤 홀덤 로비: 내 지갑 · 충전 · 티어 · 순위 · 연습 테이블 · 손님 기록 옮기기
   {
     const r = express.Router();
