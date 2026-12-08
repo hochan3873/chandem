@@ -2706,6 +2706,18 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .won-today.warn { cursor: pointer; }
 .won-today .cap-bar { display: block; height: 8px; }
 .won-seated { display: block; color: #f0c674; margin-top: 2px; }
+.won-hist-btn { width: 100%; margin: -4px 0 10px; }
+.cap-box .won-hist-btn { margin: 8px 0 0; }
+.wh-sums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wh-sum { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, .06); }
+.wh-sum small { opacity: .8; font-size: .78rem; }
+.wh-net { font-size: 1.25rem; font-weight: 800; }
+.won-plus { color: #6fe39a; }
+.won-minus { color: #ff8f80; }
+.wh-h { margin: 12px 0 2px; font-size: .95rem; }
+.wh-row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255, 255, 255, .08); font-size: .88rem; }
+.wh-row > span:last-child { text-align: right; white-space: nowrap; }
+@media (max-width: 380px) { .wh-sums { grid-template-columns: 1fr; } .wh-row { flex-wrap: wrap; } }
 .won-today small { opacity: .8; }
 /* 좁은 폰: 가운데 글이 두 줄로 밀려 한도 표시가 잘리지 않게 한 줄로 */
 .tb-mid small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

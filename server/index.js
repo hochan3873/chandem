@@ -11,6 +11,7 @@ const { createMtt } = require('./mtt');
 const { createAccounts, hashPassword } = require('./accounts');
 const { createSite } = require('./site');
 const { createWonDaily } = require('./won-daily');
+const { createWonHistory } = require('./won-history');
 const { createAdmin } = require('./admin');
 const { createRankings } = require('./rankings');
 const { createSunggu } = require('./sunggu');
@@ -44,6 +45,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   const pro = createHoldemPro({ kv: { get: (k) => site.store.getKv(k), set: (k, v) => site.store.setKv(k, v) }, now });
   // 실제 돈 방 하루 상한: 한 아이디가 하루(한국 날짜)에 넣는 돈 5만 원 · 모든 방 합산 (server/won-daily.js)
   const wonDaily = createWonDaily({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
+  // 실제 돈 기록: 앉았다 일어날 때마다 넣은 돈 · 가지고 나간 돈 (아이디별 · server/won-history.js)
+  const wonHistory = createWonHistory({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // ── 찬덤 홀덤 정기 토너먼트: 매일 밤 9시(한국 시간) · 10분 전에 방이 열리고 알림 · 9시에 자동 시작 ──
   const KST = 9 * 3600e3;
   function dailyTimes(t = now()) {
@@ -222,11 +225,13 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     await saveNow();
     try { await pro.flush(); } catch {}
     try { await wonDaily.flush(); } catch {}
+    try { await wonHistory.flush(); } catch {}
   }
 
   function wire(room) {
     room.mtt = mtt;
     room.daily = wonDaily;
+    room.wonLog = wonHistory;
     room.onChange = () => broadcast(room);
     room.onRecord = (rec) => {
       if (rec.game === 'omok') {
@@ -434,6 +439,15 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     r.get('/replay/:id', wrap(async (req) => ({ replay: pro.replay(req.params.id) })));
     r.get('/daily', wrap(async () => dailyInfo()));
     // 오늘 실제 돈 한도 (하루 5만 원 · 모든 방 합계) — 게임월드 첫 화면 · 홀덤 내 정보에 보여 주는 용도
+    // 내 실제 돈 기록 (오늘 · 최근 7일 · 전체 · 최근 기록 · 지금 앉아 있는 방) — 어디서든 '내 기록' 창으로 보여 줌
+    r.get('/won-history', wrap(async (req) => {
+      const id = await who(req);
+      if (!id.user) return { login: false };
+      await wonHistory.ready;
+      const seated = [];
+      for (const x of rooms.values()) { const c = x.seatedChips ? x.seatedChips(id.user.id) : null; if (c) seated.push(c); }
+      return { login: true, ...wonHistory.view(id.user.id), seated };
+    }));
     r.get('/won-today', wrap(async (req) => {
       const id = await who(req);
       if (!id.user) return { login: false, cap: WON_DAILY };
@@ -872,7 +886,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   });
 
   return {
-    app, server, io, rooms, accounts: acct, site, wonDaily, lbPvp, push, get rankings() { return rankings; },
+    app, server, io, rooms, accounts: acct, site, wonDaily, wonHistory, lbPvp, push, get rankings() { return rankings; },
     saveNow, shutdown, roomsReady: () => roomsReady,
     listen: () => new Promise((resolve) => server.listen(port, '0.0.0.0', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => {
