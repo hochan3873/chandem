@@ -1305,6 +1305,7 @@ input[type=range], input[type=checkbox], input[type=radio] { font-size: inherit;
 .ios-steps p { margin: 0; font-size: .88rem; line-height: 1.45; }
 .ios-steps p.tiny { grid-column: 2; font-size: .72rem; }
 .ios-steps li > p.tiny { margin-top: -6px; }
+.ios-steps li > p:only-child { grid-column: 1 / -1; } /* 그림 없는 단계(플레이 프로텍트 등)는 줄 전체를 쓴다 */
 .ios-shot { --ios-bg: #1b1f2a; grid-row: span 2; height: 74px; border-radius: 12px; background: var(--ios-bg); border: 1px solid rgba(255, 255, 255, .15); display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px; color: #cfd6e4; font-size: .62rem; overflow: hidden; }
 .ios-ico { width: 22px; height: 22px; color: #0a84ff; flex: none; }
 .ios-hl { color: #0a84ff; border-radius: 8px; box-shadow: 0 0 0 2px #ffd35a, 0 0 12px rgba(255, 211, 90, .8); animation: iosPulse 1.4s ease-in-out infinite; }
@@ -1315,6 +1316,7 @@ input[type=range], input[type=checkbox], input[type=radio] { font-size: inherit;
 .ios-row { display: flex; align-items: center; gap: 4px; padding: 3px 6px; border-radius: 6px; background: rgba(255, 255, 255, .06); white-space: nowrap; }
 .ios-row.ios-hl { color: #fff; }
 .ios-row .ios-ico { width: 16px; height: 16px; }
+.ios-row.ios-sm { font-size: .54rem; line-height: 1.25; white-space: normal; word-break: keep-all; }
 .ios-shot-top { flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 2px; }
 .ios-cancel { color: #0a84ff; } .ios-title { font-weight: 700; color: #fff; white-space: nowrap; }
 .ios-add { padding: 1px 6px; font-weight: 900; }
