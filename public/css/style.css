@@ -2194,9 +2194,13 @@ html[data-app="holdem"] #splash { background: #1a0508; }
 html[data-app="holdem"] .sp-art { background-image: url('/img/holdem/splash.webp?v=2'); background-position: center center; }
 html[data-app="holdem"] .sp-art::after { background: linear-gradient(180deg, rgba(12, 2, 4, .55) 0%, rgba(12, 2, 4, .1) 34%, rgba(12, 2, 4, 0) 60%, rgba(12, 2, 4, .8) 100%); }
 /* 캐릭터 영상: 그림과 같은 자리·크기로 겹쳐 두고, 실제로 재생되기 시작하면 보이게 (자동 재생이 막히면 그림 그대로) */
-html[data-app="holdem"] .sp-art.has-vid { animation: none; }
+html[data-app="holdem"] .sp-art.has-vid { animation: none; overflow: hidden; }
 html[data-app="holdem"] .sp-vid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center center; opacity: 0; transition: opacity .3s ease; pointer-events: none; }
 html[data-app="holdem"] .sp-vid.on { opacity: 1; }
+/* 영상 끝맺음 (splash.js endSoft): 마지막 장면과 같은 크기로 깐 그림이 원래 크기로 물러나고, 그 위 영상은 흐려진다 */
+html[data-app="holdem"] .sp-still { position: absolute; inset: 0; background: url('/img/holdem/splash.webp?v=2') center center / cover no-repeat; pointer-events: none; will-change: transform; }
+html[data-app="holdem"] .sp-still.go { transform: scale(1); transition: transform 1.4s cubic-bezier(.45, 0, .55, 1); }
+html[data-app="holdem"] .sp-vid.out { opacity: 0; transition: opacity .8s cubic-bezier(.45, 0, .55, 1); }
 html[data-app="holdem"] .sp-title-img { width: min(78vw, 360px); -webkit-mask-image: none; mask-image: none; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .8)) drop-shadow(0 0 18px rgba(255, 200, 90, .35)); }
 html[data-app="holdem"] .sp-bar i { background: linear-gradient(90deg, #b9761f, #ffe08a); }
 html[data-app="holdem"] .sp-go { color: #ffe8a8; }

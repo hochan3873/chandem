@@ -312,19 +312,67 @@ function evaluate(st) {
   };
 }
 
-function createHoldemPro({ kv = null, now = Date.now } = {}) {
+function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}) {
   let data = { profiles: {} };
   let dirty = false; let timer = null;
-  const ready = (async () => {
-    if (!kv) return;
-    try { const v = await kv.get(KV_KEY); if (v && v.profiles) data = v; } catch (e) { console.error('[holdem-pro] 불러오기 실패', e.message); }
-  })();
+  // 저장소에서 제대로 읽어 왔나: 못 읽었으면 저장하지 않는다 (빈 지갑들로 저장소 전체를 덮어 모두의 기록이 지워지지 않게).
+  // 못 읽었으면 30초마다 다시 읽어 보고, 읽히면 저장소 것을 바탕으로 그사이 처음 온 사람만 더해서 다시 저장하기 시작한다.
+  let loadOk = !kv;
+  let loadTimer = null;
+  async function load(first) {
+    let v;
+    try { v = await kv.get(KV_KEY); } catch (e) {
+      console.error('[holdem-pro] 불러오기 실패 — 읽힐 때까지 저장하지 않음', e.message);
+      if (!loadTimer) { loadTimer = setTimeout(() => { loadTimer = null; load(false); }, loadRetryMs); if (loadTimer.unref) loadTimer.unref(); }
+      return;
+    }
+    if (v && v.profiles && typeof v.profiles === 'object') {
+      if (first) data = v;
+      else { const mine = data; data = v; adopt(data, mine); rankCache = null; }
+    }
+    loadOk = true;
+    if (!first) { console.log('[holdem-pro] 다시 불러옴 — 이제 저장함'); save(); }
+  }
+  const ready = kv ? load(true) : Promise.resolve();
+  /** from 에만 있는 프로필(과 그 다시보기) · 초대 코드 · 지난 시즌 기록을 into 에 더한다 (둘 다 있으면 into 것) · 더한 프로필 수 */
+  function adopt(into, from) {
+    const took = [];
+    for (const [k, p] of Object.entries(from.profiles || {})) if (p && !into.profiles[k]) { into.profiles[k] = p; took.push(p); }
+    const rs = from.replays || {};
+    for (const p of took) for (const rid of Array.isArray(p.replays) ? p.replays : []) if (rs[rid]) { into.replays = into.replays || {}; if (!into.replays[rid]) into.replays[rid] = rs[rid]; }
+    for (const f of ['codes', 'seasons']) {
+      if (!from[f] || typeof from[f] !== 'object') continue;
+      into[f] = into[f] || {};
+      for (const [k, x] of Object.entries(from[f])) if (!(k in into[f])) into[f][k] = x;
+    }
+    return took.length;
+  }
   function save() {
     dirty = true;
     if (!kv || timer) return;
-    timer = setTimeout(async () => { timer = null; if (!dirty) return; dirty = false; try { await kv.set(KV_KEY, data); } catch (e) { console.error('[holdem-pro] 저장 실패', e.message); dirty = true; } }, SAVE_MS);
+    timer = setTimeout(async () => { timer = null; if (!dirty || !loadOk) return; dirty = false; try { await kv.set(KV_KEY, data); } catch (e) { console.error('[holdem-pro] 저장 실패', e.message); dirty = true; } }, SAVE_MS);
   }
-  async function flush() { if (timer) { clearTimeout(timer); timer = null; } if (kv && dirty) { dirty = false; await kv.set(KV_KEY, data); } }
+  async function flush() {
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (kv && dirty && loadOk) { dirty = false; try { await kv.set(KV_KEY, data); } catch (e) { dirty = true; throw e; } }
+  }
+  /**
+   * 배포 뒤 새 서버가 다시 저장 (server/index.js 가 켜고 45초 · 2분 · 5분 뒤에 부름).
+   * 배포 때는 예전 서버가 잠깐 같이 돌며 저장소를 덮어쓸 수 있다 → 예전 서버가 그동안 새로 만든 프로필(과 그 다시보기) ·
+   * 초대 코드 · 지난 시즌 기록은 가져오고, 나머지는 이 서버 값으로 다시 저장한다.
+   */
+  async function sync() {
+    if (!kv || !loadOk) return false;
+    let v;
+    try { v = await kv.get(KV_KEY); } catch (e) { return false; }
+    if (v && v !== data && v.profiles && typeof v.profiles === 'object') {
+      const n = adopt(data, v);
+      if (n) { rankCache = null; console.log(`[holdem-pro] 배포 때 예전 서버가 만든 프로필 ${n}개를 가져옴`); }
+    }
+    if (timer) { clearTimeout(timer); timer = null; }
+    dirty = false;
+    try { await kv.set(KV_KEY, data); return true; } catch (e) { dirty = true; console.error('[holdem-pro] 다시 저장 실패', e.message); return false; }
+  }
 
   function fresh(name) { return { name: name || '', wallet: BASE, refill: { day: '', used: 0 }, st: emptyStats(), recent: '', created: now(), updated: now(), checkin: { last: '', streak: 0 }, mis: { day: '', prog: {}, done: [] }, ach: {}, season: { id: '', st: emptyStats() }, titles: [], items: { owned: ['back-red', 'felt-red'], back: 'back-red', felt: 'felt-red' }, replays: [], ref: null, refCount: 0, streak: 0 }; }
   // 예전 프로필에 새 칸 채우기
@@ -662,7 +710,7 @@ function createHoldemPro({ kv = null, now = Date.now } = {}) {
   }
   function me(ident, name) { const r = profile(ident, name); return r ? summary(r.key, r.p) : null; }
 
-  return { ready, flush, TABLES, BASE, REFILLS_PER_DAY, DAILY, me, refill, buyIn, rebuy, cashOut, recordHand, merge, top, keyOf, profileOf: (k) => data.profiles[k], _data: () => data,
+  return { ready, flush, sync, loadOk: () => loadOk, TABLES, BASE, REFILLS_PER_DAY, DAILY, me, refill, buyIn, rebuy, cashOut, recordHand, merge, top, keyOf, profileOf: (k) => data.profiles[k], _data: () => data,
     checkin, claimMission, buy, seasonTop, replay, payPrize, codeOf, profile };
 }
 
