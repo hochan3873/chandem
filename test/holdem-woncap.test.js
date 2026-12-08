@@ -162,23 +162,22 @@ test('하루 상한: 같은 아이디는 방을 바꿔도 하루 5만 원까지 
   A.room.start(A.ps[0].id);
   assert.equal(daily.used('u1'), 30000);
   assert.equal(A.room.capLeft(A.ps[1]), 20000);
-  // 방 B: 시작 3만 원 → u1·u0·u2 모두 이미 3만 원을 씀 → 오늘 남은 2만 원으로는 못 앉음
+  // 방 B: 시작 3만 원이지만 오늘 남은 건 2만 원 → 남은 2만 원만 들고 앉는다 (사장님 12/08: 남은 한도로 다음에도 참여)
   const B = mk(30000);
-  assert.match(B.room.seatBlock(B.ps[1]), /하루|오늘/);
-  assert.throws(() => B.room.start(B.ps[0].id), /./); // 다 관전으로 → 사람이 모자라 시작 못 함
-  // 방 C: 시작 1만 원 → 앉을 수 있고, 리바인은 오늘 남은 1만 원까지만
+  assert.equal(B.room.seatBlock(B.ps[1]), null);
+  B.room.start(B.ps[0].id);
+  assert.ok(B.ps[1].stack <= 20000 && B.ps[1].stack >= 19800); // 블라인드를 냈을 수 있음
+  assert.equal(B.ps[1].totalBuyIn, 20000);
+  assert.equal(daily.used('u1'), 50000);
+  assert.equal(B.room.capLeft(B.ps[1]), 0);
+  // 방 C: 오늘 5만 원을 다 씀 → 못 앉음
   const C = mk(10000);
-  C.room.start(C.ps[0].id);
-  assert.equal(daily.used('u1'), 40000);
-  assert.equal(C.room.capLeft(C.ps[1]), 10000);
-  assert.throws(() => C.room.addon(C.ps[1].id, 20000), /10,000/);
-  // 방 A 에서 남은 1만 원을 쓰면 방 C 에선 더 못 넣는다
-  A.room.spend(A.ps[1], 10000);
-  assert.equal(C.room.capLeft(C.ps[1]), 0);
-  assert.throws(() => C.room.addon(C.ps[1].id, 1000), /오늘/);
+  assert.match(C.room.seatBlock(C.ps[1]), /하루|오늘/);
+  assert.throws(() => C.room.start(C.ps[0].id), /./); // 다 관전으로 → 사람이 모자라 시작 못 함
+  assert.throws(() => B.room.addon(B.ps[1].id, 1000), /오늘/);
   // 비회원(아이디 없음)은 방 안 5만 원 상한만
-  C.ps[2].userId = undefined;
-  assert.equal(C.room.capLeft(C.ps[2]), 40000);
+  B.ps[2].userId = undefined;
+  assert.equal(B.room.capLeft(B.ps[2]), 30000);
   // 저장 → 다시 켜도 이어짐
   await daily.flush();
   const again = createWonDaily({ now: () => T, kv: { get: async (k) => store[k] || null, set: async () => {} } });
@@ -189,6 +188,30 @@ test('하루 상한: 같은 아이디는 방을 바꿔도 하루 5만 원까지 
   assert.equal(daily.used('u1'), 0);
   assert.equal(again.used('u1'), 0);
   for (const x of [A, B, C]) x.room.clearAllTimers();
+});
+
+test('하루 한도: 어제부터 열린 방에서도 날이 바뀌면 오늘 한도로 리바인 · 못 하면 이유를 알려 줌 (사장님 12/08)', async () => {
+  const { createWonDaily } = require('../server/won-daily');
+  let T = Date.UTC(2026, 11, 7, 12); // 한국 12/07 밤 9시
+  const store = {};
+  const daily = createWonDaily({ now: () => T, kv: { get: async (k) => store[k] || null, set: async (k, v) => { store[k] = v; } } });
+  await daily.ready;
+  const { room, ps } = wonRoom({ buyWon: 10000, rebuyMax: 9 });
+  room.daily = daily; ps.forEach((p, i) => { p.userId = 'u' + i; });
+  room.start(ps[0].id);
+  const p = ps[1];
+  p.totalBuyIn = 50000; // 어제 이 방에서 5만 원을 다 넣음
+  daily.add('u1', 40000);
+  assert.equal(room.capLeft(p), 0);
+  p.stack = 0;
+  assert.match(room.rebuyWhy(p), /오늘/);
+  T = Date.UTC(2026, 11, 8, 2); // 다음 날 낮
+  assert.equal(room.capLeft(p), 50000, '방 합계가 어제 5만이어도 오늘 한도 5만이 새로');
+  assert.equal(room.canRebuy(p), true);
+  assert.equal(room.rebuyWhy(p), null);
+  room.settings.rebuyEnabled = false;
+  assert.match(room.rebuyWhy(p), /꺼/);
+  room.clearAllTimers();
 });
 
 test('실제 돈 방: 손님(로그인 안 함)은 관전만 · 로그인하면 앉는다 · (테스트 스위치를 끄면) 환산 없는 게임머니 방은 손님도 앉는다', () => {
