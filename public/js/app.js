@@ -3852,8 +3852,8 @@ function openCapModal() {
   openModal('하루 한도', `<div class="cap-box">
     <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${fmt(w.dayUsed)}원 / ${fmt(w.dailyCap)}원</span></div>${bar(w.dayUsed, w.dailyCap)}
     <p class="cap-left">남은 돈 <b>${fmt(w.dayLeft)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(w.dailyCap)}원으로 채워져요</p>
-    <div class="cap-row"><b>이 방에서</b><span>${fmt(w.roomUsed)}원 / ${fmt(w.roomCap)}원</span></div>${bar(w.roomUsed, w.roomCap)}
-    <p class="cap-left">남은 돈 <b>${fmt(w.roomLeft)}원</b></p>
+    ${w.roomCap ? `<div class="cap-row"><b>이 방에서</b><span>${fmt(w.roomUsed)}원 / ${fmt(w.roomCap)}원</span></div>${bar(w.roomUsed, w.roomCap)}
+    <p class="cap-left">남은 돈 <b>${fmt(w.roomLeft)}원</b></p>` : `<div class="cap-row"><b>이 방에서 넣은 돈</b><span>${fmt(w.roomUsed)}원</span></div><p class="muted small">방마다 따로 한도는 없고, 오늘 남은 한도 안에서 리바인·칩 추가를 할 수 있어요</p>`}
     <p class="cap-sum">지금 더 넣을 수 있는 돈: <b>${fmt(can)}원</b></p>
     <p class="muted small">시작 금액 · 리바인 · 칩 추가를 모두 합친 금액이에요. 신청만 하고 아직 안 들어간 리바인·칩 추가도 미리 빼서 보여 줘요.</p>
   </div>`);
@@ -3874,7 +3874,7 @@ function renderBanner(st) {
       // 칩이 남아 판을 치는 중이면 안내를 숨겨요 (화면 위가 길어져 콜·다이 버튼이 밀려나지 않게) · 판이 끝나거나 폴드하면 작은 한 줄로
       if (!(inHand && me.stack > 0)) msgs.push(['gold rb-slim', `칩 ${me.stack === 0 ? '없음' : '부족'} · 리바인 ${s.rebuyMax >= 99 ? '' : `${s.rebuyMax - me.rebuys}번 남음`}`, '<button class="btn btn-sm btn-gold" id="rebuy-btn">리바인</button>']);
     } else if (me.stack === 0 && !(st.hand && !st.hand.result && st.players.find((p) => p.id === me.id)?.status === 'allin')) {
-      msgs.push(['info', '칩이 모두 떨어졌어요. 이제 관전하며 응원해 주세요']);
+      msgs.push(['info', `칩이 모두 떨어졌어요${me.rebuyWhy ? ` · ${me.rebuyWhy}` : ''}. 이제 관전하며 응원해 주세요`]);
     }
     if (me.sittingOut) msgs.push(['away', '자리 비움 중 · 내 차례엔 자동으로 체크/다이해요 (화면을 누르면 돌아와요)', '<button class="btn btn-sm btn-gold" id="sitin-btn">자리로 돌아가기</button>']);
     const myRow = st.players.find((p) => p.id === me.id);
