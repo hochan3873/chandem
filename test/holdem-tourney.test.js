@@ -150,3 +150,22 @@ test('채팅 · 타임뱅크 · 진 패 덮기', () => {
   assert.ok(cur.bank <= 20 && cur.bank >= 19, `남은 타임뱅크 ${cur.bank}`);
   room.clearAllTimers();
 });
+
+test('토너먼트 결과에 사람마다 리바인 횟수가 남는다 (도중에 나간 사람도) — 사장님 12/08', () => {
+  let T = 1_000_000;
+  const room = new Room({ code: 'RBRSLT', settings: sanitizeSettings({ mode: 'tournament', levelMinutes: 5, startChips: 1000, reentryLevels: 3 }), now: () => T, pace: 0.001 });
+  const [A, B, C, D] = ['A', 'B', 'C', 'D'].map((name) => { const { player } = room.join({ name }); room.connect(player.id); player.ready = true; return player; });
+  room.hostId = A.id;
+  room.start(A.id);
+  B.rebuys = 2; C.rebuys = 1; // 리바인한 횟수 (리바인 흐름은 위 테스트에서 따로 확인)
+  room.leave(C.id); // 리바인 1번 하고 나감
+  room.hand.finished = true; room.startHand();
+  D.stack = 0; room.hand.finished = true; room.startHand();
+  B.stack = 0; room.hand.finished = true; room.startHand();
+  assert.equal(room.phase, 'lobby');
+  const res = room.tourney.result;
+  assert.equal(res.rebuyOn, true);
+  assert.deepEqual(Object.fromEntries(res.ranking.map((x) => [x.name, x.rebuys])), { A: 0, B: 2, C: 1, D: 0 });
+  assert.deepEqual(room.viewFor(A.id).room.tournament.result.ranking.find((x) => x.name === 'B').rebuys, 2, '화면에도 전달');
+  room.clearAllTimers();
+});

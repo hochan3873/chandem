@@ -2740,3 +2740,11 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .my-room .mr-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .my-room .mr-txt small { opacity: .8; }
 .my-room .btn { flex: none; pointer-events: none; }
+
+/* 토너먼트 결과: 리바인 횟수 */
+.rank-rebuy { margin-left: auto; padding: 2px 8px; border-radius: 99px; font-size: .74rem; color: var(--muted, #9aa3b2); background: rgba(255, 255, 255, .05); white-space: nowrap; }
+.rank-rebuy.on { color: #ffd2a1; background: rgba(255, 150, 70, .14); border: 1px solid rgba(255, 150, 70, .4); font-weight: 700; }
+.rank-rebuy + .rank-prize { margin-left: 6px; }
+.rebuy-sum { margin: -6px 0 14px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 150, 70, .08); font-size: .85rem; line-height: 1.5; }
+.row-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.tr-last .rank-list li { padding: 6px 10px; }
