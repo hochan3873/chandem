@@ -236,3 +236,64 @@ test('실제 돈 방: 손님(로그인 안 함)은 관전만 · 로그인하면 
   assert.equal(g2.role, 'player');
   r2.clearAllTimers();
 });
+
+test('하루 한도는 순손실 5만 원: 딴 칩을 가지고 나가면 그만큼 다시 넣을 수 있다 · 잃은 건 5만 원까지 (사장님 12/08)', async () => {
+  const { createWonDaily } = require('../server/won-daily');
+  const T = Date.UTC(2026, 11, 8, 3); // 한국 12/08 낮 12시
+  const daily = createWonDaily({ now: () => T });
+  const mk = (buyWon) => {
+    const { room, ps } = wonRoom({ buyWon });
+    room.daily = daily;
+    ps.forEach((p, i) => { p.userId = 'u' + i; });
+    return { room, ps };
+  };
+  const finishHand = (room) => {
+    const h = room.hand;
+    let g = 0;
+    while (h && !h.finished && g++ < 60) { const la = room.viewFor(h.currentId).hand.legal || {}; room.act(h.currentId, { type: la.canCheck === false ? 'call' : 'check' }); }
+    room.finishReveal();
+  };
+  // 방 A: 모두 5만 원씩 넣음 → u1 이 6만 원을 따고 게임 끝
+  const A = mk(50000);
+  A.room.start(A.ps[0].id);
+  assert.equal(daily.used('u1'), 50000);
+  finishHand(A.room);
+  A.ps[0].stack = 40000; A.ps[1].stack = 110000; A.ps[2].stack = 0;
+  A.room.endGame(A.ps[0].id);
+  assert.equal(daily.used('u1'), -60000, '5만 넣고 11만 가지고 나감 → 6만 원 딴 셈');
+  assert.equal(daily.used('u2'), 50000, '다 잃으면 5만 원 그대로');
+  assert.equal(daily.used('u0'), 10000);
+  // 방 B: u1 은 딴 덕분에 또 5만 원 들고 앉는다 · u2 는 못 앉음
+  const B = mk(50000);
+  assert.equal(B.room.seatBlock(B.ps[1]), null);
+  assert.match(B.room.seatBlock(B.ps[2]), /오늘|하루/);
+  assert.equal(B.room.wonInfo(B.ps[1]).dayLeft, 110000);
+  // 같은 방 A 에서 다시 시작해도 마찬가지 (지난 게임 칩은 이미 정산)
+  A.ps.forEach((p) => { p.ready = true; });
+  A.room.start(A.ps[0].id);
+  assert.equal(A.ps[1].totalBuyIn, 50000);
+  assert.equal(daily.used('u1'), -10000);
+  assert.equal(A.ps[2].role, 'spectator', '5만 원을 다 잃은 사람은 관전');
+  // 게임 도중에 나가도 가지고 나간 칩만큼 돌려 적음
+  finishHand(A.room);
+  A.ps[1].stack = 20000; A.ps[0].stack += 30000; // u1 이 3만 원 잃은 채로 나감
+  A.room.leave(A.ps[1].id);
+  assert.equal(daily.used('u1'), -30000, '오늘 넣은 10만 − 가지고 나간 13만 = 3만 원 딴 셈');
+  for (const x of [A, B]) x.room.clearAllTimers();
+});
+
+test('순손실 한도: 어제 넣은 칩을 오늘 가지고 나가면 딴 만큼만 오늘 장부에서 뺌 (어제 장부에 이미 적힘)', () => {
+  const { createWonDaily } = require('../server/won-daily');
+  let T = Date.UTC(2026, 11, 7, 13); // 한국 12/07 밤 10시
+  const daily = createWonDaily({ now: () => T });
+  const mk = () => { const { room, ps } = wonRoom({ buyWon: 50000 }); room.daily = daily; ps.forEach((p, i) => { p.userId = 'u' + i; }); return { room, ps }; };
+  const A = mk();
+  A.room.start(A.ps[0].id);
+  T = Date.UTC(2026, 11, 7, 16); // 다음 날 새벽 1시
+  assert.equal(daily.used('u1'), 0);
+  A.room.cashOut(A.ps[1], 30000); // 어제 5만 넣고 3만 들고 나감 → 오늘 장부는 그대로
+  assert.equal(daily.used('u1'), 0);
+  A.room.cashOut(A.ps[2], 80000); // 어제 5만 넣고 8만 들고 나감 → 딴 3만만 오늘 장부에서 뺌
+  assert.equal(daily.used('u2'), -30000);
+  A.room.clearAllTimers();
+});
