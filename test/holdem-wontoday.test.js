@@ -26,3 +26,42 @@ test('오늘 한도: 손님은 login:false · 로그인하면 하루 5만 원 �
     assert.equal((await get('/api/holdem/won-today', a.token + 'x')).login, false);
   } finally { await srv.close(); }
 });
+
+test('나가기를 안 누르고 다른 방에 들어가면: 예전 방에서 자동으로 나와 남은 칩이 하루 한도에 돌려 적힌다 (사장님 12/08 · 2천 원 잃었는데 1만 원 그대로)', async () => {
+  const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
+  const port = await srv.listen();
+  const base = `http://127.0.0.1:${port}`;
+  const { io: connect } = require('socket.io-client');
+  const socks = [];
+  const mk = () => { const s = connect(base, { transports: ['websocket'], forceNew: true }); s.call = (e, d) => new Promise((r) => s.emit(e, d, r)); socks.push(s); return s; };
+  const signup = async (u) => (await (await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: u, password: 'secret12', nickname: u.slice(-6) }) })).json());
+  const today = async (token) => (await fetch(base + '/api/holdem/won-today', { headers: { authorization: 'Bearer ' + token } })).json();
+  try {
+    const a = await signup('moveroom1'); const b = await signup('moveroom2');
+    const settings = { money: 'won', buyWon: 10000, sb: 100, bb: 200 };
+    const c1 = await mk().call('room:create', { auth: a.token, settings });
+    assert.equal(c1.ok, true, c1.message);
+    const j2 = await mk().call('room:join', { auth: b.token, code: c1.code });
+    assert.equal(j2.ok, true, j2.message);
+    const A = srv.rooms.get(c1.code);
+    A.players.forEach((p) => { p.ready = true; });
+    A.start(A.hostId);
+    assert.equal(srv.wonDaily.used(a.user.id), 10000);
+    const pa = A.players.find((p) => p.userId === a.user.id);
+    const t0 = await today(a.token);
+    assert.equal(t0.seated.length, 1, '아직 앉아 있는 방이 보임');
+    assert.equal(t0.seated[0].code, c1.code);
+    // 카톡 링크로 새 창에서 다른 방을 만듦 (예전 방은 나가기를 안 누름)
+    const c2 = await mk().call('room:create', { auth: a.token, settings });
+    assert.equal(c2.ok, true, c2.message);
+    assert.ok(!A.players.some((p) => p.userId === a.user.id && !p.leaving), '예전 방에서 나옴');
+    assert.ok(pa.stack > 0);
+    assert.equal(srv.wonDaily.used(a.user.id), 10000 - pa.stack, '들고 있던 칩만큼 돌려 적음');
+    assert.deepEqual((await today(a.token)).seated, []);
+    // 방이 오래돼 지워질 때도 남은 칩을 돌려 적음
+    const pb = A.players.find((p) => p.userId === b.user.id);
+    const before = srv.wonDaily.used(b.user.id);
+    A.cashOutAll();
+    assert.equal(srv.wonDaily.used(b.user.id), before - pb.stack);
+  } finally { socks.forEach((s) => s.close()); await srv.close(); }
+});

@@ -1636,6 +1636,18 @@ class Room {
     if (back > 0) this.daily.credit(p.userId, back * r);
     p.riskIn = 0; p.riskDayIn = 0;
   }
+  /** 방이 사라질 때(오래 비어 있음 · 운영자가 닫음): 아직 앉아 있던 사람의 칩을 가지고 나간 것으로 돌려 적는다 */
+  cashOutAll() {
+    if (this.phase !== 'playing' || this.isTournament || this.settings.game === 'omok') return;
+    for (const p of this.players) if (!p.isBot && ((p.riskIn || 0) > 0 || (p.riskIn == null && (p.totalBuyIn || 0) > 0))) this.cashOut(p, p.stack);
+  }
+  /** 이 아이디가 이 방에 칩을 들고 앉아 있나 (하루 한도 방만) → { code, chips } */
+  seatedChips(userId) {
+    if (!userId || !(this.wonPerChip() > 0) || this.phase !== 'playing' || this.isTournament) return null;
+    const p = this.players.find((x) => !x.isBot && !x.leaving && x.userId === userId);
+    if (!p || !((p.riskIn || 0) > 0 || (p.totalBuyIn || 0) > 0)) return null;
+    return { code: this.code, chips: Math.max(0, p.stack || 0), won: Math.round(Math.max(0, p.stack || 0) * this.wonPerChip()) };
+  }
   capMsg(p) {
     if (p && this.dailyLeft(p) - (p.pendingRebuy || 0) - (p.pendingAdd || 0) <= 0) return `오늘은 한 아이디당 ${WON_DAILY.toLocaleString()}원까지만 잃을 수 있어요 (모든 방 합계 · 딴 칩을 가지고 나가면 그만큼 다시 열려요 · 내일 0시에 새로 시작)`;
     return `한 사람당 최대 ${WON_CAP.toLocaleString()}원까지만 넣을 수 있어요 (시작 금액 + 리바인 + 칩 추가)`;
