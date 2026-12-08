@@ -2733,3 +2733,10 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .host-pick label{display:flex;align-items:center;gap:8px;padding:6px 4px;cursor:pointer;font-size:14px}
 .host-pick input{accent-color:#e9b949;width:18px;height:18px;flex:none}
 .host-pick small{font-size:12px}
+
+/* 다른 기기에서 하던 방 이어서 하기 */
+.my-rooms { display: flex; flex-direction: column; gap: 8px; border: 1px solid rgba(201, 164, 92, .55); }
+.my-room { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; background: rgba(201, 164, 92, .12); border: 1px solid rgba(201, 164, 92, .35); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.my-room .mr-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.my-room .mr-txt small { opacity: .8; }
+.my-room .btn { flex: none; pointer-events: none; }

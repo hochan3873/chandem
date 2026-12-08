@@ -478,6 +478,21 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       for (const x of rooms.values()) { const c = x.seatedChips ? x.seatedChips(id.user.id) : null; if (c) seated.push(c); }
       return { login: true, ...wonHistory.view(id.user.id), seated };
     }));
+    // 같은 아이디로 들어가 있는 방 (PC에서 하다가 폰으로 넘어가도 그 자리 그대로 이어서 하기)
+    r.get('/my-rooms', wrap(async (req) => {
+      const id = await who(req);
+      if (!id.user) return { login: false, rooms: [] };
+      await roomsReady;
+      const out = [];
+      for (const x of rooms.values()) {
+        const p = x.players.find((q) => q.userId === id.user.id && !q.isBot && !q.leaving && !q.kicked && q.token);
+        if (!p) continue;
+        const l = x.listing();
+        out.push({ code: x.code, game: l.game, phase: l.phase, practice: l.practice, tournament: l.tournament, hostName: l.hostName, players: l.players, role: p.role, stack: p.stack || 0, token: p.token, playerId: p.id, touchedAt: x.touchedAt || 0 });
+      }
+      out.sort((a, b) => b.touchedAt - a.touchedAt);
+      return { login: true, rooms: out.slice(0, 5).map(({ touchedAt, ...v }) => v) };
+    }));
     r.get('/won-today', wrap(async (req) => {
       const id = await who(req);
       if (!id.user) return { login: false, cap: WON_DAILY };
