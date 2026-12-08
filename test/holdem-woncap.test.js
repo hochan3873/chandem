@@ -297,3 +297,37 @@ test('순손실 한도: 어제 넣은 칩을 오늘 가지고 나가면 딴 만�
   assert.equal(daily.used('u2'), -30000);
   A.room.clearAllTimers();
 });
+
+test('들고 앉을 금액 고르기: 빅 블라인드 ~ 시작 칩(오늘 남은 한도) 사이 · 게임 중 관전자도 고르고 앉음 (사장님 12/08)', async () => {
+  const { createWonDaily } = require('../server/won-daily');
+  const daily = createWonDaily({ now: () => Date.UTC(2026, 11, 8, 3) });
+  const { room, ps } = wonRoom({ buyWon: 30000 });
+  room.daily = daily; ps.forEach((p, i) => { p.userId = 'u' + i; });
+  // 대기실: u1 은 1만 원만 들고 앉기로
+  assert.throws(() => room.setBuyIn(ps[1].id, 100), /빅 블라인드/);
+  room.setBuyIn(ps[1].id, 10000);
+  assert.deepEqual(room.viewFor(ps[1].id).me.sitPick.want, 10000);
+  room.setBuyIn(ps[2].id, 999999); // 시작 칩보다 크게 고르면 시작 칩 그대로
+  assert.equal(ps[2].buyWant, null);
+  // u0 은 오늘 4만 원을 이미 잃음 → 최대 1만 원
+  daily.add('u0', 40000);
+  assert.equal(room.viewFor(ps[0].id).me.sitPick.max, 10000);
+  room.start(ps[0].id);
+  assert.equal(ps[1].totalBuyIn, 10000);
+  assert.equal(ps[2].totalBuyIn, 30000);
+  assert.equal(ps[0].totalBuyIn, 10000);
+  assert.equal(daily.used('u1'), 10000);
+  // 이미 넣고 하는 중이면 리바인으로
+  assert.throws(() => room.setBuyIn(ps[1].id, 5000), /리바인/);
+  // 게임 중에 들어온 관전자: 금액을 고르고 앉음
+  const { player: q } = room.join({ name: 'Q', user: member('u9'), spectator: true });
+  room.connect(q.id); q.userId = 'u9';
+  if (q.role === 'player') room.setRole(q.id, true);
+  assert.equal(room.viewFor(q.id).me.sitPick.open, true);
+  room.setBuyIn(q.id, 7000);
+  room.setRole(q.id, false);
+  assert.equal(q.role, 'player');
+  assert.equal(q.totalBuyIn, 7000);
+  assert.equal(daily.used('u9'), 7000);
+  room.clearAllTimers();
+});

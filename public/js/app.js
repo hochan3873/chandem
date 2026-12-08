@@ -1886,7 +1886,49 @@ function lobbyCapHTML(st) {
   if (!st.room.needLogin || !st.me) return '';
   const w = st.me.won;
   if (!w || w.dayLeft == null) return `<section class="panel lobby-cap warn"><b>🔒 친구 방은 로그인해야 앉을 수 있어요</b><small>로그인하면 바로 앉을 수 있어요 · 그 전엔 관전만</small>${S.user ? '' : '<div class="row"><button class="btn btn-sm btn-gold" data-nudge="login">로그인</button><button class="btn btn-sm btn-outline" data-nudge="quick">바로 시작</button></div>'}</section>`;
-  return `<button type="button" class="panel lobby-cap" id="lobby-cap"><b>오늘 남은 한도 ${fmt(w.dayLeft)}원</b><small>${wonNetText(w.dayUsed, w.dailyCap)} (모든 방 합계) · 눌러서 자세히</small></button>`;
+  return `<button type="button" class="panel lobby-cap" id="lobby-cap"><b>오늘 남은 한도 ${fmt(w.dayLeft)}원</b><small>${wonNetText(w.dayUsed, w.dailyCap)} (모든 방 합계) · 눌러서 자세히</small></button>${buyPickBtnHTML(st)}`;
+}
+/** 들고 앉을 금액 버튼 (친구 방 · 아직 이번 게임에 안 넣었을 때) */
+function buyPickBtnHTML(st) {
+  const k = st.me && st.me.sitPick;
+  if (!k || !k.open || !k.max) return '';
+  return `<button type="button" class="panel lobby-cap lobby-buy" data-buy-pick><b>들고 앉을 돈 ${fmt(k.now)}${k.unit}${k.now < k.start ? ` <small>(시작 ${fmt(k.start)})</small>` : ''}</b><small>눌러서 ${fmt(k.min)}~${fmt(k.max)}${k.unit} 중에서 바꾸기</small></button>`;
+}
+/** 들고 앉을 금액 고르기 창 · then: 정한 뒤 할 일 (예: 자리에 앉기) */
+function openBuyPick(st, then) {
+  const k = st.me && st.me.sitPick;
+  if (!k || !k.max) { if (then) then(); return; }
+  const hi = k.max; const lo = Math.min(k.min, hi);
+  const step = k.unit === '원' && hi >= 1000 && lo % 1000 === 0 ? 1000 : Math.max(1, 10 ** Math.max(0, Math.floor(Math.log10(hi)) - 2));
+  const snap = (v) => Math.min(hi, lo + Math.round((v - lo) / step) * step);
+  const start = Math.min(hi, Math.max(lo, k.now || hi));
+  const quick = [...new Set([lo, snap(hi / 4), snap(hi / 2), hi])].filter((v) => v >= lo && v <= hi);
+  openModal('들고 앉을 돈', `<div class="rebuy-pick">
+    <p class="muted small">이번 게임에 들고 앉을 금액을 골라요 · 최대 ${fmt(hi)}${k.unit}${hi < k.start ? ' (오늘 남은 한도만큼)' : ''} · 최소 ${fmt(lo)}${k.unit} (빅 블라인드)</p>
+    <div class="rp-amt"><b id="bp-v">${fmt(start)}</b> ${k.unit}</div>
+    <input type="range" id="bp-r" min="${lo}" max="${hi}" step="${step}" value="${start}">
+    <div class="rp-quick">${quick.map((v) => `<button type="button" class="btn btn-sm btn-outline" data-bp="${v}">${fmt(v)}</button>`).join('')}</div>
+    <p class="muted tiny">게임이 시작되면 이 금액이 바이인이 돼요 · 칩이 모자라면 게임 중에 리바인·칩 추가로 더 넣을 수 있어요</p>
+    <button class="btn btn-gold btn-lg" id="bp-go" type="button">${then ? '이 금액으로 앉기' : '이 금액으로 정하기'}</button></div>`, (b) => {
+    const r = b.querySelector('#bp-r'); const v = b.querySelector('#bp-v');
+    const set = (x) => { r.value = x; v.textContent = fmt(Number(r.value)); };
+    set(start);
+    r.oninput = () => set(r.value);
+    b.querySelectorAll('[data-bp]').forEach((q) => { q.onclick = () => set(q.dataset.bp); });
+    b.querySelector('#bp-go').onclick = async () => {
+      const n = Number(r.value) >= hi ? hi : Number(r.value);
+      const res = await emit('lobby:buyin', { chips: n >= k.start ? k.start : n });
+      if (!res.ok) return;
+      closeModal();
+      if (then) then(); else toast(`들고 앉을 돈을 ${fmt(res.buyIn)}${k.unit}로 정했어요`, 'ok');
+    };
+  });
+}
+/** 게임 중에 관전하다 앉을 때: 금액을 고를 수 있으면 먼저 고르고 앉는다 */
+function pickThenSit(st, sit) {
+  const k = st.me && st.me.sitPick;
+  if (st.room.phase === 'playing' && st.me && st.me.role === 'spectator' && k && k.open && k.max > k.min) return openBuyPick(st, sit);
+  return sit();
 }
 function guestNudgeHTML(st, compact = false) {
   if (!st || (S.info && S.info.accounts === false)) return '';
@@ -3233,6 +3275,7 @@ function renderLobby() {
   bindCommon();
   const lcap = $app.querySelector('#lobby-cap');
   if (lcap) lcap.onclick = () => openCapModal();
+  $app.querySelectorAll('[data-buy-pick]').forEach((b) => { b.onclick = () => openBuyPick(S.state); });
   const cp = $app.querySelector('#settle-copy');
   const sl = $app.querySelector('#settle-log');
   if (sl) sl.onclick = () => openHistory('hands');
@@ -4200,12 +4243,16 @@ document.addEventListener('click', async (e) => {
   const lobby = st.room.phase === 'lobby';
   const move = !lobby && st.me && st.me.role === 'player' && !st.room.tournament; // 게임 중 앉은 사람: 자리 옮기기(메뉴의 자리 지도)
   if (!lobby && !move && !canSitNow(st)) { toast(st.me && st.me.role === 'player' ? `${Number(b.dataset.sit) + 1}번 빈자리예요 · 자리는 대기실에서 옮길 수 있어요` : '지금은 앉을 수 없어요 (늦은 참가 시간이 끝났어요)', 'info'); return; }
+  if (!lobby && !move) { pickThenSit(st, () => sitAt(b, lobby, move)); return; }
+  sitAt(b, lobby, move);
+});
+async function sitAt(b, lobby, move) {
   const r = await emit('lobby:seat', { seat: Number(b.dataset.sit) });
   if (move && r.ok) { closeModal(); toast(r.next ? `다음 판부터 ${Number(b.dataset.sit) + 1}번 자리로 옮겨요` : `${Number(b.dataset.sit) + 1}번 자리로 옮겼어요`, 'ok'); }
   else if (r.ok && r.requested) toast('방장에게 자리 요청을 보냈어요. 수락되면 다음 판부터 참가해요', 'ok');
   else if (r.ok && !lobby) toast(`${Number(b.dataset.sit) + 1}번 자리에 앉았어요 · 다음 판부터 참가해요`, 'ok');
   if (r.ok) sound.play('chips');
-});
+}
 function myHandName(cards, h) {
   if (!cards || !h || h.game === 'seotda' || cards[0] === '??') return '';
   const all = cards.concat(h.board || []);
@@ -4480,7 +4527,7 @@ function renderMe(st) {
       ${waitingSeat ? '' : `<button class="btn btn-sm btn-outline" id="sit-btn">${st.room.phase === 'playing' ? '자리 요청하기' : '참가자로 앉기'}</button>`}</div>
       <button class="emote-fab" id="emote-btn" aria-label="감정 표현 보내기">표정</button><button class="chat-fab" id="chat-btn" aria-label="채팅">채팅<span class="dot" hidden></span></button>`;
     const sit = el.querySelector('#sit-btn');
-    if (sit) sit.onclick = async () => { const r = await emit('lobby:role', { spectator: false }); if (r.ok && r.requested) toast('방장에게 자리 요청을 보냈어요. 수락되면 다음 판부터 참가해요', 'ok'); };
+    if (sit) sit.onclick = () => pickThenSit(st, async () => { const r = await emit('lobby:role', { spectator: false }); if (r.ok && r.requested) toast('방장에게 자리 요청을 보냈어요. 수락되면 다음 판부터 참가해요', 'ok'); });
     syncChatFab();
     return;
   }
@@ -5026,7 +5073,7 @@ function openMenuModal() {
         if (m === 'unmute') { S.muted.clear(); LS.set('chandem:muted', []); syncChatMini(); toast('가린 채팅을 다시 보여 줘요', 'ok'); }
         if (m === 'sitin') await emit('game:sitin');
         if (m === 'sitout') await emit('game:sitout');
-        if (m === 'role') await emit('lobby:role', { spectator: me.role === 'player' });
+        if (m === 'role') { if (me.role === 'spectator') { closeModal(); pickThenSit(st, () => emit('lobby:role', { spectator: false })); return; } await emit('lobby:role', { spectator: true }); }
         if (m === 'end') { if (!confirm(st.room.settings.mode === 'tournament' ? '게임을 끝내고 대기실로 돌아갈까요?' : '게임을 끝내고 정산할까요? (모두 대기실로 돌아가 정산표를 봐요)')) return; const r = await emit('host:end'); if (r && r.scheduled) toast('이번 판이 끝나면 게임을 끝내고 정산할게요', 'info'); }
         if (m === 'leave') { await leaveRoom(); return; }
         if (m === 'blinds') { openBlindsModal(st); return; }
