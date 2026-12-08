@@ -2305,17 +2305,45 @@ function tourneyEffects(st) {
     S.tourneyShown = tn.result.at;
     S.lastLevel = 0;
     if (!fresh) return;
-    const medal = ['', '', ''];
-    const meId = st.me && st.me.id;
-    const pz = st.room.settings.prizes || [];
-    const last = tn.result.ranking.length;
-    const prizeOf = (place) => (place <= 3 && pz[place - 1]) || (place === last && place > 1 && pz[3]) || ''; // 꼴찌 벌칙은 맨 마지막 순위에
-    openModal('토너먼트 결과', `
-      <ol class="rank-list">${tn.result.ranking.map((r) => `<li class="${r.id === meId ? 'is-me' : ''}"><span class="rank-medal">${medal[r.place - 1] || r.place + '위'}</span><b>${esc(r.name)}</b>${r.id === meId ? ' <span class="muted small">(나)</span>' : ''}${prizeOf(r.place) ? `<span class="rank-prize">${esc(prizeOf(r.place))}</span>` : ''}</li>`).join('')}</ol>
-      <button class="btn btn-gold btn-lg" data-close>확인</button>`);
+    openTourneyResult(st);
     sound.play('fanfare');
+    const meId = st.me && st.me.id;
     if (tn.result.ranking[0] && tn.result.ranking[0].id === meId) { coinRain(70); sound.play('coins'); }
   }
+}
+// 토너먼트 결과: 순위 · 상품 · 리바인 횟수 (끝나고 누가 몇 번 리바인했는지 확인용 — 대기실에서 다시 볼 수 있음)
+function tourneyPrizeOf(st, res) {
+  const pz = st.room.settings.prizes || [];
+  const last = res.ranking.length;
+  return (place) => (place <= 3 && pz[place - 1]) || (place === last && place > 1 && pz[3]) || ''; // 꼴찌 벌칙은 맨 마지막 순위에
+}
+function tourneyResultHTML(st, res) {
+  const medal = ['', '', ''];
+  const meId = st.me && st.me.id;
+  const prizeOf = tourneyPrizeOf(st, res);
+  const rb = res.ranking.filter((r) => r.rebuys > 0);
+  const total = rb.reduce((a, r) => a + r.rebuys, 0);
+  const showRb = res.rebuyOn || total > 0;
+  return `
+      <ol class="rank-list">${res.ranking.map((r) => `<li class="${r.id === meId ? 'is-me' : ''}"><span class="rank-medal">${medal[r.place - 1] || r.place + '위'}</span><b>${esc(r.name)}</b>${r.id === meId ? ' <span class="muted small">(나)</span>' : ''}${showRb ? `<span class="rank-rebuy ${r.rebuys ? 'on' : ''}">${r.rebuys ? `리바인 ${r.rebuys}번` : '리바인 없음'}</span>` : ''}${prizeOf(r.place) ? `<span class="rank-prize">${esc(prizeOf(r.place))}</span>` : ''}</li>`).join('')}</ol>
+      ${showRb ? `<div class="rebuy-sum">${total ? `<b>리바인 합계 ${total}번</b> · ${rb.map((r) => `${esc(r.name)} ${r.rebuys}번`).join(' · ')}` : '리바인한 사람이 없어요'}</div>` : ''}`;
+}
+function tourneyResultText(st, res) {
+  const prizeOf = tourneyPrizeOf(st, res);
+  const lines = [`[찬덤 토너먼트 결과] ${res.ranking.length}명`];
+  for (const r of res.ranking) lines.push(`${r.place}위 ${r.name}${r.rebuys ? ` · 리바인 ${r.rebuys}번` : ''}${prizeOf(r.place) ? ` · ${prizeOf(r.place)}` : ''}`);
+  const total = res.ranking.reduce((a, r) => a + (r.rebuys || 0), 0);
+  if (res.rebuyOn || total) lines.push(`리바인 합계 ${total}번`);
+  return lines.join('\n');
+}
+function openTourneyResult(st) {
+  const res = st.room.tournament && st.room.tournament.result;
+  if (!res) return;
+  openModal('토너먼트 결과', `${tourneyResultHTML(st, res)}
+      <div class="row-btns"><button class="btn btn-outline" id="tr-copy">결과 복사하기</button><button class="btn btn-gold btn-lg" data-close>확인</button></div>`, (b) => {
+    const c = b.querySelector('#tr-copy');
+    if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(tourneyResultText(st, res)); toast('결과를 복사했어요 · 단톡방에 붙여 넣어 보세요', 'ok'); } catch { toast('복사하지 못했어요', 'error'); } };
+  });
 }
 
 function processEvents(st, first) {
@@ -3316,6 +3344,7 @@ function renderLobby() {
     </header>
     ${guestNudgeHTML(st)}
     ${st.room.settlement && st.room.needLogin ? settlementHTML(st.room.settlement, isHost) : ''}
+    ${st.room.tournament && st.room.tournament.result ? `<section class="panel tr-last"><div class="sec-head"><h2 class="sec-title">지난 토너먼트 결과</h2><small class="muted">${hhmm(st.room.tournament.result.at)}</small></div>${tourneyResultHTML(st, st.room.tournament.result)}<button class="btn btn-outline btn-sm" id="tr-open">크게 보기 · 복사</button></section>` : ''}
     ${lobbyCapHTML(st)}
     <section class="panel">
       <h2 class="sec-title">친구 초대</h2>
@@ -3357,6 +3386,8 @@ function renderLobby() {
   const lcap = $app.querySelector('#lobby-cap');
   if (lcap) lcap.onclick = () => openCapModal();
   $app.querySelectorAll('[data-buy-pick]').forEach((b) => { b.onclick = () => openBuyPick(S.state); });
+  const tro = $app.querySelector('#tr-open');
+  if (tro) tro.onclick = () => openTourneyResult(st);
   const cp = $app.querySelector('#settle-copy');
   const sl = $app.querySelector('#settle-log');
   if (sl) sl.onclick = () => openHistory('hands');

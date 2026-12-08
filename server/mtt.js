@@ -154,7 +154,10 @@ function createMtt({ rooms, makeTable, onMoved }) {
     return t;
   }
 
-  return { split, beforeHand, out, aliveElsewhere, info, pause, placeLate, groupOf, mainOf };
+  /** 이 토너먼트의 모든 테이블 (여러 테이블이 아니면 그 방 하나) */
+  function tablesFor(room) { const g = groupOf(room); return g ? tablesOf(g) : [room]; }
+
+  return { split, beforeHand, out, aliveElsewhere, info, pause, placeLate, groupOf, mainOf, tablesFor };
 }
 
 module.exports = { createMtt };
