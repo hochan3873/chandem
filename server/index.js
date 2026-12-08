@@ -45,7 +45,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   // 공지 · 출석 · 계정 관리 · 건의함 · 점검 모드 (server/site.js)
   const site = createSite({ acct, file: dataFile ? path.join(path.dirname(dataFile), 'site.json') : null, now });
   // 찬덤 홀덤: 지갑 · 연습 테이블 · 실력 티어 (server/holdem-pro.js)
-  const pro = createHoldemPro({ kv: { get: (k) => site.store.getKv(k), set: (k, v) => site.store.setKv(k, v) }, now });
+  const pro = createHoldemPro({ kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) }, now });
   // 실제 돈 방 하루 상한: 한 아이디가 하루(한국 날짜)에 넣는 돈 5만 원 · 모든 방 합산 (server/won-daily.js)
   const wonDaily = createWonDaily({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // 실제 돈 기록: 앉았다 일어날 때마다 넣은 돈 · 가지고 나간 돈 (아이디별 · server/won-history.js)
@@ -299,6 +299,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   // ── 배포 때 겹치는 두 서버: 새 서버가 켜지면 저장소에 서버 번호를 적는다 ──
   // 예전 서버는 꺼질 때 이 번호가 자기 것이 아니면 마지막 저장을 건너뛴다 (새 서버가 이미 읽어 간 뒤라 옛 값으로 덮기만 함).
   // 새 서버는 켜지고 45초 · 2분 · 5분 뒤에 자기 상태를 한 번 더 저장한다 (예전 서버가 그 사이 덮어쓴 것을 되돌림).
+  // 친구 기록(토너먼트 · 일반 게임)은 저장할 때마다 저장소 것과 합치므로, 다시 저장하면 예전 서버가 남긴 기록도 함께 남는다.
+  // kv 에 저장하는 새 상태를 만들면 아래 다시 저장 목록에도 넣을 것.
   const bootId = require('crypto').randomUUID();
   let bootOk = false;
   const kvRaw = { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) };
@@ -308,32 +310,43 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     if (!bootGuard || !bootOk) return true;
     try { const v = await kvRaw.get('bootId'); return !(v && v.id && v.id !== bootId); } catch (e) { return true; }
   }
+  /** 배포 뒤 다시 저장 (켜지고 45초 · 2분 · 5분 뒤) */
+  async function reflush() {
+    const step = async (name, fn) => { try { await fn(); } catch (e) { console.error(`[boot] 다시 저장 실패 (${name}):`, e.message); } };
+    // 합쳐서 저장하는 것: 새 서버가 또 켜졌어도 해도 됨
+    await step('토너먼트 기록', async () => { await tourneyHistory.ready; await tourneyHistory.flush(); });
+    await step('일반 게임 기록', async () => { await cashHistory.ready; await cashHistory.flush(); });
+    try {
+      await Promise.all([roomsReady, wonDaily.ready, wonHistory.ready, pro.ready]);
+      if (!(await stillMine())) return;
+    } catch (e) { console.error('[boot] 다시 저장 실패:', e.message); return; }
+    if (roomsLoadOk && (pool || dataFile)) await step('방', () => saveNow());
+    if (wonDaily.loadOk()) await step('하루 한도 장부', () => wonDaily.flush());
+    if (wonHistory.loadOk()) await step('실제 돈 기록', () => wonHistory.flush());
+    await step('홀덤 지갑', () => pro.sync());
+  }
   const reflushTimers = [];
   if (bootGuard) {
     for (const ms of [45e3, 120e3, 300e3]) {
-      const t = setTimeout(async () => {
-        try {
-          await Promise.all([roomsReady, wonDaily.ready, wonHistory.ready]);
-          if (!(await stillMine())) return;
-          if (roomsLoadOk && (pool || dataFile)) await saveNow();
-          if (wonDaily.loadOk()) await wonDaily.flush();
-          if (wonHistory.loadOk()) await wonHistory.flush();
-        } catch (e) { console.error('[boot] 다시 저장 실패:', e.message); }
-      }, ms);
+      const t = setTimeout(reflush, ms);
       if (t.unref) t.unref();
       reflushTimers.push(t);
     }
   }
 
-  /** 꺼지기 직전(배포): 알리고 · 마지막으로 저장 (새 서버가 이미 켜져 있으면 저장은 건너뜀) */
+  /** 꺼지기 직전(배포): 알리고 · 마지막으로 저장 (새 서버가 이미 켜져 있으면 방 · 장부 · 지갑 저장은 건너뜀) */
   async function shutdown() {
     try { io.emit('server:restarting', { message: '🔧 서버 업데이트 중 — 잠시 후 자동으로 돌아와요' }); } catch {}
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-    if (!(await stillMine())) { console.log('[boot] 새 서버가 이미 켜져 있어서 마지막 저장은 건너뜀 (새 서버 장부를 옛 값으로 덮지 않게)'); return; }
-    await saveNow();
-    try { await pro.flush(); } catch {}
-    try { await wonDaily.flush(); } catch {}
-    try { await wonHistory.flush(); } catch {}
+    if (!(await stillMine())) {
+      console.log('[boot] 새 서버가 이미 켜져 있어서 방 · 장부 · 지갑 마지막 저장은 건너뜀 (새 서버 값을 옛 값으로 덮지 않게)');
+    } else {
+      try { await saveNow(); } catch (e) { console.error('[shutdown] 방 저장 실패:', e.message); }
+      try { await pro.flush(); } catch {}
+      try { await wonDaily.flush(); } catch {}
+      try { await wonHistory.flush(); } catch {}
+    }
+    // 친구 기록(토너먼트 · 일반 게임)은 저장소 것과 합쳐서 저장하므로 새 서버가 켜져 있어도 저장한다 (방금 끝난 게임이 빠지지 않게)
     try { await tourneyHistory.flush(); } catch {}
     try { await cashHistory.flush(); } catch {}
   }
@@ -1081,7 +1094,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
 
   return {
     app, server, io, rooms, accounts: acct, site, wonDaily, wonHistory, tourneyHistory, cashHistory, fixWonLedger, lbPvp, push, get rankings() { return rankings; },
-    saveNow, shutdown, roomsReady: () => roomsReady, wonBound, bootId,
+    saveNow, shutdown, reflush, pro, roomsReady: () => roomsReady, wonBound, bootId,
     listen: () => new Promise((resolve) => server.listen(port, '0.0.0.0', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => {
       if (periodic) clearInterval(periodic);

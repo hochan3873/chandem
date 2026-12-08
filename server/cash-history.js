@@ -2,7 +2,9 @@
 // 친구 일반 게임 기록: '방 만들기'로 만든 일반 게임이 끝날 때마다(게임 끝내기 · 정해 둔 시간/판 수 · 모두 나가서 방이 닫힘)
 // 정산표 내용(누가 얼마 넣고 얼마 가지고 나갔나 · 리바인 · 누가 누구에게 얼마)을 남긴다 (정기전 · 연습 · AI 연습은 뺌).
 // 같이 한 사람 · 방 만든 사람이 '기록 → 친구 순위'에서 지난 게임과 순위 · 승률을 본다.
-// 사이트 저장소(kv)에 'cashHistory' 로 저장.
+// 사이트 저장소(kv)에 'cashHistory' 로 저장 — 저장할 때마다 저장소 것과 합침 (배포 때 두 서버가 서로 지우지 않게 · server/kv-list.js).
+
+const { createKvList } = require('./kv-list');
 
 const KEEP = 600; // 전체에서 최근 몇 개까지
 
@@ -10,24 +12,14 @@ const keyOf = (r) => (r.uid ? 'u:' + r.uid : 'g:' + r.name);
 const chipsOf = (v) => Math.max(0, Math.round(Number(v) || 0));
 
 function createCashHistory({ now = Date.now, kv = null } = {}) {
-  let list = []; // 최근 것이 앞
-  let timer = null;
-  const write = () => (kv ? Promise.resolve(kv.set('cashHistory', { list })).catch(() => {}) : Promise.resolve());
-  const save = () => {
-    if (!kv || timer) return;
-    timer = setTimeout(() => { timer = null; write(); }, 1500);
-    if (timer.unref) timer.unref();
-  };
-  const ready = kv ? Promise.resolve().then(() => kv.get('cashHistory')).then((v) => {
-    if (v && Array.isArray(v.list)) { const have = new Set(list.map((x) => x.id)); list = [...list, ...v.list.filter((x) => x && !have.has(x.id))]; }
-  }).catch(() => {}) : Promise.resolve();
+  const store = createKvList({ kv, key: 'cashHistory', keep: KEEP });
 
   const canSee = (e, userId) => !!userId && (e.by === userId || e.rows.some((r) => r.uid === userId));
   /** 원으로 (게임머니 방이면 0) */
   const wonOf = (e, chips) => (e.rate > 0 ? Math.round(chips * e.rate) : 0);
 
   return {
-    ready,
+    ready: store.ready,
     /**
      * 일반 게임 끝 기록
      * @param e { code, at, game, by(만든 사람 아이디), hostName, hands, rate(칩 1개 = 몇 원 · 게임머니면 0), bots,
@@ -41,7 +33,7 @@ function createCashHistory({ now = Date.now, kv = null } = {}) {
       if (rows.length < 2) return null; // 사람이 둘 이상일 때만
       if (!rows.some((r) => r.out !== r.in)) return null; // 아무도 따거나 잃지 않음 = 판을 안 함
       const id = `${e.code}-${e.at}`;
-      if (list.some((x) => x.id === id)) return null;
+      if (store.has(id)) return null;
       const rate = Number(e.rate) > 0 ? Number(e.rate) : 0;
       const ent = {
         id, at: e.at || now(), code: e.code || '', game: e.game || 'holdem', by: e.by || null, hostName: String(e.hostName || '').slice(0, 20),
@@ -49,15 +41,13 @@ function createCashHistory({ now = Date.now, kv = null } = {}) {
         transfers: (Array.isArray(e.transfers) ? e.transfers : []).slice(0, 40).map((t) => ({ from: String(t.from || '?').slice(0, 20), to: String(t.to || '?').slice(0, 20), chips: chipsOf(t.chips) })),
       };
       if (e.bots) ent.bots = true;
-      list.unshift(ent);
-      if (list.length > KEEP) list.length = KEEP;
-      save();
+      store.add(ent);
       return ent;
     },
     /** 사람별 합계 (내가 같이 했거나 만든 게임만): key → { name, me, n(게임 수), wins(딴 게임), money(실제 돈 게임 수), net(실제 돈 손익 · 원), best, last } */
     stats(userId) {
       const board = new Map();
-      for (const e of list) {
+      for (const e of store.list) {
         if (!canSee(e, userId)) continue;
         for (const r of e.rows) {
           const k = keyOf(r);
@@ -77,7 +67,7 @@ function createCashHistory({ now = Date.now, kv = null } = {}) {
     },
     /** 한 아이디가 볼 수 있는 최근 게임 (아이디는 화면에 보내지 않음) */
     view(userId, limit = 30) {
-      const mine = list.filter((e) => canSee(e, userId));
+      const mine = store.list.filter((e) => canSee(e, userId));
       return {
         count: mine.length,
         recent: mine.slice(0, limit).map((e) => ({
@@ -86,7 +76,8 @@ function createCashHistory({ now = Date.now, kv = null } = {}) {
         })),
       };
     },
-    async flush() { if (timer) { clearTimeout(timer); timer = null; } await write(); },
+    /** 바로 저장 (저장소와 합쳐서) */
+    flush: () => store.flush(),
   };
 }
 
