@@ -731,6 +731,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
           return;
         }
         bind(room, p.id);
+        // 다시 연결한 방이 지금 있는 방 → 다른 친구 방에 칩을 들고 남아 있으면 나와서 돌려 적음 (고치기 전에 옮긴 사람도)
+        if (p.userId && !room.practice && !room.isTournament) leaveOtherRooms({ id: p.userId }, room.code);
         broadcast(room);
         reply(ack, { ok: true, playerId: p.id, code: room.code });
       } catch (e) { fail(ack, e); }
