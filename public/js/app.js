@@ -3571,10 +3571,17 @@ function openExitMenu() {
   const canWatch = me && me.role === 'player' && !st.room.practice;
   // 토너먼트 중(칩이 남은 사람): 관전 대신 '자리 비우기'(칩 그대로) · 나가면 기권
   const inTourney = !!(st.room.tournament && st.room.tournament.running && me && me.role === 'player' && (me.stack || 0) > 0);
+  // 방장이 나갈 때: 방장을 넘길 사람 고르기 (안 고르면 자동 — 앉아 있는 사람 중 먼저 들어온 사람)
+  const heirs = me && me.isHost && !st.room.practice ? st.players.filter((p) => p.id !== me.id && !p.isBot && !p.leaving).sort((a, b) => (b.connected ? 1 : 0) - (a.connected ? 1 : 0)) : [];
+  const heirHTML = heirs.length ? `<div class="host-pick"><b>👑 방장을 누구에게 넘길까요?</b>
+      <label><input type="radio" name="heir" value="" checked><span>자동으로 <small class="muted">(앉아 있는 사람 중 먼저 들어온 사람)</small></span></label>
+      ${heirs.map((p) => `<label><input type="radio" name="heir" value="${esc(p.id)}"><span>${esc(p.name)}${p.role === 'player' ? '' : ' <small class="muted">(관전)</small>'}${p.connected ? '' : ' <small class="muted">(연결 끊김)</small>'}</span></label>`).join('')}
+      <small class="muted">방 나가기 · 메인으로를 누를 때 넘겨요. 관전으로 남으면 방장 그대로예요.</small></div>` : '';
   openModal('게임을 나가시겠습니까?', `
     <p class="muted small">${inHand ? '진행 중인 판은 다이(폴드) 처리돼요. ' : ''}${st.room.practice ? '연습 방은 나가면 사라져요.' : inTourney ? '<b style="color:#ff8a7a">토너먼트 중에 방을 나가면 기권이에요.</b> 칩이 사라지고 지금 순위로 기록돼요. 잠깐 자리를 뜨는 거면 ‘자리 비우기’를 눌러 주세요.' : '방을 나가도 초대 링크로 다시 들어올 수 있어요.'}</p>
     <div class="stack">
       ${canWatch ? (inTourney ? '<button class="btn btn-gold" data-act="watch">자리 비우기 <small class="muted">(칩 그대로 · 차례엔 자동 체크/다이)</small></button>' : '<button class="btn btn-outline" data-act="watch">관전으로 남기 <small class="muted">(자리만 비우고 구경)</small></button>') : ''}
+      ${heirHTML}
       <button class="btn btn-gold" data-act="lobby">방 나가기 → ${GAME_INFO[g].name} 대기 화면</button>
       <button class="btn btn-ghost" data-act="home">메인으로</button>
       <button class="btn btn-ghost" data-act="stay">계속 있을게요</button>
@@ -3583,6 +3590,8 @@ function openExitMenu() {
     const w = body.querySelector('[data-act="watch"]');
     if (w) w.onclick = async () => { const r = await emit('lobby:role', { spectator: true }); if (r.ok) { closeModal(); toast(r.sittingOut ? '자리 비움 · 돌아오면 ‘자리로 돌아가기’를 눌러 주세요' : r.later ? '이번 판은 다이, 다음 판부터 관전해요' : '관전으로 바꿨어요. 언제든 다시 앉을 수 있어요', 'ok'); } };
     const out = async (toLobby) => {
+      const heir = body.querySelector('input[name="heir"]:checked');
+      if (heir && heir.value) await emit('host:transfer', { id: heir.value }); // 고른 사람에게 방장을 넘기고 나감
       await emit('room:leave');
       LS.del(sessKey(S.code));
       S.session = null; S.state = null; S.code = null;
