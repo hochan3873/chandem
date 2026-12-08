@@ -402,7 +402,7 @@ const TABS = [['notices', '공지'], ['users', '유저'], ['rooms', '방'], ['fe
 const ACTIONS = {
   'notice.create': '공지 작성', 'notice.update': '공지 수정', 'notice.delete': '공지 삭제', 'maintenance.on': '점검 켬', 'maintenance.off': '점검 끔',
   'user.password_reset': '비밀번호 초기화', 'user.ban': '이용 정지', 'user.unban': '정지 해제', 'user.nickname': '닉네임 변경', 'user.coins': '코인 조정',
-  'user.reset_stats': '전적 초기화', 'room.close': '방 닫기', 'room.kick': '내보내기', 'feedback.done': '건의 처리', 'feedback.delete': '건의 삭제',
+  'user.reset_stats': '전적 초기화', 'user.won_fix': '한도 장부 바로잡기', 'room.close': '방 닫기', 'room.kick': '내보내기', 'feedback.done': '건의 처리', 'feedback.delete': '건의 삭제',
 };
 const CAT_NAME = { bug: '버그', idea: '건의', game: '밸런스', etc: '기타', pwreset: '비밀번호 초기화 요청' };
 const GAME_NAME = { holdem: '♠ 홀덤', seotda: '섯다', omok: '오목', langbang: '랑방', site: '전체' };
@@ -521,6 +521,7 @@ async function adUserDetail(username) {
       <span>출석</span><b>${u.checkin.streak}일 연속 · 누적 ${fmt(u.checkin.total)}일${u.checkin.claimed ? ' · 오늘 ✓' : ''}</b>
       <span>토너</span><b>${fmt(g(s.tourney).played)}회 · 우승 ${fmt(g(s.tourney).wins)}</b>
     </div>
+    <div id="ad-won"><p class="muted small">💸 오늘 실제 돈 한도 불러오는 중…</p></div>
     <div class="ad-actions">
       <form class="row" id="ad-coin"><input class="input grow" name="delta" type="number" inputmode="numeric" placeholder="코인 (+지급 / −회수)" required><button class="btn btn-gold">적용</button></form>
       <form class="row" id="ad-nick"><input class="input grow" name="nickname" maxlength="10" placeholder="새 닉네임" required><button class="btn btn-outline">닉네임 변경</button></form>
@@ -560,6 +561,38 @@ async function adUserDetail(username) {
     if (!confirm(`${u.nickname}님의 홀덤·섯다·오목·토너먼트 전적을 처음으로 되돌릴까요?`)) return;
     if (failed(await admin.post(`/users/${encodeURIComponent(u.username)}/reset-stats`))) return;
     C.toast('전적을 초기화했어요', 'ok'); adUserDetail(u.username);
+  };
+  adWon(u);
+}
+
+// 💸 오늘 실제 돈 한도 장부 (유저 상세 안) — 장부가 기록(넣은 돈 − 가지고 나간 돈) + 지금 앉아 있는 칩보다 크면 잘못 남은 것 → 낮추기 버튼
+async function adWon(u) {
+  const box = document.getElementById('ad-won');
+  if (!box) return;
+  const r = await admin.get(`/users/${encodeURIComponent(u.username)}/won`);
+  if (!box.isConnected) return;
+  if (!r.ok) { box.innerHTML = `<p class="muted small">💸 실제 돈 한도: ${esc(r.message || '못 불러왔어요')}</p>`; return; }
+  const w = r.won;
+  const h = w.history || {};
+  const seated = (w.seated || []).map((c) => `${esc(c.code)} 방 칩 ${fmt(c.chips)} (${fmt(c.won)}원)`).join(' · ');
+  const off = w.stored - w.bound > 100;
+  box.innerHTML = `
+    <h3 class="sub-title">💸 오늘 실제 돈 한도 <small class="muted">${esc(w.day)} · 하루 ${fmt(w.cap)}원</small></h3>
+    <div class="ad-grid">
+      <span>장부</span><b>${fmt(w.stored)}원 씀 · 남은 한도 ${fmt(w.left)}원</b>
+      <span>오늘 기록</span><b>넣은 돈 ${fmt(h.in || 0)} · 가지고 나간 돈 ${fmt(h.out || 0)} (${fmt(h.n || 0)}번)</b>
+      <span>앉아 있는 방</span><b>${seated || '없음'}</b>
+      <span>기록상 최대</span><b>${fmt(w.bound)}원${off ? ' <span class="badge badge-warn">장부가 더 큼</span>' : ' ✓ 맞음'}</b>
+    </div>
+    ${(w.heals || []).length ? `<p class="muted tiny">자동으로 바로잡은 내역: ${w.heals.map((x) => `${fmtDate(x.at)} ${fmt(x.before)} → ${fmt(x.after)}원`).join(' · ')}</p>` : ''}
+    ${off ? `<button class="btn btn-gold" id="ad-wonfix">기록에 맞춰 ${fmt(w.bound)}원으로 낮추기</button>` : ''}
+    <p class="muted tiny">장부 = 오늘 순손실 (넣은 돈 − 가지고 나간 돈, 모든 방 합계). '기록상 최대'보다 장부가 크면 잘못 남은 거라 낮춰도 돼요 (올리지는 않아요).</p>`;
+  const fix = box.querySelector('#ad-wonfix');
+  if (fix) fix.onclick = async () => {
+    if (!confirm(`${u.nickname}님의 오늘 한도 장부를 ${fmt(w.stored)}원 → ${fmt(w.bound)}원으로 낮출까요?`)) return;
+    const res = await admin.post(`/users/${encodeURIComponent(u.username)}/won-fix`);
+    if (failed(res)) return;
+    C.toast(`장부를 바로잡았어요 · 남은 한도 ${fmt(res.won.left)}원`, 'ok'); adWon(u);
   };
 }
 

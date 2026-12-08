@@ -1783,7 +1783,6 @@ class Room {
   spend(p, chips) {
     const r = this.wonPerChip();
     if (!(r && p && !p.isBot && p.userId && this.daily && chips > 0)) return;
-    this.daily.add(p.userId, chips * r);
     const d = this.daily.today ? this.daily.today() : null;
     if (p.riskIn == null) p.riskIn = 0;
     if (p.riskDay !== d) { p.riskDay = d; p.riskDayIn = 0; }
@@ -1801,6 +1800,8 @@ class Room {
         if (!e.ids.includes(p.id)) e.ids.push(p.id);
       }
     }
+    // 장부는 맨 마지막에 적는다: 테이블·토너먼트 기록(riskDayIn · ledger)이 먼저 늘어 있어야 '장부 바로잡기'가 방금 넣은 돈을 지우지 않음
+    this.daily.add(p.userId, chips * r);
   }
   /** 칩을 가지고 테이블을 떠날 때(나가기 · 게임 끝): 하루 장부에 돌려 적는다 → 하루 한도는 '순손실 5만 원'
    *  · 오늘 넣은 돈까지는 그대로 돌려 적고, 넣은 돈보다 많이 가져가면 딴 만큼도 돌려 적음(마이너스 가능)

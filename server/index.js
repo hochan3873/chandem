@@ -38,7 +38,8 @@ function lanUrls(port) {
   return out.sort((a, b) => score(a) - score(b));
 }
 
-function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PUBLIC_URL || '', pace = 1, limits = {}, accounts = null, now = Date.now, lbpvp = {}, push: pushOpt = {} } = {}) {
+// wonHeal: 하루 장부가 실제 기록보다 크게 남아 있으면 읽을 때 바로잡음 · bootGuard: 배포 때 예전 서버가 꺼지면서 새 서버 장부를 덮어쓰지 않게 (둘 다 실서버에서만 기본으로 켬)
+function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PUBLIC_URL || '', pace = 1, limits = {}, accounts = null, now = Date.now, lbpvp = {}, push: pushOpt = {}, wonHeal = !!process.env.RENDER, bootGuard = !!process.env.RENDER } = {}) {
   const LIM = { ...LIMITS, ...limits };
   const acct = accounts || createAccounts({ file: dataFile ? path.join(path.dirname(dataFile), 'accounts.json') : null });
   // 공지 · 출석 · 계정 관리 · 건의함 · 점검 모드 (server/site.js)
@@ -215,14 +216,17 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     console.log(`저장된 방 ${rooms.size}개를 복구했어요`);
   }
   let roomsReady = Promise.resolve();
+  let roomsLoadOk = !pool; // 저장해 둔 방을 제대로 읽었나 (못 읽었으면 하루 장부 바로잡기 · 다시 저장을 안 함)
   if (pool) {
     roomsReady = acct.ready.then(async () => {
       await pool.query('CREATE TABLE IF NOT EXISTS rooms_snapshot (id TEXT PRIMARY KEY, data JSONB NOT NULL, saved_at BIGINT NOT NULL)');
       const r = await pool.query("SELECT data FROM rooms_snapshot WHERE id = 'rooms'");
+      roomsLoadOk = true;
       if (r.rows[0]) restoreFrom(r.rows[0].data);
     }).catch((e) => console.error('[rooms] 스냅숏 읽기 실패:', e.message));
   } else if (dataFile && fs.existsSync(dataFile)) {
-    try { restoreFrom(JSON.parse(fs.readFileSync(dataFile, 'utf8'))); }
+    roomsLoadOk = false;
+    try { restoreFrom(JSON.parse(fs.readFileSync(dataFile, 'utf8'))); roomsLoadOk = true; }
     catch (e) { console.error('저장 파일을 읽지 못했어요:', e.message); }
   }
   /** 한 번만: 그날 장부를 '실제로 잃은 돈' 기준으로 다시 맞춘다 (사장님 12/08: 2천 잃었는데 1만 원 사용, 오전에 5만 넣은 사람 못 들어감)
@@ -255,10 +259,77 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     return { changed };
   }
   if (process.env.RENDER) fixWonLedger('2026-12-08').catch((e) => console.error('[wonDaily] 바로잡기 실패:', e.message));
-  /** 꺼지기 직전(배포): 알리고 · 마지막으로 저장 */
+
+  // ── 하루 장부 바로잡기 (12/08 준영 님: 실제로는 1천 원쯤 잃었는데 '오늘 한도 다 씀'으로 나옴) ──
+  // 배포 때 새 서버가 켜진 뒤에도 예전 서버가 잠깐 더 돌다가 꺼지면서 자기 장부(옛 값)로 저장소를 덮어써서, 다음 배포 때 옛 값이 되살아났다.
+  // 그래서 장부 값이 '그날 넣은 돈의 최대치'보다 크면 그만큼 낮춘다 (올리지는 않음):
+  //   그날 기록(넣은 돈 − 가지고 나간 돈) + 지금 앉아 있는 방에 그날 넣은 돈 + 아직 안 끝난 실제 돈 토너먼트에 그날 낸 참가비
+  //   (장부는 늘 이 값 이하 — 앉을 때 장부와 앉은 칩을 같이 적고, 일어날 때 장부와 기록을 같이 적기 때문)
+  function wonBound(userId, day) {
+    let b = wonHistory.dayNet(userId, day);
+    const tours = new Set();
+    for (const r of rooms.values()) {
+      const rate = r.wonPerChip ? r.wonPerChip() : 0;
+      if (!(rate > 0)) continue;
+      if (r.isTournament) { const m = r.tourneyMain(); if (m && m.tourney) tours.add(m.tourney); continue; }
+      for (const p of r.players || []) {
+        if (p && !p.isBot && p.userId === userId && p.riskDay === day && p.riskDayIn > 0) b += p.riskDayIn * rate;
+      }
+    }
+    for (const t of tours) {
+      if (!t.ledger || t.ledgerDone) continue;
+      const e = t.ledger[userId];
+      if (e && e.day === day && e.dayIn > 0) b += e.dayIn;
+    }
+    return b;
+  }
+  let healTimer = null;
+  if (wonHeal) {
+    // 방 · 장부 · 기록을 다 읽은 뒤에만 켠다 (읽기 전에 켜면 앉아 있는 칩을 못 봐서 장부를 잘못 낮춤)
+    Promise.all([roomsReady, wonDaily.ready, wonHistory.ready]).then(() => {
+      if (!roomsLoadOk || !wonHistory.loadOk()) { console.log('[wonDaily] 방이나 기록을 못 읽어서 장부 바로잡기는 끔'); return; }
+      wonDaily.setBound(wonBound);
+      const n = wonDaily.healAll();
+      if (n) console.log(`[wonDaily] 켤 때 장부 바로잡음: ${n}명`);
+      healTimer = setInterval(() => { try { wonDaily.healAll(); } catch (e) { console.error('[wonDaily] 바로잡기 실패:', e.message); } }, 60 * 1000);
+      if (healTimer.unref) healTimer.unref();
+    }).catch((e) => console.error('[wonDaily] 바로잡기 켜기 실패:', e.message));
+  }
+
+  // ── 배포 때 겹치는 두 서버: 새 서버가 켜지면 저장소에 서버 번호를 적는다 ──
+  // 예전 서버는 꺼질 때 이 번호가 자기 것이 아니면 마지막 저장을 건너뛴다 (새 서버가 이미 읽어 간 뒤라 옛 값으로 덮기만 함).
+  // 새 서버는 켜지고 45초 · 2분 · 5분 뒤에 자기 상태를 한 번 더 저장한다 (예전 서버가 그 사이 덮어쓴 것을 되돌림).
+  const bootId = require('crypto').randomUUID();
+  let bootOk = false;
+  const kvRaw = { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) };
+  if (bootGuard) kvRaw.set('bootId', { id: bootId, at: Date.now() }).then(() => { bootOk = true; }, (e) => console.error('[boot] 서버 번호 저장 실패:', e.message));
+  /** 지금 저장소의 서버 번호가 내 것인가 (못 읽거나 번호를 안 적었으면 내 것으로 봄 = 예전처럼 저장) */
+  async function stillMine() {
+    if (!bootGuard || !bootOk) return true;
+    try { const v = await kvRaw.get('bootId'); return !(v && v.id && v.id !== bootId); } catch (e) { return true; }
+  }
+  const reflushTimers = [];
+  if (bootGuard) {
+    for (const ms of [45e3, 120e3, 300e3]) {
+      const t = setTimeout(async () => {
+        try {
+          await Promise.all([roomsReady, wonDaily.ready, wonHistory.ready]);
+          if (!(await stillMine())) return;
+          if (roomsLoadOk && (pool || dataFile)) await saveNow();
+          if (wonDaily.loadOk()) await wonDaily.flush();
+          if (wonHistory.loadOk()) await wonHistory.flush();
+        } catch (e) { console.error('[boot] 다시 저장 실패:', e.message); }
+      }, ms);
+      if (t.unref) t.unref();
+      reflushTimers.push(t);
+    }
+  }
+
+  /** 꺼지기 직전(배포): 알리고 · 마지막으로 저장 (새 서버가 이미 켜져 있으면 저장은 건너뜀) */
   async function shutdown() {
     try { io.emit('server:restarting', { message: '🔧 서버 업데이트 중 — 잠시 후 자동으로 돌아와요' }); } catch {}
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    if (!(await stillMine())) { console.log('[boot] 새 서버가 이미 켜져 있어서 마지막 저장은 건너뜀 (새 서버 장부를 옛 값으로 덮지 않게)'); return; }
     await saveNow();
     try { await pro.flush(); } catch {}
     try { await wonDaily.flush(); } catch {}
@@ -577,7 +648,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     app.use('/api/langbang/ranking', site.decorateRanking); // 랭킹에 마스터 표시만 덧붙임
     app.use('/api/langbang', acct.langbangRouter(express)); // 랑방 대전: 기록·강화·랭킹
     app.use('/api/site', site.router(express));
-    app.use('/api/admin', createAdmin({ acct, site, rooms, api: { closeRoom, kickPlayer } }).router(express));
+    app.use('/api/admin', createAdmin({ acct, site, rooms, api: { closeRoom, kickPlayer }, won: { wonDaily, wonHistory, wonBound, cap: WON_DAILY } }).router(express));
     rankings = createRankings({ acct, rooms, now });
     app.use('/api/rank', rankings.router(express)); // 게임별 등급·순위·선수 카드
     // 강성구 키우기(다른 주소의 사이트): 출입증(sgt)으로 진행 상황 저장·불러오기 — 그 사이트만 부를 수 있게(CORS)
@@ -1010,11 +1081,13 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
 
   return {
     app, server, io, rooms, accounts: acct, site, wonDaily, wonHistory, tourneyHistory, cashHistory, fixWonLedger, lbPvp, push, get rankings() { return rankings; },
-    saveNow, shutdown, roomsReady: () => roomsReady,
+    saveNow, shutdown, roomsReady: () => roomsReady, wonBound, bootId,
     listen: () => new Promise((resolve) => server.listen(port, '0.0.0.0', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => {
       if (periodic) clearInterval(periodic);
       if (pushTimer) clearInterval(pushTimer);
+      if (healTimer) clearInterval(healTimer);
+      for (const t of reflushTimers) clearTimeout(t);
       if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
       for (const r of rooms.values()) r.clearAllTimers();
       lbPvp.close();

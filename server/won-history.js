@@ -16,6 +16,7 @@ function createWonHistory({ now = Date.now, kv = null } = {}) {
   let users = {};
   let since = null; // 기록을 시작한 날
   let timer = null;
+  let loadOk = !kv; // 저장소에서 기록을 제대로 읽어 왔나 (못 읽었으면 장부 바로잡기·덮어쓰기를 하지 않음)
   const write = () => (kv ? Promise.resolve(kv.set('wonHistory', { since, users })).catch(() => {}) : Promise.resolve());
   const save = () => {
     if (!kv || timer) return;
@@ -23,11 +24,13 @@ function createWonHistory({ now = Date.now, kv = null } = {}) {
     if (timer.unref) timer.unref();
   };
   const ready = kv ? Promise.resolve().then(() => kv.get('wonHistory')).then((v) => {
+    loadOk = true;
     if (v && v.users && typeof v.users === 'object') { users = { ...v.users, ...users }; since = v.since || since; }
   }).catch(() => {}) : Promise.resolve();
 
   return {
     ready,
+    loadOk: () => loadOk,
     /** 자리에서 일어남(나가기 · 게임 끝 · 방이 사라짐): 넣은 돈 inn · 가지고 나간 돈 out (원)
      *  실제 돈 토너먼트는 kind 'tourney' · place 순위 (넣은 돈 = 참가비 합계, 가지고 나간 돈 = 받은 상금) */
     record(userId, { code = '', game = 'holdem', inn = 0, out = 0, kind = '', place = 0 } = {}) {
@@ -70,6 +73,12 @@ function createWonHistory({ now = Date.now, kv = null } = {}) {
       const out = {};
       for (const [id, u] of Object.entries(users)) { const s = u && u.days && u.days[day]; if (s) out[id] = (s.in || 0) - (s.out || 0); }
       return out;
+    },
+    /** 한 아이디의 그날 (넣은 돈 − 가지고 나간 돈) — 하루 장부가 이보다 크게 남아 있으면 바로잡는 데 씀 */
+    dayNet(userId, day) {
+      const u = users[userId];
+      const s = u && u.days && u.days[day];
+      return s ? (s.in || 0) - (s.out || 0) : 0;
     },
     async flush() { if (timer) { clearTimeout(timer); timer = null; } await write(); },
   };
