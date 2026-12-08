@@ -719,6 +719,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     socket.on('lobby:ready', handler((d) => { const { room, pid } = ctx(); room.setReady(pid, d.ready); }));
     socket.on('lobby:role', handler((d) => { const { room, pid } = ctx(); return room.setRole(pid, !!d.spectator, d.seat); }));
     socket.on('lobby:seat', handler((d) => { const { room, pid } = ctx(); return room.changeSeat(pid, d && d.seat); }));
+    socket.on('lobby:buyin', handler((d) => { const { room, pid } = ctx(); return room.setBuyIn(pid, d && d.chips); }));
     // 방 안에서 로그인 → 이 자리를 계정에 묶기 (다음 판부터 전적·순위)
     socket.on('room:bindAccount', async (payload, ack) => {
       try {

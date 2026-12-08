@@ -1661,8 +1661,32 @@ class Room {
   buyInFor(p) {
     const s = this.settings;
     if (this.isTournament || !p || p.isBot) return s.startChips;
-    const left = Math.min(s.startChips, this.dailyLeft(p));
+    const left = Math.min(s.startChips, this.dailyLeft(p), p.buyWant > 0 ? p.buyWant : Infinity); // 직접 고른 금액이 있으면 그만큼만
     return left >= Math.max(1, s.bb || 1) ? left : 0;
+  }
+  /** 들고 앉을 금액을 고를 수 있는 방: 하루 한도가 걸리는 친구 방 일반 게임 */
+  canPickBuy(p) { return !!p && !p.isBot && !this.isTournament && this.settings.game !== 'omok' && this.wonPerChip() > 0; }
+  /** 들고 앉을 칩 고르기 (사장님 12/08: 남은 한도로 앉을 때도 금액을 조정) · 빅 블라인드 ~ 시작 칩 · 이미 넣고 하는 중이면 리바인으로 */
+  setBuyIn(id, chips) {
+    const p = this.get(id);
+    if (!p) throw new RoomError('참가자를 찾을 수 없어요');
+    if (!this.canPickBuy(p)) throw new RoomError('이 방은 들고 앉을 금액을 고를 수 없어요');
+    if (this.phase === 'playing' && (p.totalBuyIn || 0) > 0) throw new RoomError('이미 게임 중이에요 · 칩이 모자라면 리바인·칩 추가로 넣어 주세요');
+    const s = this.settings;
+    const lo = Math.max(1, s.bb || 1);
+    const n = Math.floor(Number(chips));
+    if (!Number.isFinite(n) || n < lo) throw new RoomError(`빅 블라인드(${lo.toLocaleString()}) 이상으로 골라 주세요`);
+    p.buyWant = n >= s.startChips ? null : n;
+    this.touch();
+    return { buyIn: this.buyInFor(p) };
+  }
+  /** 화면용: 들고 앉을 금액 고르기 범위 */
+  buyPickView(p) {
+    if (!this.canPickBuy(p)) return null;
+    const s = this.settings;
+    const lo = Math.max(1, s.bb || 1);
+    const max = Math.min(s.startChips, this.dailyLeft(p));
+    return { min: lo, max: max >= lo ? max : 0, want: p.buyWant > 0 ? p.buyWant : null, now: this.buyInFor(p), start: s.startChips, open: this.phase !== 'playing' || !((p.totalBuyIn || 0) > 0), unit: s.money === 'won' ? '원' : '칩' };
   }
   dailyMsg() { return `오늘은 이 아이디로 잃을 수 있는 돈(하루 ${WON_DAILY.toLocaleString()}원)을 다 써서 앉을 수 없어요 · 다른 방에서 칩을 가지고 나가면 그만큼 열려요 · 내일 0시에 새로 시작 (관전은 돼요)`; }
 
@@ -2042,6 +2066,7 @@ class Room {
         canAddon: this.canAddon(me),
         addonLeft: this.canAddon(me) ? Math.min(this.capLeft(me), this.addonLimit() * (this.settings.money === 'won' ? 1 : this.addonLeftFor(me))) : 0, // 실제 돈 방은 한 번에 2만 원까지
         capLeft: Number.isFinite(this.capLeft(me)) ? this.capLeft(me) : null, // 5만 원 상한까지 남은 칩 (상한 없는 방은 null)
+        sitPick: this.buyPickView(me), // 들고 앉을 금액 고르기 (친구 방만)
         won: this.wonInfo(me), // 실제 돈 한도 (원): 이 방에서 넣은 돈 · 오늘 모든 방 합계 — 화면 위 '한도' 표시용
         addonPer: this.addonLimit(),
         addonLo: this.settings.rebuyFlex ? Math.min(this.settings.rebuyLo, this.addonLimit()) : 0,
