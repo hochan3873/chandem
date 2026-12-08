@@ -65,3 +65,32 @@ test('나가기를 안 누르고 다른 방에 들어가면: 예전 방에서 �
     assert.equal(srv.wonDaily.used(b.user.id), before - pb.stack);
   } finally { socks.forEach((s) => s.close()); await srv.close(); }
 });
+
+test('다시 연결(새로고침)한 방이 지금 방 → 다른 친구 방에 칩을 들고 남아 있으면 나와서 돌려 적는다 (12/08 "아직 적용 안 됐대")', async () => {
+  const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
+  const port = await srv.listen();
+  const base = `http://127.0.0.1:${port}`;
+  const { io: connect } = require('socket.io-client');
+  const socks = [];
+  const mk = () => { const s = connect(base, { transports: ['websocket'], forceNew: true }); s.call = (e, d) => new Promise((r) => s.emit(e, d, r)); socks.push(s); return s; };
+  const signup = async (u) => (await (await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: u, password: 'secret12', nickname: u.slice(-6) }) })).json());
+  try {
+    const a = await signup('resume01'); const b = await signup('resume02');
+    // 먼저 만들어 둔 방(고치기 전에 옮겨 간 방이라고 침)
+    const cb = await mk().call('room:create', { auth: a.token, settings: { game: 'omok' } });
+    assert.equal(cb.ok, true, cb.message);
+    const c1 = await mk().call('room:create', { auth: a.token, settings: { money: 'won', buyWon: 10000, sb: 100, bb: 200 } });
+    assert.equal(c1.ok, true, c1.message);
+    assert.equal((await mk().call('room:join', { auth: b.token, code: c1.code })).ok, true);
+    const A = srv.rooms.get(c1.code);
+    A.players.forEach((p) => { p.ready = true; });
+    A.start(A.hostId);
+    const pa = A.players.find((p) => p.userId === a.user.id);
+    assert.equal(srv.wonDaily.used(a.user.id), 10000);
+    // 먼저 만든 방 화면을 새로고침 → 그 방으로 다시 연결
+    const r = await mk().call('room:resume', { code: cb.code, token: cb.token });
+    assert.equal(r.ok, true, r.message);
+    assert.ok(!A.players.some((p) => p.userId === a.user.id && !p.leaving), '칩 들고 있던 방에서 나옴');
+    assert.equal(srv.wonDaily.used(a.user.id), 10000 - pa.stack, '남은 칩만큼 돌려 적음');
+  } finally { socks.forEach((s) => s.close()); await srv.close(); }
+});
