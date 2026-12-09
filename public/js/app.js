@@ -3,6 +3,7 @@ import { rankSeotda, seotdaChartHTML, bestPairSeotda } from './seotda.js';
 import * as sound from './sound.js';
 import { handChartHTML } from './handchart.js';
 import { bestHand } from './evaluator.js';
+import * as OD from './odds.js';
 import * as P from './platform.js';
 import * as gws from './settings.js';
 import * as RK from './ranks.js';
@@ -297,6 +298,8 @@ const SAFARI_VER = (() => { const m = !IOS_OTHER && UA.match(/Version\/(\d+)/); 
 // 삼성 인터넷 '다크 모드'는 사이트가 막을 수 없게 화면 색을 강제로 뒤집는다 (흰 카드 → 검은 카드).
 // 사이트 쪽 표시(color-scheme)를 무시해서, 사용자가 설정을 바꾸는 수밖에 없다 → 알기 쉽게 안내
 function openColorHelp() {
+  const pick = fdPick();
+  const fdOn = document.documentElement.classList.contains('gw-fdark');
   openModal('카드가 검게 보이나요?', `<div class="hih">
     <p class="hih-why">${IS_SAMSUNG ? '<b>삼성 인터넷의 「다크 모드」</b>가' : '폰 브라우저의 <b>「어두운 모드(웹페이지 어둡게)」</b>가'} 화면 색을 강제로 뒤집어서 그래요. 흰 카드가 검게, 금색 버튼이 어둡게 보여요. 사이트에서는 막을 수 없어서 설정을 한 번만 바꿔 주세요.</p>
     ${IS_SAMSUNG ? `<div class="hih-way"><b class="hih-tag">방법 1 · 추천</b>
@@ -307,8 +310,23 @@ function openColorHelp() {
     : `<div class="hih-way"><b class="hih-tag">크롬</b>
       <ol><li>크롬 오른쪽 위 <b>⋮ → 설정 → 테마</b></li><li><b>「웹사이트 어둡게」</b> 체크를 풀어요</li></ol></div>`}
     <p class="muted tiny">바꾼 뒤 이 앱을 완전히 닫았다가 다시 열어 주세요.</p>
-    <button class="btn btn-gold btn-lg" data-close type="button">알겠어요</button></div>`);
+    <div class="hih-way"><b class="hih-tag">그래도 검으면</b>
+      <p class="muted tiny" style="margin:2px 0 8px">${fdOn ? '지금 카드 색을 바로잡는 중이에요. 오히려 검게 보이면 꺼 주세요.' : '설정을 못 바꾸겠으면 여기서 카드 색만 바로잡아요.'}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-outline" data-fd="${fdOn ? 'off' : 'on'}" type="button">${fdOn ? '바로잡기 끄기' : '카드 색 바로잡기'}</button>${pick ? '<button class="btn btn-ghost" data-fd="auto" type="button">자동으로</button>' : ''}</div></div>
+    <button class="btn btn-gold btn-lg" data-close type="button">알겠어요</button></div>`, (body) => {
+    body.querySelectorAll('[data-fd]').forEach((b) => {
+      b.onclick = () => {
+        const v = b.dataset.fd;
+        if (v === 'auto') LS.del('gw:fdark'); else LS.set('gw:fdark', v);
+        checkForcedDark();
+        closeModal();
+        toast(v === 'on' ? '카드 색을 바로잡았어요 · 이상하면 같은 메뉴에서 꺼 주세요' : v === 'off' ? '카드 색 바로잡기를 껐어요' : '카드 색을 자동으로 맞춰요', 'ok');
+      };
+    });
+  });
 }
+// 손으로 고른 값 (12/10 · 자동으로 못 알아내는 폰용): 'on' 늘 바로잡기 · 'off' 안 함 · 없으면 자동
+function fdPick() { const v = LS.get('gw:fdark', null); return v === 'on' || v === 'off' ? v : null; }
 // 삼성 인터넷이면 처음 한 번 알려 준다 (다크 모드가 켜져 있는지는 알아낼 방법이 없어서 '검게 보이면'으로 묻는다)
 // (예전에는 삼성 인터넷이면 처음 한 번 띄웠지만, 모두에게 뜨면 번잡해서 없앰 · 메뉴의 '카드가 검게 보여요'로만)
 function maybeColorHelp() { return false; }
@@ -319,6 +337,8 @@ function maybeColorHelp() { return false; }
 let fdProbe = null;
 function checkForcedDark() {
   try {
+    const pick = fdPick();
+    if (pick) { document.documentElement.classList.toggle('gw-fdark', pick === 'on'); return; }
     if (!fdProbe || !fdProbe.isConnected) {
       fdProbe = document.createElement('i');
       fdProbe.setAttribute('aria-hidden', 'true');
@@ -1611,6 +1631,14 @@ function openHoldemTutorial(i = 0) {
       <li>풀하우스 <small>트리플 + 페어</small></li><li>플러시 <small>같은 무늬 5장</small></li><li>스트레이트 <small>연속 숫자 5장</small></li><li>트리플 <small>같은 숫자 3장</small></li>
       <li>투 페어</li><li>원 페어</li><li>하이 카드 <small>아무것도 없을 때 가장 높은 카드</small></li></ol>
       <p class="muted small">게임 중에도 메뉴 → <b>족보표</b>에서 볼 수 있어요.</p>`],
+    ['들어갈까? 접을까?', `<p><b>혼자 연습</b>이나 <b>연습 테이블</b>에선 내 차례마다 <b>이길 확률</b>과 <b>추천</b>이 떠요.</p>
+      <div class="tut-odds"><div class="act2-odds t-good"><span class="odds-pct">이길 확률 <b>약 64%</b></span><span class="odds-tip">좋아요 · 콜해요</span></div>
+        <div class="act2-odds t-meh"><span class="odds-pct">이길 확률 <b>약 41%</b></span><span class="odds-tip">애매해요 · 싸니까 콜해 봐요</span></div>
+        <div class="act2-odds t-bad"><span class="odds-pct">이길 확률 <b>약 18%</b></span><span class="odds-tip">약해요 · 폴드해요</span></div></div>
+      <ul class="tut-list"><li><b class="tx-good">초록</b> 들어가요 · <b class="tx-meh">노랑</b> 애매해요 · <b class="tx-bad">빨강</b> 접어요</li>
+        <li>상대가 많을수록 확률은 낮게 나와요. <b>숫자보다 색과 추천</b>을 먼저 보세요</li>
+        <li>콜에 드는 돈이 클수록 더 센 패에만 초록이 떠요</li></ul>
+      <p class="muted small">익숙해지면 메뉴 → <b>확률 끄기</b>로 끄고 혼자 판단해 보세요.</p>`],
     ['이제 한 판 해 봐요!', `<p>맨 위 스위치로 <b>「친구랑」</b>(방 만들기 · 친구들과)과 <b>「혼자 연습」</b>(AI 상대 · 내 칩)을 바꿔요. 순위 · 돈 · 실력 분석도 따로 보여요.</p><p><b>「혼자 연습」 → 바로 한 판</b>을 누르면 귀여운 상주 플레이어들과 바로 연습할 수 있어요. 잃어도 칩은 매일 충전돼요.</p>
       <ul class="tut-list"><li>처음엔 <b>좋은 패만</b> 들어가 보세요 (A·K·Q 같은 높은 카드, 페어)</li><li>모르는 말은 내 정보 → <b>홀덤 용어집</b></li><li>이 설명은 내 정보 → <b>처음이에요</b>에서 다시 볼 수 있어요</li></ul>`],
   ];
@@ -2043,7 +2071,47 @@ socket.on('connect', () => {
   clearTimeout(S.dcTimer);
   if (S.session && S.code) resume();
   else reconnectOverlay(false);
+  if (S.wasConnected) checkUpdate(true); // 다시 붙음 = 서버가 새로 켜졌을 수 있음(배포) → 새 버전인지 물어봄
+  S.wasConnected = true;
 });
+
+// ── 새 버전 받기 (사장님 12/10 '색이 뒤집혀': 폰 앱이 12/09 에 고친 화면을 못 받고 예전 화면 그대로였음) ──
+// 설치한 앱(특히 안드로이드)은 뒤에서 며칠씩 켜진 채라, 새로 배포해도 예전 화면을 계속 쓴다.
+// 화면에 다시 나올 때 · 서버에 다시 붙을 때 서버 버전(/api/ver)을 물어보고, 다르면 게임 · 방 · 입력 중이 아닐 때 조용히 새로 고친다.
+// 새로 고쳐도 새 버전이 안 오면(중간 저장 등) 10분 동안은 다시 안 함 — 계속 새로 고치는 일 막기
+const APP_VER = (() => { try { return new URL(import.meta.url).searchParams.get('v') || ''; } catch { return ''; } })();
+let updNew = '', updAt = 0, updTimer = 0;
+function updSafe() {
+  if (!['home', 'gamehome', 'boot', 'message'].includes(S.view)) return false; // 방 · 게임 · 방 만들기 등은 기다림
+  if ($modal.innerHTML.trim()) return false; // 창을 보고 있으면 기다림
+  const a = document.activeElement;
+  return !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); // 글자 입력 중이면 기다림
+}
+function applyUpdate() {
+  if (!updNew || updNew === APP_VER || !updSafe()) return;
+  try {
+    const t = JSON.parse(sessionStorage.getItem('gw:updTry') || 'null');
+    if (t && t.v === updNew && Date.now() - t.at < 10 * 60e3) return;
+    sessionStorage.setItem('gw:updTry', JSON.stringify({ v: updNew, at: Date.now() }));
+    sessionStorage.setItem('gw:updDone', updNew);
+  } catch { return; } // 기록을 못 남기면 되풀이를 못 막으니 안 함
+  location.reload();
+}
+async function checkUpdate(now) {
+  if (!APP_VER || (!now && Date.now() - updAt < 60e3)) return;
+  updAt = Date.now();
+  try {
+    const r = await fetch('/api/ver', { cache: 'no-store' });
+    const j = r.ok ? await r.json() : null;
+    if (!j || !j.v || !(j.v > APP_VER)) return; // 더 새것일 때만 (배포 중 예전 서버가 대답해도 거꾸로 안 감)
+    updNew = j.v;
+    applyUpdate();
+    if (!updTimer) updTimer = setInterval(applyUpdate, 15000); // 게임 중이었으면 끝나고 나오면 바꿈
+  } catch { /* 무시 */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+window.addEventListener('pageshow', (e) => { if (e.persisted) checkUpdate(true); }); // 저장해 둔 화면이 그대로 돌아올 때
+try { const d = sessionStorage.getItem('gw:updDone'); if (d) { sessionStorage.removeItem('gw:updDone'); if (d === APP_VER) setTimeout(() => toast('새 버전으로 바꿨어요', 'ok'), 1500); } } catch { /* 무시 */ }
 socket.on('disconnect', () => {
   S.connected = false;
   document.body.classList.add('offline');
@@ -2666,6 +2734,13 @@ document.addEventListener('click', async (e) => {
 // 표정 끄기 (이 기기에서만): 다른 사람 표정 그림·소리를 안 보여 준다 · 내가 보낸 표정과 나한테 온 「빨리빨리」는 그대로
 S.emoteOff = !!LS.get('chandem:emoteOff', false);
 function setEmoteOff(on) { S.emoteOff = !!on; LS.set('chandem:emoteOff', S.emoteOff); if (S.emoteOff) document.querySelectorAll('.fx-emote').forEach((x) => x.remove()); }
+// 연습 테이블 「이길 확률 · 추천」 끄기 (이 기기에서만 · 12/10)
+S.oddsOff = !!LS.get('chandem:oddsOff', false);
+function setOddsOff(on) {
+  S.oddsOff = !!on; LS.set('chandem:oddsOff', S.oddsOff);
+  const st = S.state;
+  if (st && document.getElementById('g-table')) { renderTable(st); S.actionSig = ''; renderActions(st); tickTimers(); }
+}
 function showHurry(e) {
   if (S.view !== 'room' || (S.muted && S.muted.has(e.fromId))) return;
   const mine = S.state && S.state.me && S.state.me.id === e.id;
@@ -4405,6 +4480,7 @@ function openSoundModal() {
       <label class="switch"><input type="checkbox" id="snd-voice" ${p.voice ? 'checked' : ''}><span>콜·다이 음성 듣기</span></label>
       <label class="switch"><input type="checkbox" id="snd-radio" ${p.radio !== false ? 'checked' : ''}><span>친구 무전 듣기 <small class="muted">(홀덤 · 효과음 음소거와 따로)</small></span></label>
       <label class="switch"><input type="checkbox" id="snd-emote" ${S.emoteOff ? '' : 'checked'}><span>다른 사람 표정 보기 <small class="muted">(그림·소리)</small></span></label>
+      <label class="switch"><input type="checkbox" id="snd-odds" ${S.oddsOff ? '' : 'checked'}><span>이길 확률 · 추천 보기 <small class="muted">(홀덤 연습)</small></span></label>
       <label class="field"><span>효과음·음성 볼륨 <b id="vol-val">${Math.round(p.volume * 100)}%</b></span>
         <input type="range" id="snd-vol" min="0" max="100" value="${Math.round(p.volume * 100)}"></label>
       <label class="switch"><input type="checkbox" id="snd-music" ${p.music ? 'checked' : ''}><span>배경음악 듣기</span></label>
@@ -4420,6 +4496,7 @@ function openSoundModal() {
     body.querySelector('#snd-voice').onchange = (e) => sound.setVoice(e.target.checked);
     body.querySelector('#snd-radio').onchange = (e) => sound.setRadio(e.target.checked);
     body.querySelector('#snd-emote').onchange = (e) => setEmoteOff(!e.target.checked);
+    body.querySelector('#snd-odds').onchange = (e) => setOddsOff(!e.target.checked);
     body.querySelector('#snd-vol').oninput = (e) => { sound.setVolume(e.target.value / 100); body.querySelector('#vol-val').textContent = e.target.value + '%'; };
     body.querySelector('#snd-music').onchange = (e) => { sound.unlock(); sound.setMusic(e.target.checked); };
     body.querySelector('#snd-friend').onchange = (e) => { sound.unlock(); sound.setFriendLoud(e.target.checked); };
@@ -4582,6 +4659,7 @@ const TI = {
   book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h9a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h9"/></svg>',
   eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V6M6 11l6-6 6 6"/></svg>',
+  pct: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 5.5l-13 13"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg>',
   flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></svg>',
   door: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8"/><path d="M11 12h10M18 9l3 3-3 3"/></svg>',
   phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
@@ -5166,6 +5244,19 @@ function myHandName(cards, h) {
   if (all.length >= 5) return bestHand(all).name;
   return cards[0][0] === cards[1][0] ? '포켓 페어' : '';
 }
+// 연습 테이블 「이길 확률 · 들어갈지 말지」 (사장님 12/10) — 연습 방(로비 연습 테이블 · 혼자 연습)에서만 · 메뉴에서 끌 수 있음
+//  la 가 있으면(내 차례) 콜 금액 · 팟으로 추천까지, 없으면 확률만 (계산은 odds.js · 같은 패 · 바닥 · 상대 수면 다시 셈하지 않음)
+function oddsFor(st, la) {
+  const h = st && st.hand;
+  if (S.oddsOff || !h || !st.room || !st.room.practice || !st.me || h.game === 'seotda' || h.finished || h.result) return null;
+  const me = st.players.find((p) => p.id === st.me.id);
+  if (!me || !me.cards || me.cards.length !== 2 || me.cards[0] === '??' || (me.status !== 'inhand' && me.status !== 'allin')) return null;
+  const nOpp = st.players.filter((p) => p.id !== me.id && (p.status === 'inhand' || p.status === 'allin')).length;
+  if (!nOpp) return null;
+  const bb = (st.room.tournament && st.room.tournament.running ? st.room.tournament.bb : st.room.settings.bb) || 1;
+  const toCall = la && !la.canCheck ? Math.min(la.toCall, la.callAmount || la.toCall) : 0;
+  try { return OD.advise({ hole: me.cards, board: h.board || [], nOpp, toCall, pot: h.totalPot || 0, bb, canRaise: !!(la && (la.canBet || la.canRaise)) }); } catch { return null; }
+}
 function renderTableInner(st, el) {
   const h = st.hand;
   const compact = el.clientHeight > 0 && el.clientHeight < 470;
@@ -5195,9 +5286,10 @@ function renderTableInner(st, el) {
       const mine = result && result.hands && result.hands[p.id];
       const best = mine ? new Set(mine.best) : null;
       const hn = p.status === 'folded' || result ? '' : myHandName(p.cards, h);
+      const od = oddsFor(st); // 연습 테이블: 족보 이름 옆에 이길 확률
       const meS = S.state && S.state.me; const pubAll = result && meS && !meS.canShow && S.shownHand === handNo; const pubSet = new Set(result && meS ? meS.shownOne || [] : []); // 판이 끝난 뒤 내가 공개한 장
       const nPub = pubAll ? p.cards.length : pubSet.size;
-      cards = `<div class="seat-mycards ${p.status === 'folded' ? 'folded' : ''} ${nPub ? 'has-pub' : ''}">${p.cards.map((c, k) => cardHTML(c, { size: 'lg', anim: markCard(`${handNo}:me:${k}`), delay: k * 120, highlight: best && best.has(c), cls: pubAll || pubSet.has(k) ? 'card-pub' : '' })).join('')}${nPub ? `<i class="pub-tag">${EYE_SVG}${nPub < p.cards.length ? '1장 ' : ''}공개됨</i>` : ''}${hn ? `<span class="my-hand-lbl">${esc(hn)}</span>` : ''}</div>`;
+      cards = `<div class="seat-mycards ${p.status === 'folded' ? 'folded' : ''} ${nPub ? 'has-pub' : ''}">${p.cards.map((c, k) => cardHTML(c, { size: 'lg', anim: markCard(`${handNo}:me:${k}`), delay: k * 120, highlight: best && best.has(c), cls: pubAll || pubSet.has(k) ? 'card-pub' : '' })).join('')}${nPub ? `<i class="pub-tag">${EYE_SVG}${nPub < p.cards.length ? '1장 ' : ''}공개됨</i>` : ''}${hn || od ? `<span class="my-hand-lbl">${esc(hn)}${od ? `<i class="my-odds">${hn ? ' · ' : '이길 확률 '}${od.pct}%</i>` : ''}</span>` : ''}</div>`;
     } else if (p.cards && !isMe) {
       const reveal = result && result.hands && result.hands[p.id];
       const best = reveal ? new Set(reveal.best) : null;
@@ -5699,9 +5791,11 @@ function renderHoldemActions(el, st, la, o) {
     ['팟', nice(la.canBet ? h.totalPot : h.currentBet + potAfterCall)],
     ['올인', la.maxTo],
   ] : [];
+  const od = oddsFor(st, la); // 연습 테이블: 이길 확률 + 들어갈지 말지
   el.innerHTML = `${awayNote}
     <div class="act2">
       <div class="act2-head"><span class="act2-turn">내 차례</span><span class="act2-left" data-deadline-text>-</span><div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div></div>
+      ${od ? `<div class="act2-odds t-${od.tone}"><span class="odds-pct">이길 확률 <b>약 ${od.pct}%</b></span><span class="odds-tip">${od.tip}</span></div>` : ''}
       ${sizes.length ? `<div class="act2-sizes act2-sizes-lite"><button class="sz sl-step" data-step="-1" aria-label="줄이기">−</button>${sizes.map(([t, v]) => `<button class="sz ${S.raise.to === v ? 'on' : ''} ${t === '올인' ? 'sz-allin' : ''}" data-size="${v}">${t}<small>${amtOf(st, v)}</small></button>`).join('')}<button class="sz sl-step" data-step="1" aria-label="늘리기">+</button></div>
       <div class="act2-slide"><span>${amtOf(st, la.minTo)}</span><input type="range" id="raise-range" min="${la.minTo}" max="${la.maxTo}" step="1" value="${S.raise.to}" aria-label="${raiseWord} 금액"><span>올인</span></div>` : ''}
       <div class="act2-row">
@@ -5991,6 +6085,7 @@ function openMenuModal() {
     g === 'holdem' ? tile('orient', 'rotate', '가로 · 세로') : '',
     tile('sound', 'sound', '소리'),
     tile('emote', 'smile', S.emoteOff ? '표정 켜기' : '표정 끄기', S.emoteOff ? '지금 꺼 둠' : '남의 표정 안 보기'),
+    g === 'holdem' && st.room.practice ? tile('odds', 'pct', S.oddsOff ? '확률 켜기' : '확률 끄기', S.oddsOff ? '지금 꺼 둠' : '이길 확률 · 추천') : '',
     tile('color', 'palette', '카드가 검게 보여요'),
     isStandalone() ? '' : tile('install', 'phone', '앱 설치', '전체 화면으로'),
     S.muted.size ? tile('unmute', 'chat', '가린 채팅', `${S.muted.size}명 다시 보기`) : '',
@@ -6033,6 +6128,7 @@ function openMenuModal() {
         if (m === 'sound') { openSoundModal(); return; }
         if (m === 'color') { openColorHelp(); return; }
         if (m === 'emote') { setEmoteOff(!S.emoteOff); toast(S.emoteOff ? '표정을 껐어요 · 다른 사람 표정이 안 보이고 소리도 안 나요' : '표정을 다시 켰어요', 'ok'); }
+        if (m === 'odds') { setOddsOff(!S.oddsOff); toast(S.oddsOff ? '이길 확률 · 추천을 껐어요 · 메뉴에서 다시 켤 수 있어요' : '이길 확률 · 추천을 다시 보여 줘요', 'ok'); }
         if (m === 'unmute') { S.muted.clear(); LS.set('chandem:muted', []); syncChatMini(); toast('가린 채팅을 다시 보여 줘요', 'ok'); }
         if (m === 'sitin') await emit('game:sitin');
         if (m === 'sitout') await emit('game:sitout');
