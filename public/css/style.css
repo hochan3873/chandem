@@ -2596,7 +2596,7 @@ img { -webkit-user-drag: none; -webkit-touch-callout: none; }
 .gloss-row dt { font-weight: 900; font-size: .86rem; color: #fff3c4; }
 .gloss-row dd { margin: 2px 0 0; font-size: .8rem; line-height: 1.5; color: rgba(255, 244, 228, .85); }
 /* 처음 하는 사람 튜토리얼 */
-.tut { display: flex; flex-direction: column; gap: 10px; }
+.tut { display: flex; flex-direction: column; gap: 10px; word-break: keep-all; overflow-wrap: break-word; } /* 한국어 낱말 중간에서 줄 안 넘김 (12/10) */
 .tut-h { margin: 0; font-size: 1.15rem; color: #ffe08a; }
 .tut p { margin: 0; line-height: 1.55; }
 .tut-cards { display: flex; gap: 4px; margin-top: 4px; }
@@ -2920,3 +2920,19 @@ body.in-room[data-theme="holdem"] .fx-chat { max-width: min(58vw, 150px); word-b
 .hl-fr-top .hl-wide { margin-top: 8px; }
 .fr-gap { text-align: center; color: var(--muted); line-height: 1; padding: 0; }
 .fr-more { margin: 6px 0 0; }
+
+/* 연습 테이블 「이길 확률 · 들어갈지 말지」 (12/10): 내 차례 버튼 위 한 줄 + 내 카드 밑 족보 이름 옆 숫자
+   초록 들어가요 · 노랑 애매해요 · 빨강 접어요 · 파랑 공짜(체크) */
+.act2-odds { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1px 10px; padding: 4px 10px; border-radius: 10px; border: 1px solid; font-size: .8rem; line-height: 1.3; word-break: keep-all; }
+.act2-odds > span { white-space: nowrap; }
+.act2-odds .odds-pct { color: rgba(255, 240, 215, .88); font-weight: 700; }
+.act2-odds .odds-pct b { color: #fff; font-weight: 900; font-variant-numeric: tabular-nums; }
+.act2-odds .odds-tip { font-weight: 900; }
+.act2-odds.t-good { color: #4cd07d; background: rgba(76, 208, 125, .13); border-color: rgba(76, 208, 125, .5); }
+.act2-odds.t-meh { color: #ffd166; background: rgba(255, 209, 102, .12); border-color: rgba(255, 209, 102, .45); }
+.act2-odds.t-bad { color: #ff7a6b; background: rgba(255, 122, 107, .12); border-color: rgba(255, 122, 107, .45); }
+.act2-odds.t-free { color: #9fd3ff; background: rgba(159, 211, 255, .1); border-color: rgba(159, 211, 255, .4); }
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .act2-odds { padding: 3px 9px; font-size: .78rem; }
+.my-hand-lbl .my-odds { font-style: normal; color: #ffe9a8; font-variant-numeric: tabular-nums; }
+.tut-odds { display: flex; flex-direction: column; gap: 6px; }
+.tx-good { color: #4cd07d; } .tx-meh { color: #ffd166; } .tx-bad { color: #ff7a6b; }

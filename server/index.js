@@ -783,6 +783,11 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   });
   // 초대 링크: 링크 미리보기(오픈그래프) 제목에 방장 이름·방 정보를 넣는다
   const indexHtml = fs.readFileSync(path.join(pub, 'index.html'), 'utf8');
+  // 지금 배포된 화면 버전 (index.html 의 app.js?v=…) — 설치한 앱이 며칠씩 뒤에서 켜져 있어도 새 배포를 알아채고
+  //  게임 중이 아닐 때 스스로 새로 고치게 (public/js/app.js checkUpdate · 사장님 12/10 '색이 뒤집혀': 폰 앱이 예전 화면 그대로였음)
+  //  아주 작은 응답 · 저장 금지
+  const APP_VER = (indexHtml.match(/app\.js\?v=([\w.-]+)/) || [])[1] || '';
+  app.get('/api/ver', (req, res) => { res.set('Cache-Control', 'no-store').json({ v: APP_VER }); });
   const escHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // 게임별 바로가기 링크 (/holdem · /seotda · /omok): 카톡 미리보기를 그 게임 그림·문구로
   const OG_IMG = { holdem: 'og-holdem3.jpg', seotda: 'og-seotda.jpg', omok: 'og-omok.jpg' };
