@@ -61,9 +61,10 @@ export function cardHTML(code, opts = {}) {
   const s = SUIT[code[1]];
   const r = rankLabel(code[0]);
   cls.push(`suit-${s.color}`, `suit-${code[1]}`);
+  // 앞면은 반대 색으로 칠한 판(card-face)에 담고 CSS 로 다시 뒤집는다 → 폰이 화면을 '강제로 어둡게' 해도 흰 카드 (style.css .card-face)
   return `<span class="${cls.join(' ')}"${style} role="img" aria-label="${s.name} ${r}">`
-    + `<span class="card-corner"><b>${r}</b><i>${s.sym}</i></span>`
-    + `<span class="card-pip">${s.sym}</span>`
+    + `<span class="card-face"><span class="card-corner"><b>${r}</b><i>${s.sym}</i></span>`
+    + `<span class="card-pip">${s.sym}</span></span>`
     + `</span>`;
 }
 
