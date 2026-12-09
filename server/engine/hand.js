@@ -12,7 +12,7 @@ class IllegalAction extends Error {}
  * dealerIndex: players 배열 안에서 딜러 버튼 위치
  */
 class Hand {
-  constructor({ players, dealerIndex, sb, bb, deck, ante = 0 }) {
+  constructor({ players, dealerIndex, sb, bb, deck, ante = 0, posts = [] }) {
     if (players.length < 2) throw new Error('최소 2명이 필요합니다');
     this.sb = sb;
     this.bb = bb;
@@ -65,6 +65,14 @@ class Hand {
       this.dead += pay;
       if (s.stack === 0) s.allIn = true;
       if (pay > 0) this.pushLog({ type: 'ante', id: s.id, amount: pay });
+    }
+    // 판 도중 자리를 옮기거나 다시 앉은 사람 (posts: [{ id, label }]): 이번 판에 빅 블라인드만큼 낸다 (블라인드 차례를 건너뛰지 못하게)
+    //  빅 블라인드 자리면 따로 안 냄 · 스몰 블라인드 자리면 빅 블라인드만큼 채움 · 낸 칩은 자기 베팅이라 차례가 오면 체크할 수 있다
+    for (const x of posts || []) {
+      const i = this.indexOf(x.id);
+      if (i < 0 || i === this.bbIndex) continue;
+      const need = i === this.sbIndex ? bb - sb : bb;
+      if (need > 0 && this.seats[i].stack > 0) this.post(i, need, x.label || '자리 옮김 블라인드');
     }
     this.currentBet = bb; // 빅 블라인드가 짧게 올인했어도 콜 기준은 빅 블라인드 전액
     this.toAct = -1;

@@ -806,7 +806,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       return [
         `🏆 ${host}님이 ${name} 토너먼트에 초대했어요 · ${brand}`,
         [`방 코드 ${r.code}`, kind, '마지막 1명이 우승', `시작 칩 ${num(s.startChips)}`, `${s.levelMinutes}분마다 블라인드↑`,
-          s.reentryLevels > 0 ? `${s.reentryLevels}레벨까지 리바인` : '',
+          s.reentryLevels > 0 ? (s.rebuyMax === 0 ? `${s.reentryLevels}레벨까지 늦은 참가 · 노리바인` : `${s.reentryLevels}레벨까지 리바인`) : '',
           started ? '지금 진행 중' : `참가 ${main.seated.length}/${s.maxPlayers}명`].filter(Boolean).join(' · '),
       ];
     }

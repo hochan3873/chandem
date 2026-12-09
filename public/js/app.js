@@ -2137,16 +2137,64 @@ function actionCallout(st, e) {
   }
   seatBubble(e.id, text + '!');
 }
+// 말풍선 자리 맞추기 (12/09 아이폰): 화면 오른쪽 끝 자리의 말이 좁은 세로 띠로 접히고, 윗자리 말이 위쪽 줄 버튼을 가리던 것
+// → 글 길이만큼 폭을 쓰고 화면 안으로 들이며(꼬리는 말한 사람 쪽을 가리킴), 위쪽 줄·안내 띠 아래로 내린다 (rise: 떠오르는 높이 배수)
+//   홀덤: 다른 사람 얼굴·이름·칩 수나 먼저 뜬 말풍선을 덮으면 가까운 빈자리로 비켜 놓는다 (말한 사람 얼굴은 조금 덮어도 됨)
+const BUBBLE_STEPS = (() => { const a = []; for (let dy = -24; dy <= 44; dy += 4) for (let dx = -80; dx <= 80; dx += 5) a.push([dx, dy, dx * dx * 0.12 + dy * dy * 0.3]); return a.sort((p, q) => p[2] - q[2]); })();
+function fitBubble(el, cx, top, rise, id) {
+  const w = el.offsetWidth, hgt = el.offsetHeight;
+  let roof = 0;
+  for (const k of ['g-top', 'g-banner']) { const b = document.getElementById(k); if (b && b.offsetHeight) roof = Math.max(roof, b.getBoundingClientRect().bottom); }
+  const minTop = roof ? roof + hgt * rise + 2 : -Infinity; // 말풍선 아래 끝이 이보다 위면 떠오르다 위쪽 줄을 가림
+  const lo = w / 2 + 4, hi = innerWidth - w / 2 - 4;
+  let x = Math.max(lo, Math.min(hi, cx)), y = Math.max(minTop, top);
+  if (S.state && gameOf(S.state) === 'holdem') {
+    const obs = [];
+    const add = (e, wt) => { const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1) obs.push({ l: r.left, t: r.top, r: r.right, b: r.bottom, w: wt }); };
+    document.querySelectorAll('.seat:not(.seat-empty)').forEach((s) => {
+      const own = id != null && s.dataset.id === String(id);
+      s.querySelectorAll('.seat-av').forEach((e) => add(e, own ? 1 : 3));
+      s.querySelectorAll('.seat-name, .seat-stack, .seat-tags .tag, .seat-mycards, .my-hand-lbl').forEach((e) => add(e, own ? 2 : 3));
+    });
+    document.querySelectorAll('.board .card, .pot, .bet').forEach((e) => add(e, 1));
+    // 먼저 뜬 말풍선은 떠오르는 움직임 중이라 화면상 자리가 흔들림 → 놓인 자리(left·top)와 크기로 계산
+    document.querySelectorAll('.fx-chat, .fx-say').forEach((e) => {
+      if (e === el) return;
+      const bl = parseFloat(e.style.left), bt = parseFloat(e.style.top), bw = e.offsetWidth, bh = e.offsetHeight;
+      if (bw > 1 && bh > 1 && isFinite(bl) && isFinite(bt)) obs.push({ l: bl - bw / 2 - 3, t: bt - bh - 3, r: bl + bw / 2 + 3, b: bt + 3, w: 3 });
+    });
+    let best = null;
+    for (const [dx, dy, d] of BUBBLE_STEPS) {
+      if (best && d >= best.s) break; // 더 멀리 가 봐야 점수가 못 줄어듦
+      const bx = Math.max(lo, Math.min(hi, cx + dx)), by = Math.max(minTop, top + dy);
+      const l = bx - w / 2, r = bx + w / 2, t = by - hgt;
+      let sc = d;
+      for (const o of obs) {
+        const ow = Math.min(r, o.r) - Math.max(l, o.l); if (ow <= 0) continue;
+        const oh = Math.min(by, o.b) - Math.max(t, o.t); if (oh <= 0) continue;
+        sc += ow * oh * o.w;
+      }
+      if (!best || sc < best.s) best = { s: sc, x: bx, y: by };
+    }
+    x = best.x; y = best.y;
+  }
+  el.style.left = x + 'px';
+  el.style.top = y + 'px';
+  el.style.setProperty('--tail', Math.round(Math.max(12, Math.min(w - 12, w / 2 + cx - x))) + 'px');
+}
 function seatBubble(id, text) {
   const seat = document.querySelector(`.seat[data-id="${id}"] .seat-av`) || document.querySelector(`.omok-player[data-id="${id}"]`);
   if (!seat || !text) return;
   const r = seat.getBoundingClientRect();
   const el = document.createElement('div');
   el.className = 'fx-say';
+  el.dataset.from = id;
   el.textContent = text;
-  el.style.left = Math.max(40, Math.min(innerWidth - 40, r.left + r.width / 2)) + 'px';
-  el.style.top = Math.max(20, r.top - 6) + 'px';
+  const cx = r.left + r.width / 2, top = Math.max(20, r.top - 6);
+  el.style.left = cx + 'px';
+  el.style.top = top + 'px';
   fxLayer().appendChild(el);
+  fitBubble(el, cx, top, 1.3, id);
   setTimeout(() => el.remove(), 1400);
 }
 
@@ -2526,6 +2574,7 @@ function openBuyPick(st, then) {
   });
 }
 /** 게임 중에 관전하다 앉을 때: 금액을 고를 수 있으면 먼저 고르고 앉는다 */
+const BLIND_BACK = '자리에 앉았어요 · 판 도중 다시 앉아서 첫 판에 빅 블라인드만큼 내요';
 function pickThenSit(st, sit) {
   const k = st.me && st.me.sitPick;
   if (st.room.phase === 'playing' && st.me && st.me.role === 'spectator' && k && k.open && k.max > k.min) return openBuyPick(st, sit);
@@ -2614,9 +2663,13 @@ document.addEventListener('click', async (e) => {
   if (!r.ok) toast(r.message, 'info');
   setTimeout(() => { b.disabled = false; }, 8000);
 });
+// 표정 끄기 (이 기기에서만): 다른 사람 표정 그림·소리를 안 보여 준다 · 내가 보낸 표정과 나한테 온 「빨리빨리」는 그대로
+S.emoteOff = !!LS.get('chandem:emoteOff', false);
+function setEmoteOff(on) { S.emoteOff = !!on; LS.set('chandem:emoteOff', S.emoteOff); if (S.emoteOff) document.querySelectorAll('.fx-emote').forEach((x) => x.remove()); }
 function showHurry(e) {
   if (S.view !== 'room' || (S.muted && S.muted.has(e.fromId))) return;
   const mine = S.state && S.state.me && S.state.me.id === e.id;
+  if (S.emoteOff && !mine && !(S.state && S.state.me && S.state.me.id === e.fromId)) return; // 표정 꺼 둠: 남끼리 재촉은 안 보임
   const seat = document.querySelector(`.omok-player[data-id="${e.id}"]`) || document.querySelector(`.seat[data-id="${e.id}"] .seat-av`) || (mine ? document.querySelector('.me-name') || document.getElementById('g-actions') : null);
   if (seat) {
     const el = document.createElement('div');
@@ -2636,6 +2689,7 @@ socket.on('emote', (e) => {
   const kind = EMOTE_ALIAS[e.kind] || e.kind;
   const def = EMOTES.find((x) => x[0] === kind);
   if (!def || S.view !== 'room' || (S.muted && S.muted.has(e.id))) return;
+  if (S.emoteOff && !(S.state && S.state.me && S.state.me.id === e.id)) return; // 표정 꺼 둠: 내가 보낸 것만 보임
   // 오목: 판을 가리지 않게 그 사람 이름표 오른쪽에 작게 / 카드 게임: 자리 위에
   const chip = document.querySelector(`.omok-player[data-id="${e.id}"]`);
   const seat = chip || document.querySelector(`.seat[data-id="${e.id}"] .seat-av`) || (S.state && S.state.me && S.state.me.id === e.id ? document.querySelector('.me-name') : null);
@@ -2804,12 +2858,15 @@ function chatBubble(m) {
   el.dataset.from = m.id;
   el.innerHTML = `${esc(m.text.length > 28 ? m.text.slice(0, 27) + '…' : m.text)}`;
   const r = seat.getBoundingClientRect();
-  el.style.left = Math.max(60, Math.min(innerWidth - 60, r.left + r.width / 2)) + 'px';
-  el.style.top = Math.max(50, r.top - 2) + 'px';
+  const cx = r.left + r.width / 2;
+  let top = Math.max(50, r.top - 2);
   // 내 카드 위로 올라가면 비켜서 위쪽으로
   const myc = document.querySelector('.seat-me .seat-mycards');
-  if (myc) { const c = myc.getBoundingClientRect(); if (Math.abs((r.left + r.width / 2) - (c.left + c.width / 2)) < c.width && r.top - 2 > c.top && r.top - 40 < c.bottom) el.style.top = Math.max(50, c.top - 6) + 'px'; }
+  if (myc) { const c = myc.getBoundingClientRect(); if (Math.abs(cx - (c.left + c.width / 2)) < c.width && r.top - 2 > c.top && r.top - 40 < c.bottom) top = Math.max(50, c.top - 6); }
+  el.style.left = cx + 'px';
+  el.style.top = top + 'px';
   fxLayer().appendChild(el);
+  fitBubble(el, cx, top, 1.1, m.id);
   setTimeout(() => el.remove(), 4200);
 }
 
@@ -3412,7 +3469,7 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
       <label class="seg-opt"><input type="radio" name="mode" value="tournament" ${s.mode === 'tournament' ? 'checked' : ''}><span>토너먼트<small>블라인드 상승·탈락·순위</small></span></label>
     </div>
     <label class="field money-won-only"><span><span class="cash-only">1인 금액</span><span class="tourney-only">참가비 <small class="muted">(1인 · 시작 칩 = 참가비 · 다시 참가도 같은 금액)</small></span></span>
-      <select class="input" name="buyWon">${[[5000, '5천 원'], [10000, '1만 원'], [20000, '2만 원'], [30000, '3만 원'], [50000, '5만 원']].map(([v, t]) => `<option value="${v}" ${Number(s.buyWon || 10000) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <select class="input" name="buyWon">${[[1000, '1천 원'], [3000, '3천 원'], [5000, '5천 원'], [10000, '1만 원'], [20000, '2만 원'], [30000, '3만 원'], [50000, '5만 원']].map(([v, t]) => `<option value="${v}" ${Number(s.buyWon || 10000) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="field money-chips-only"><span>시작 칩 <small class="muted">(1인)</small></span><input class="input" type="number" inputmode="numeric" name="startChips" min="100" value="${s.startChips}"></label>
     <label class="field tourney-won-only"><span>상금 나누기 <small class="muted">(모인 참가비를 순위대로 · 100원 단위, 남는 돈은 1등)</small></span>
       <select class="input" name="payout">${PAYOUTS.map(([v, t]) => `<option value="${v}" ${(s.payout || '60/30/10') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -3421,15 +3478,15 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
   <fieldset class="fieldset chips-only tourney-only">
     <legend>토너먼트 설정</legend>
     <label class="field tourney-only"><span>토너먼트 블라인드 오르는 간격</span>
-      <select class="input" name="levelMinutes">${[3, 5, 7, 10, 15, 20].map((m) => `<option value="${m}" ${Number(s.levelMinutes || 7) === m ? 'selected' : ''}>${m}분마다</option>`).join('')}</select></label>
+      <select class="input" name="levelMinutes">${[2, 3, 5, 7, 10, 15, 20].map((m) => `<option value="${m}" ${Number(s.levelMinutes || 7) === m ? 'selected' : ''}>${m}분마다</option>`).join('')}</select></label>
     <p class="tourney-est tourney-only" data-tourney-est></p>
     <label class="field tourney-only"><span>리바이 · 늦은 참가</span>
       <select class="input" name="reentryLevels">${[[0, '없음 (처음 앉은 사람만)'], [2, '레벨 2까지'], [3, '레벨 3까지'], [4, '레벨 4까지'], [6, '레벨 6까지']].map(([v, t]) => `<option value="${v}" ${Number(s.reentryLevels || 0) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="field tourney-only"><span>1인당 리바이 횟수 <small class="muted">(리바이를 받을 때만)</small></span>
-      <select class="input" name="rebuyMaxT">${[[1, '1번'], [2, '2번'], [3, '3번'], [5, '5번'], [99, '제한 없음']].map(([v, t]) => `<option value="${v}" ${Number(s.rebuyMax || 3) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <select class="input" name="rebuyMaxT">${[[0, '없음 (노리바인)'], [1, '1번'], [2, '2번'], [3, '3번'], [5, '5번'], [99, '제한 없음']].map(([v, t]) => `<option value="${v}" ${Number(s.rebuyMax == null ? 3 : s.rebuyMax) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <div class="prize-grid tourney-only"><span class="prize-head">순위별 상품 · 벌칙 <small class="muted">(선택 · 결과 화면에 나와요)</small></span>
       ${[['1등', '예: 치킨 쏘기 면제'], ['2등', '예: 음료수'], ['3등', ''], ['꼴찌', '예: 커피 쏘기']].map(([t, ph], i) => `<label class="prize-row"><b>${t}</b><input class="input" name="prize${i}" maxlength="24" placeholder="${ph}" value="${esc((s.prizes || [])[i] || '')}" autocomplete="off"></label>`).join('')}</div>
-    <p class="muted small tourney-only">토너먼트는 정해진 시간마다 블라인드가 올라가고, 칩을 다 잃으면 탈락해요. 마지막까지 남은 사람이 우승이에요. 리바이 시간 안에는 다 잃어도 시작 칩으로 다시 들어오고, 늦게 온 친구도 앉을 수 있어요.</p>
+    <p class="muted small tourney-only">토너먼트는 정해진 시간마다 블라인드가 올라가고, 칩을 다 잃으면 탈락해요. 마지막까지 남은 사람이 우승이에요. 리바이 시간 안에는 다 잃어도 시작 칩으로 다시 들어오고, 늦게 온 친구도 앉을 수 있어요. 리바이 횟수를 「없음 (노리바인)」으로 하면 늦게 온 친구는 앉을 수 있지만, 다 잃으면 바로 탈락이에요.</p>
     <p class="muted small tourney-won-only">💵 실제 돈 토너먼트: 모두 낸 참가비를 모아 순위대로 나눠요. 다시 참가할 때도 참가비를 한 번 더 내요. 결과는 '내 실제 돈 기록'과 '토너먼트 기록'에 남아요. 끝까지 안 하고 끝내면 참가비는 없던 걸로 해요.</p>
   </fieldset>
   <fieldset class="fieldset chips-only cash-only">
@@ -3905,7 +3962,7 @@ function settingsSummaryHTML(s) {
     <li><span>블라인드</span><b>${fmt(s.sb)} / ${fmt(s.bb)}</b></li>
     <li><span>인원</span><b>${s.minPlayers}~${s.maxPlayers}명</b></li>
     <li><span>턴 제한</span><b>${s.turnSeconds}초</b></li>
-    <li><span>${tour ? '다시 참가' : '리바인'}</span><b>${tour ? (s.reentryLevels > 0 ? `레벨 ${s.reentryLevels}까지 · 1인 ${s.rebuyMax >= 99 ? '제한 없음' : `최대 ${s.rebuyMax}번`}${won ? ` · 1번에 참가비 ${fmt(s.startChips)}원` : ''}` : '없음') : s.rebuyEnabled ? `${won ? `1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 선택` : fmt(s.rebuyAmount)} · 최대 ${s.rebuyMax}번${won ? ' · 1인 합계 최대 5만 원' : ''}` : '없음'}</b></li>
+    <li><span>${tour ? '다시 참가' : '리바인'}</span><b>${tour ? (s.reentryLevels > 0 && s.rebuyMax === 0 ? `없음 (노리바인) · 늦은 참가는 레벨 ${s.reentryLevels}까지` : s.reentryLevels > 0 ? `레벨 ${s.reentryLevels}까지 · 1인 ${s.rebuyMax >= 99 ? '제한 없음' : `최대 ${s.rebuyMax}번`}${won ? ` · 1번에 참가비 ${fmt(s.startChips)}원` : ''}` : '없음') : s.rebuyEnabled ? `${won ? `1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 선택` : fmt(s.rebuyAmount)} · 최대 ${s.rebuyMax}번${won ? ' · 1인 합계 최대 5만 원' : ''}` : '없음'}</b></li>
     ${won ? '<li><span>하루 한도</span><b>아이디마다 일반 게임과 토너먼트를 합쳐 하루 5만 원까지 잃을 수 있어요</b></li>' : ''}
     ${s.mode !== 'tournament' && s.game !== 'omok' && s.rebuyEnabled ? `<li><span>칩 추가</span><b>리바인 횟수 안에서 언제든 · 한 번에 ${fmt(s.rebuyFlex ? s.rebuyHi : s.rebuyAmount)}까지</b></li>` : ''}
     ${s.game !== 'omok' ? `<li><span>결과 보는 시간</span><b>${s.resultSeconds || 10}초</b></li>` : ''}
@@ -4347,6 +4404,7 @@ function openSoundModal() {
       <label class="switch"><input type="checkbox" id="snd-mute" ${p.muted ? 'checked' : ''}><span>음소거</span></label>
       <label class="switch"><input type="checkbox" id="snd-voice" ${p.voice ? 'checked' : ''}><span>콜·다이 음성 듣기</span></label>
       <label class="switch"><input type="checkbox" id="snd-radio" ${p.radio !== false ? 'checked' : ''}><span>친구 무전 듣기 <small class="muted">(홀덤 · 효과음 음소거와 따로)</small></span></label>
+      <label class="switch"><input type="checkbox" id="snd-emote" ${S.emoteOff ? '' : 'checked'}><span>다른 사람 표정 보기 <small class="muted">(그림·소리)</small></span></label>
       <label class="field"><span>효과음·음성 볼륨 <b id="vol-val">${Math.round(p.volume * 100)}%</b></span>
         <input type="range" id="snd-vol" min="0" max="100" value="${Math.round(p.volume * 100)}"></label>
       <label class="switch"><input type="checkbox" id="snd-music" ${p.music ? 'checked' : ''}><span>배경음악 듣기</span></label>
@@ -4361,6 +4419,7 @@ function openSoundModal() {
     body.querySelector('#snd-mute').onchange = (e) => { sound.setMuted(e.target.checked); updateSoundIcon(); };
     body.querySelector('#snd-voice').onchange = (e) => sound.setVoice(e.target.checked);
     body.querySelector('#snd-radio').onchange = (e) => sound.setRadio(e.target.checked);
+    body.querySelector('#snd-emote').onchange = (e) => setEmoteOff(!e.target.checked);
     body.querySelector('#snd-vol').oninput = (e) => { sound.setVolume(e.target.value / 100); body.querySelector('#vol-val').textContent = e.target.value + '%'; };
     body.querySelector('#snd-music').onchange = (e) => { sound.unlock(); sound.setMusic(e.target.checked); };
     body.querySelector('#snd-friend').onchange = (e) => { sound.unlock(); sound.setFriendLoud(e.target.checked); };
@@ -4398,9 +4457,9 @@ const LAYOUTS_COMPACT = {
   4: [[10, 22], [31, 6], [69, 6], [90, 22]],
   5: [[10, 72], [10, 21], [50, 6], [90, 21], [90, 72]],
   6: [[10, 72], [10, 21], [31, 6], [69, 6], [90, 21], [90, 72]],
-  7: [[13, 90], [9, 66], [9, 22], [50, 6], [91, 22], [91, 66], [88, 88]],
-  8: [[13, 90], [9, 66], [9, 23], [30, 6], [70, 6], [91, 23], [91, 66], [88, 88]],
-  9: [[13, 90], [9, 66], [9, 23], [25, 6], [50, 4], [75, 6], [91, 23], [91, 66], [88, 88]],
+  7: [[13, 90], [9, 66], [9, 22], [50, 6], [91, 22], [91, 66], [88, 90]],
+  8: [[13, 90], [9, 66], [9, 23], [30, 6], [70, 6], [91, 23], [91, 66], [88, 90]],
+  9: [[13, 90], [9, 66], [9, 23], [25, 6], [50, 4], [75, 6], [91, 23], [91, 66], [88, 90]],
 };
 function seatPositions(n, compact = false) {
   const others = (compact ? LAYOUTS_COMPACT : LAYOUTS)[Math.max(1, Math.min(9, n - 1))];
@@ -4526,6 +4585,7 @@ const TI = {
   flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></svg>',
   door: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8"/><path d="M11 12h10M18 9l3 3-3 3"/></svg>',
   phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
+  smile: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.2a4.6 4.6 0 0 0 7 0"/><path d="M9 9.6v.8M15 9.6v.8"/></svg>',
   palette: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.5-1.8-.4-1.2.3-2.2 1.6-2.2h1.9a3.5 3.5 0 0 0 3.5-3.5c0-5.2-3.8-9.5-8.5-9.5z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/></svg>',
 };
 // ── 전체 화면 ──
@@ -4684,6 +4744,12 @@ function openCapModal() {
   </div>`);
 }
 
+// 리바인 · 다시 참가 안내 띠 닫기 (✕) — 같은 방 · 같은 리바인 횟수 · 칩 있음/없음이 그대로인 동안은 다시 안 띄움 (12/09)
+// 칩이 0이 되거나 리바인을 한 번 더 하면 다시 떠요 · 리바인은 왼쪽 위 메뉴, 관전석에서는 빈 자리를 눌러도 돼요
+function rbKey(st, kind) { const me = st.me || {}; return `gw:rbOff:${st.room.code}:${kind}:${me.rebuys || 0}:${me.stack > 0 ? 1 : 0}`; }
+function rbOff(k) { try { if (sessionStorage.getItem(k) === '1') return true; } catch {} return !!(S.rbOffMem && S.rbOffMem[k]); }
+function rbSetOff(k) { try { sessionStorage.setItem(k, '1'); } catch {} (S.rbOffMem = S.rbOffMem || {})[k] = true; }
+const rbX = (k) => `<button type="button" class="rb-x" data-rbx="${esc(k)}" aria-label="닫기" title="닫기">✕</button>`;
 function renderBanner(st) {
   const el = document.getElementById('g-banner');
   const me = st.me;
@@ -4698,9 +4764,10 @@ function renderBanner(st) {
       const inHand = st.hand && !st.hand.result && !st.hand.finished && row && row.status && !['folded', 'waiting', 'out'].includes(row.status);
       // 칩이 남아 판을 치는 중이면 안내를 숨겨요 (화면 위가 길어져 콜·다이 버튼이 밀려나지 않게) · 판이 끝나거나 폴드하면 작은 한 줄로
       const fee = s.mode === 'tournament' && st.room.tournament && st.room.tournament.money ? st.room.tournament.money.fee : 0; // 실제 돈 토너먼트: 다시 참가 = 참가비 한 번 더
-      if (!(inHand && me.stack > 0)) {
-        if (s.mode === 'tournament') msgs.push(['gold rb-slim', `칩 없음 · 다시 참가하면 칩 ${fmt(s.startChips)}${fee ? ` · 참가비 ${fmt(fee)}원` : ''}${s.rebuyMax >= 99 ? '' : ` · ${s.rebuyMax - me.rebuys}번 남음`}`, `<button class="btn btn-sm btn-gold" id="rebuy-btn">다시 참가${fee ? ` (${fmt(fee)}원)` : ''}</button>`]);
-        else msgs.push(['gold rb-slim', `칩 ${me.stack === 0 ? '없음' : '부족'} · 리바인 ${s.rebuyMax >= 99 ? '' : `${s.rebuyMax - me.rebuys}번 남음`}`, '<button class="btn btn-sm btn-gold" id="rebuy-btn">리바인</button>']);
+      const rk = rbKey(st, 'rb');
+      if (!(inHand && me.stack > 0) && !rbOff(rk)) {
+        if (s.mode === 'tournament') msgs.push(['gold rb-slim', `칩 없음 · 다시 참가하면 칩 ${fmt(s.startChips)}${fee ? ` · 참가비 ${fmt(fee)}원` : ''}${s.rebuyMax >= 99 ? '' : ` · ${s.rebuyMax - me.rebuys}번 남음`}`, `<button class="btn btn-sm btn-gold" id="rebuy-btn">다시 참가${fee ? ` (${fmt(fee)}원)` : ''}</button>${rbX(rk)}`]);
+        else msgs.push(['gold rb-slim', `칩 ${me.stack === 0 ? '없음' : '부족'} · 리바인 ${s.rebuyMax >= 99 ? '' : `${s.rebuyMax - me.rebuys}번 남음`}`, '<button class="btn btn-sm btn-gold" id="rebuy-btn">리바인</button>' + rbX(rk)]);
       }
     } else if (me.stack === 0 && !(st.hand && !st.hand.result && st.players.find((p) => p.id === me.id)?.status === 'allin')) {
       msgs.push(['info', `칩이 모두 떨어졌어요${me.rebuyWhy ? ` · ${me.rebuyWhy}` : ''}. 이제 관전하며 응원해 주세요`]);
@@ -4710,12 +4777,13 @@ function renderBanner(st) {
     if (st.room.phase === 'playing' && myRow && myRow.status === 'waiting' && !me.sittingOut) msgs.push(['info', '다음 판부터 참여해요 · 이번 판은 구경 중']);
   }
   // 칩을 다 잃어 관전석으로 옮겨진 사람: 관전석에서 바로 돌아오기 (일반 게임 리바인 · 토너먼트 다시 참가)
-  if (me && me.role === 'spectator' && me.comeBack) {
+  const cbk = me && me.role === 'spectator' && me.comeBack ? rbKey(st, me.comeBack.why ? 'cbw' : 'cb') : '';
+  if (cbk && !rbOff(cbk)) {
     const cb = me.comeBack;
     const left = cb.left == null ? '' : ` · ${cb.left}번 남음`;
-    if (cb.why) msgs.push(['info', `${cb.kind === 'reenter' ? '탈락해서' : '칩을 다 잃어서'} 관전 중 · ${cb.why}`]);
-    else if (cb.kind === 'reenter') msgs.push(['gold rb-slim', `탈락해서 관전 중 · 다시 참가하면 칩 ${fmt(cb.chips)}${cb.fee ? ` · 참가비 ${fmt(cb.fee)}원` : ''}${left}`, `<button class="btn btn-sm btn-gold" id="comeback-btn">다시 참가${cb.fee ? ` (${fmt(cb.fee)}원)` : ''}</button>`]);
-    else msgs.push(['gold rb-slim', `칩을 다 잃어서 관전 중 · 리바인하면 다시 앉아요${left}`, `<button class="btn btn-sm btn-gold" id="comeback-btn">리바인하고 앉기${rebuyPickable(st) ? '' : ` (+${fmt(st.room.settings.rebuyAmount)})`}</button>`]);
+    if (cb.why) msgs.push(['info', `${cb.kind === 'reenter' ? '탈락해서' : '칩을 다 잃어서'} 관전 중 · ${cb.why}`, rbX(cbk)]);
+    else if (cb.kind === 'reenter') msgs.push(['gold rb-slim', `탈락해서 관전 중 · 다시 참가하면 칩 ${fmt(cb.chips)}${cb.fee ? ` · 참가비 ${fmt(cb.fee)}원` : ''}${left}`, `<button class="btn btn-sm btn-gold" id="comeback-btn">다시 참가${cb.fee ? ` (${fmt(cb.fee)}원)` : ''}</button>${rbX(cbk)}`]);
+    else msgs.push(['gold rb-slim', `칩을 다 잃어서 관전 중 · 리바인하면 다시 앉아요${left}`, `<button class="btn btn-sm btn-gold" id="comeback-btn">리바인하고 앉기${rebuyPickable(st) ? '' : ` (+${fmt(st.room.settings.rebuyAmount)})`}</button>${rbX(cbk)}`]);
   }
   if (st.room.waiting) msgs.push(['info', '카드를 받을 수 있는 참가자가 2명 이상이 되면 다음 판이 시작돼요']);
   const holdemPlaying = gameOf(st) === 'holdem' && st.room.phase === 'playing';
@@ -4754,6 +4822,15 @@ function renderBanner(st) {
     if (ids && ids !== S.pendingSeen) { S.pendingSeen = ids; sound.play('turn'); }
   }
   el.innerHTML = msgs.map(([k, t, btn]) => `<div class="banner banner-${k}"><span>${esc(t)}</span>${btn || ''}</div>`).join('') + nudge;
+  el.querySelectorAll('[data-rbx]').forEach((b) => {
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const k = b.dataset.rbx;
+      rbSetOff(k);
+      renderBanner(S.state || st);
+      toast(k.includes(':cbw:') ? '닫았어요' : k.includes(':cb:') ? '닫았어요 · 빈 자리를 누르면 다시 앉을 수 있어요' : '닫았어요 · 리바인은 왼쪽 위 메뉴(☰)에서도 할 수 있어요');
+    };
+  });
   tickLevel();
   const bsw = el.querySelector('#bb-sw');
   if (bsw) bsw.onclick = toggleBBView;
@@ -4974,21 +5051,41 @@ function tableMotion(st, before) {
     sound.play('chips');
   }
 }
-// 아래 버튼 영역 높이 고정: 내 차례(버튼 3줄)·남의 차례·판 끝남마다 높이가 달라 테이블·바닥 카드가
-// 줄었다 늘었다 하던 것 → 지금까지 가장 컸던 높이를 최소 높이로 붙잡아 둔다 (화면 크기·방향이 바뀌면 새로 잼)
+// 아래 칸 높이 고정: 내 차례(버튼 3줄)·남의 차례·판 끝남마다 높이가 달라 테이블·바닥 카드가 줄었다 늘었다 하던 것
+// → 지금까지 가장 컸던 높이를 최소 높이로 붙잡아 둔다 (화면 크기·방향이 바뀌면 새로 잼)
+// 세로 화면(12/09 아이폰 사파리): 버튼 영역만 붙잡고 아래로 붙이니 남의 차례·판 끝에 도구 줄(무전·표정·채팅) 밑으로 큰 빈칸이 생겼다
+// → 아래 칸 전체(도구 줄 + 버튼 영역)를 붙잡고, 내 차례엔 도구 줄을 숨겨 그 자리를 버튼이 쓰며(.act-mine), 남는 곳은 위아래 가운데로 나눈다
+//   판 끝 안내(카드 공개 등)는 짧다가 길어지기도 해서 재지 않는다 — 내 차례·남의 차례 때만 잰다
 function holdActionsHeight(st) {
   const a = document.getElementById('g-actions');
-  if (!a || gameOf(st) !== 'holdem') return;
+  if (!a) return;
+  const side = a.parentElement;
+  const clear = () => { S.actH = null; a.style.minHeight = ''; if (side) side.style.minHeight = ''; };
+  if (gameOf(st) !== 'holdem') { if (S.actH) clear(); return; }
   const key = `${innerWidth}x${innerHeight}:${orientOf()}`;
-  if (S.actH && S.actH.key !== key) { S.actH = null; a.style.minHeight = ''; }
+  if (S.actH && S.actH.key !== key) clear();
+  // 세로 화면: 판이 없을 때(참가자 기다림 등)는 붙잡은 높이를 풀어 아래가 비지 않게 · 판이 시작되면 다시 붙잡음
+  //   (판과 판 사이 잠깐 비는 순간에 테이블이 출렁이지 않게 1.5초 기다렸다 풂)
+  if (S.actH && S.actH.h && side && orientOf() !== 'land') {
+    clearTimeout(S.actHRel);
+    if (st.hand) side.style.minHeight = S.actH.h + 'px';
+    else S.actHRel = setTimeout(() => { if (S.state && !S.state.hand) side.style.minHeight = ''; }, 1500);
+  }
   if (!a._ro) {
-    a._ro = new ResizeObserver(() => {
+    if (S.actH) clear(); // 방을 새로 그렸으면 처음부터 다시 잼
+    const ro = new ResizeObserver(() => {
+      if (S.view !== 'room' || !S.state || gameOf(S.state) !== 'holdem') return;
+      const port = orientOf() !== 'land' && side;
+      if (port && S.actMode !== 'act' && S.actMode !== 'wait') return;
       const k = `${innerWidth}x${innerHeight}:${orientOf()}`;
-      const hh = a.offsetHeight;
-      if (!S.actH || S.actH.key !== k) S.actH = { key: k, h: 0 };
-      if (hh > S.actH.h) { S.actH.h = hh; a.style.minHeight = hh + 'px'; }
+      if (!S.actH || S.actH.key !== k) { clear(); S.actH = { key: k, h: 0 }; }
+      const box = port ? side : a;
+      const hh = box.offsetHeight;
+      if (hh > S.actH.h) { S.actH.h = hh; box.style.minHeight = hh + 'px'; }
     });
-    a._ro.observe(a);
+    ro.observe(a);
+    if (side) ro.observe(side);
+    a._ro = ro;
   }
 }
 // 칩 | BB 스위치: 바꾸면 테이블 · 버튼 숫자만 다시 그림 (효과 · 소리는 다시 안 냄)
@@ -5058,9 +5155,9 @@ document.addEventListener('click', async (e) => {
 });
 async function sitAt(b, lobby, move) {
   const r = await emit('lobby:seat', { seat: Number(b.dataset.sit) });
-  if (move && r.ok) { closeModal(); toast(r.next ? `다음 판부터 ${Number(b.dataset.sit) + 1}번 자리로 옮겨요` : `${Number(b.dataset.sit) + 1}번 자리로 옮겼어요`, 'ok'); }
+  if (move && r.ok) { closeModal(); toast((r.next ? `다음 판부터 ${Number(b.dataset.sit) + 1}번 자리로 옮겨요` : `${Number(b.dataset.sit) + 1}번 자리로 옮겼어요`) + (r.blind ? ' · 옮긴 판에 빅 블라인드만큼 내요' : ''), 'ok'); }
   else if (r.ok && r.requested) toast('방장에게 자리 요청을 보냈어요. 수락되면 다음 판부터 참가해요', 'ok');
-  else if (r.ok && !lobby) toast(`${Number(b.dataset.sit) + 1}번 자리에 앉았어요 · 다음 판부터 참가해요`, 'ok');
+  else if (r.ok && !lobby) toast(`${Number(b.dataset.sit) + 1}번 자리에 앉았어요 · 다음 판부터 참가해요${r.blind ? ' · 판 도중 다시 앉아서 첫 판에 빅 블라인드만큼 내요' : ''}`, 'ok');
   if (r.ok) sound.play('chips');
 }
 function myHandName(cards, h) {
@@ -5197,8 +5294,9 @@ function renderTableInner(st, el) {
   requestAnimationFrame(() => clampSeats(el));
   if (S.showFx && S.showFx.size) { const ids = [...S.showFx]; S.showFx.clear(); setTimeout(() => ids.forEach((id, i) => { seatBubble(id, '패 공개!'); const pl = st.players.find((x) => x.id === id); if (pl && pl.cards) showcaseCards(id, pl.cards.filter((c) => c !== '??'), `${pl.name}의 패`); void i; }), 120); }
   if (S.riverFx && S.riverFx.hand === handNo && !S.riverFx.done) { S.riverFx.done = true; setTimeout(riverGlint, S.riverFx.slow ? 1500 : 380); }
-  requestAnimationFrame(() => { unstackBets(el); fitBoard(el); });
-  clearTimeout(S.fitT); S.fitT = setTimeout(() => fitBoard(el), 450); // 자리·이름표가 자리 잡은 뒤 한 번 더
+  const hb = gameOf(st) === 'holdem'; // 홀덤: 베팅 칩을 빈자리로 비켜 놓기 (섯다는 예전대로)
+  requestAnimationFrame(() => { if (!hb) unstackBets(el); fitBoard(el); if (hb) placeBets(el); });
+  clearTimeout(S.fitT); S.fitT = setTimeout(() => { fitBoard(el); if (hb) placeBets(el); }, 450); // 자리·이름표가 자리 잡은 뒤 한 번 더
   RK.fitNames(el);
   RK.refreshRoom(st);
 }
@@ -5215,6 +5313,54 @@ function unstackBets(el) {
     const down = (s.top + s.bottom) / 2 < T.top + T.height / 2; // 위쪽 자리면 아래로, 아래쪽 자리면 위로
     b.style.marginTop = Math.round(down ? s.bottom + 3 - r.top : s.top - 3 - r.bottom) + 'px';
   });
+}
+
+// 홀덤(12/09 아이폰): 베팅 칩(「콜 20」「올인 4,650」)이 다른 사람 이름·칩 수·카드, 바닥 카드·팟을 덮던 것
+// → 정해 둔 자리에 놓아 보고, 무언가를 덮으면 가까운 빈자리를 찾아 몇 픽셀 비켜 놓는다 (덮는 게 없으면 그대로)
+//   빈자리가 정말 없으면 덜 중요한 것(자기 카드 뒷면)을 덮는 쪽을 고른다 · 크기는 그림 효과(커지며 나타남)와 상관없이 실제 크기로 잰다
+const BET_STEPS = (() => { const a = []; for (let dy = -36; dy <= 36; dy += 4) for (let dx = -48; dx <= 48; dx += 4) a.push([dx, dy, (dx * dx + dy * dy) * 0.25]); return a.sort((p, q) => p[2] - q[2]); })();
+function placeBets(el) {
+  const bets = [...el.querySelectorAll('.bet[data-id]')];
+  if (!bets.length) return;
+  bets.forEach((b) => { b.style.marginLeft = ''; b.style.marginTop = ''; });
+  const felt = bets[0].offsetParent;
+  if (!felt) return;
+  const F = felt.getBoundingClientRect();
+  const ox = F.left + felt.clientLeft, oy = F.top + felt.clientTop;
+  const L = F.left + 4, T = F.top + 4, R = F.right - 4, B = F.bottom - 4; // 테이블 밖으로는 안 나가게
+  const obs = [];
+  const add = (e, w, id) => { const r = e.getBoundingClientRect(); if (r.width > 1 && r.height > 1) obs.push({ l: r.left, t: r.top, r: r.right, b: r.bottom, w, id }); };
+  el.querySelectorAll('.seat:not(.seat-empty)').forEach((s) => {
+    s.querySelectorAll('.seat-av, .seat-pos, .seat-name, .seat-stack, .seat-tags .tag, .dealer-chip, .seat-mycards, .my-hand-lbl').forEach((e) => add(e, 3));
+    s.querySelectorAll('.seat-cards .card').forEach((e) => add(e, 1.5, s.dataset.id)); // 남의 카드 뒷면: 덜 중요 · 자기 카드 뒷면은 더 덜 중요
+  });
+  el.querySelectorAll('.board .card, .pot, .felt-info > *').forEach((e) => add(e, 2));
+  const fit = (it) => {
+    let best = null;
+    for (const [dx, dy, d] of BET_STEPS) {
+      if (best && d >= best.s) break; // 더 멀리 가 봐야 점수가 못 줄어듦
+      const l = it.l0 + dx, t = it.t0 + dy, r = l + it.w, bt = t + it.h;
+      let sc = d + (it.w * it.h - Math.max(0, Math.min(r, R) - Math.max(l, L)) * Math.max(0, Math.min(bt, B) - Math.max(t, T))) * 4;
+      for (const o of obs) {
+        const ow = Math.min(r, o.r) - Math.max(l, o.l); if (ow <= 0) continue;
+        const oh = Math.min(bt, o.b) - Math.max(t, o.t); if (oh <= 0) continue;
+        sc += ow * oh * (o.id && o.id === it.id ? 0.5 : o.w);
+      }
+      if (!best || sc < best.s) best = { s: sc, dx, dy };
+      if (!sc) break;
+    }
+    return best;
+  };
+  const items = bets.map((b) => ({ b, w: b.offsetWidth, h: b.offsetHeight, id: b.dataset.id })).filter((it) => it.w && it.h);
+  // 각자 따로 놓아 보고, 자리가 가장 빠듯한 베팅부터 먼저 자리를 잡는다 (넉넉한 쪽이 비켜 줌)
+  items.forEach((it) => { it.l0 = ox + it.b.offsetLeft - it.w / 2; it.t0 = oy + it.b.offsetTop - it.h / 2; it.solo = fit(it).s; }); // translate(-50%, -50%) 기준
+  items.sort((p, q) => q.solo - p.solo);
+  for (const it of items) {
+    const best = fit(it);
+    if (best.dx || best.dy) { it.b.style.marginLeft = best.dx + 'px'; it.b.style.marginTop = best.dy + 'px'; }
+    const l = it.l0 + best.dx, t = it.t0 + best.dy;
+    obs.push({ l: l - 3, t: t - 3, r: l + it.w + 3, b: t + it.h + 3, w: 3 }); // 다음 베팅은 이것과 3px 띄워 놓음
+  }
 }
 
 // 세로·가로 모두: 양옆 윗자리(이름·칩·카드)나 그 베팅 칩이 바닥 카드를 덮으면 → 가운데(바닥 카드·팟)를 그만큼 아래로 내린다 (내 자리는 안 덮게)
@@ -5341,7 +5487,7 @@ function renderMe(st) {
       <button class="emote-fab" id="emote-btn" aria-label="감정 표현 보내기">표정</button><button class="chat-fab" id="chat-btn" aria-label="채팅">채팅<span class="dot" hidden></span></button>`;
     const sit = el.querySelector('#sit-btn');
     if (sit && cb) sit.onclick = () => comeBack(S.state || st);
-    else if (sit) sit.onclick = () => pickThenSit(st, async () => { const r = await emit('lobby:role', { spectator: false }); if (r.ok && r.requested) toast('방장에게 자리 요청을 보냈어요. 수락되면 다음 판부터 참가해요', 'ok'); });
+    else if (sit) sit.onclick = () => pickThenSit(st, async () => { const r = await emit('lobby:role', { spectator: false }); if (r.ok && r.requested) toast('방장에게 자리 요청을 보냈어요. 수락되면 다음 판부터 참가해요', 'ok'); else if (r.ok && r.blind) toast(BLIND_BACK, 'ok'); });
     syncChatFab();
     return;
   }
@@ -5393,6 +5539,7 @@ function renderActions(st) {
   // 버튼 판이 바뀐 직후(내 차례가 옴·판이 끝남 등) 0.4초는 안 눌리게 — 바뀌기 직전에 누르던 손가락이 새 버튼(폴드 등)을 누르는 실수 방지
   const actMode = !h || h.finished ? 'end' : h.phase ? 'phase:' + h.phase.kind : la ? 'act' : 'wait';
   if (actMode !== S.actMode) { const prev = S.actMode; S.actMode = actMode; if (prev) armActGuard(el); }
+  { const g = el.closest('.game'); if (g) { g.classList.toggle('act-mine', actMode === 'act' && gameOf(st) === 'holdem'); g.classList.toggle('no-hand', !h && gameOf(st) === 'holdem'); } } // 홀덤 세로: 내 차례엔 아래 도구 줄을 숨기고 그 자리를 버튼이 씀 · 판이 없으면(참가자 기다림) 아래 칸을 글 높이만큼만
 
   if (!h || h.finished) {
     S.raise.open = false;
@@ -5843,6 +5990,7 @@ function openMenuModal() {
     isStandalone() && IS_IOS ? '' : tile('fullscreen', fsEl() ? 'unfull' : 'full', fsEl() ? '전체 화면 끄기' : '전체 화면'),
     g === 'holdem' ? tile('orient', 'rotate', '가로 · 세로') : '',
     tile('sound', 'sound', '소리'),
+    tile('emote', 'smile', S.emoteOff ? '표정 켜기' : '표정 끄기', S.emoteOff ? '지금 꺼 둠' : '남의 표정 안 보기'),
     tile('color', 'palette', '카드가 검게 보여요'),
     isStandalone() ? '' : tile('install', 'phone', '앱 설치', '전체 화면으로'),
     S.muted.size ? tile('unmute', 'chat', '가린 채팅', `${S.muted.size}명 다시 보기`) : '',
@@ -5884,10 +6032,11 @@ function openMenuModal() {
         if (m === 'share') { closeModal(); shareTop(); return; }
         if (m === 'sound') { openSoundModal(); return; }
         if (m === 'color') { openColorHelp(); return; }
+        if (m === 'emote') { setEmoteOff(!S.emoteOff); toast(S.emoteOff ? '표정을 껐어요 · 다른 사람 표정이 안 보이고 소리도 안 나요' : '표정을 다시 켰어요', 'ok'); }
         if (m === 'unmute') { S.muted.clear(); LS.set('chandem:muted', []); syncChatMini(); toast('가린 채팅을 다시 보여 줘요', 'ok'); }
         if (m === 'sitin') await emit('game:sitin');
         if (m === 'sitout') await emit('game:sitout');
-        if (m === 'role') { if (me.role === 'spectator') { closeModal(); pickThenSit(st, () => emit('lobby:role', { spectator: false })); return; } await emit('lobby:role', { spectator: true }); }
+        if (m === 'role') { if (me.role === 'spectator') { closeModal(); pickThenSit(st, async () => { const r = await emit('lobby:role', { spectator: false }); if (r && r.ok && r.blind) toast(BLIND_BACK, 'ok'); }); return; } await emit('lobby:role', { spectator: true }); }
         if (m === 'end') { if (!confirm(st.room.settings.mode === 'tournament' || !st.room.needLogin ? '게임을 끝내고 대기실로 돌아갈까요?' : '게임을 끝내고 정산할까요? (모두 대기실로 돌아가 정산표를 봐요)')) return; const r = await emit('host:end'); if (r && r.scheduled) toast('이번 판이 끝나면 게임을 끝내고 정산할게요', 'info'); }
         if (m === 'leave') { await leaveRoom(); return; }
         if (m === 'blinds') { openBlindsModal(st); return; }
@@ -5895,7 +6044,7 @@ function openMenuModal() {
         if (m === 'finishCancel') await emit('host:finishCancel');
         if (m === 'seat') {
           const mine = st.players.find((p) => p.id === me.id);
-          openModal('자리 옮기기', `${seatMapHTML(st)}<p class="muted small center">빈자리를 누르면 그 자리로 옮겨요 · 지금 판에 참여 중이면 <b>다음 판부터</b> 옮겨져요${mine && mine.nextSeat != null ? ` · 지금 <b>${mine.nextSeat + 1}번</b>으로 옮길 예정` : ''}</p>`, null, { wide: true });
+          openModal('자리 옮기기', `${seatMapHTML(st)}<p class="muted small center">빈자리를 누르면 그 자리로 옮겨요 · 지금 판에 참여 중이면 <b>다음 판부터</b> 옮겨져요${gameOf(st) === 'holdem' && st.room.phase === 'playing' && !st.room.tournament ? ' · 게임 중에 옮기면 옮긴 판에 <b>빅 블라인드만큼</b> 내요 (빅 블라인드 자리면 따로 안 내요)' : ''}${mine && mine.nextSeat != null ? ` · 지금 <b>${mine.nextSeat + 1}번</b>으로 옮길 예정` : ''}</p>`, null, { wide: true });
           return;
         }
         closeModal();
