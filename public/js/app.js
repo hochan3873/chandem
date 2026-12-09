@@ -587,12 +587,26 @@ function fitAppHeight() {
   document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
 }
 fitAppHeight();
-// 설치한 앱: 예전에 설치한 앱은 '세로 고정' 설정을 폰이 한동안 붙잡고 있다 → 켜질 때 직접 자유 회전으로 푼다
-// (unlock 은 그 예전 세로 고정으로 돌아가므로 'any' 로 잠근다)
-function freeRotate() {
-  try { if (isStandalone() && screen.orientation && screen.orientation.lock) screen.orientation.lock('any').catch(() => {}); } catch {}
+// 설치한 앱(안드로이드) 화면 방향: 평소엔 세로로 고정 · 게임방에서 돌리기 버튼을 누른 때만 가로 (사장님 12/10)
+//  예전엔 'any' 로 풀어 뒀는데, 안드로이드는 'any' 를 「폰의 자동 회전 설정과 상관없이 기울이는 대로 돌리기」로 받아서
+//  자동 회전을 꺼 둔 폰도 기울이기만 하면 화면이 돌아갔다 (설치 정보의 'any' 도 같은 뜻이라 앱이 켜질 때 직접 잠근다)
+//  'portrait-primary' = 똑바로 세운 세로 하나(거꾸로도 안 돌아감) · 'landscape' = 가로(어느 쪽으로 눕혀도 바로 보이게)
+//  아이폰은 웹 앱이 방향을 정할 수 없어서(폰 설정대로) 건드리지 않음 · 브라우저 탭은 폰 설정대로
+function applyOrient(force) {
+  if (!isStandalone() || !IS_ANDROID) return Promise.resolve(false);
+  const so = screen.orientation;
+  if (!so || !so.lock) return Promise.resolve(false);
+  if (S.view !== 'room') S.landPick = false; // 게임방을 나오면 다시 세로
+  const want = S.landPick ? 'landscape' : 'portrait-primary';
+  if (!force && S.orientLock === want) return Promise.resolve(true);
+  S.orientLock = want;
+  try { return so.lock(want).then(() => true, () => false); } catch { return Promise.resolve(false); }
 }
-freeRotate();
+applyOrient();
+// 앱으로 돌아오거나 전체 화면을 켜고 끄면 폰이 방향 잠금을 놓기도 해서 다시 잠근다
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyOrient(true); });
+window.addEventListener('pageshow', () => applyOrient(true));
+document.addEventListener('fullscreenchange', () => setTimeout(() => applyOrient(true), 300));
 // 아이폰 사파리·카카오톡 안 브라우저: 아래 도구 막대가 화면을 덮을 수 있어서 '실제로 보이는 높이'로 게임 화면을 맞춘다
 function fitVisibleHeight() {
   if (!IS_IOS || isStandalone() || !window.visualViewport) return;
@@ -1023,6 +1037,27 @@ function hlTablesHTML(tables, me) {
       <span class="ht-go">${can ? '입장' : '칩 부족'}</span></button>`;
   }).join('');
 }
+/** 실력 막대 다섯 개 — 내 실력 분석 · 친구 정보 창(12/10)이 같이 씀 */
+function anaBarsHTML(p = {}) {
+  const bar = (label, v, tip) => `<div class="ana-row"><span>${label}</span><div class="ana-bar"><i style="width:${v}%"></i></div><b>${v}</b><small>${tip}</small></div>`;
+  return [
+    bar('시작 패 고르기', p.P || 0, '자리에 맞는 패로만 들어갔나 · 콜로만 들어가는 판은 적게'),
+    bar('큰 결정', p.D || 0, '리버·올인 앞에서 팟 오즈대로 콜/폴드 했나'),
+    bar('공격성', p.A || 0, '좋은 패는 콜보다 베팅·레이즈로'),
+    bar('끝까지 승부', p.S || 0, '끝까지 갈 때 이기는가 · 너무 자주 따라가지 않나'),
+    bar('결과', p.R || 0, '판당 손익 (운을 고려해 천천히 반영)'),
+  ].join('\n    ');
+}
+/** 실력 숫자 표 (판 수 · 승률 · 참여율 …) — 내 실력 분석 · 친구 정보 창이 같이 씀 */
+function anaGridHTML(s = {}) {
+  return `<div class="stat-grid pc-grid">
+      <span>판 수</span><b>${fmt(s.hands || 0)}</b><span>승률</span><b>${s.winRate || 0}%</b>
+      <span>판 참여율</span><b>${s.vpip || 0}%</b><span>먼저 레이즈한 비율</span><b>${s.pfr || 0}%</b>
+      <span>공격 비율 (베팅÷콜)</span><b>${s.af || 0}</b><span>끝까지 간 비율 / 거기서 이김</span><b>${s.wtsd || 0}% / ${s.wsd || 0}%</b>
+      <span>100판당 손익</span><b class="${s.bb100 > 0 ? 'plus' : s.bb100 < 0 ? 'minus' : ''}">빅블라인드 ${s.bb100 > 0 ? '+' : ''}${s.bb100 || 0}개</b><span>큰 결정 정확도</span><b>${s.decRate == null ? '-' : s.decRate + '%'}</b>
+      <span>흔들림 지수</span><b>${s.tilt || 0}</b><span>최고 족보</span><b>${s.best ? esc(s.best) : '-'}</b>
+    </div>`;
+}
 function openAnalysis(me, mode = hlMode()) {
   // 12/09 밤: 친구 방 실력(me.friend · 사람끼리 친 판)과 혼자 연습 실력(연습 테이블 · 티어)을 따로 — 창 위 스위치로 바꿔 본다
   const fr = mode === 'fr';
@@ -1040,22 +1075,11 @@ function openAnalysis(me, mode = hlMode()) {
     </div>`, mount);
     return;
   }
-  const bar = (k, label, v, tip) => `<div class="ana-row"><span>${label}</span><div class="ana-bar"><i style="width:${v}%"></i></div><b>${v}</b><small>${tip}</small></div>`;
   openModal('내 실력 분석', `<div class="ana">${sw}
     <div class="ana-head">${fr ? `<span class="ana-style ana-fr">${IC('handshake', 'ic-in')}친구 방 실력</span>` : tierBadge(me.tier)}<b>${src.score}점</b>${src.style ? `<span class="ana-style">${esc(src.style)}</span>` : ''}</div>
     <p class="muted small">${fr ? '친구 방(\'방 만들기\')에서 사람끼리 친 판으로 계산해요 (로그인했을 때). 티어 · 시즌 순위에는 안 들어가요.' : `혼자 연습 테이블에서 친 판으로 계산해요. ${me.placement ? `<b>${me.placement}판</b> 더 치면 티어가 정해져요.` : ''}`} 판이 적을 땐 점수를 중간으로 당겨서 운이 덜 섞이게 해요.</p>
-    ${bar('P', '시작 패 고르기', p.P || 0, '자리에 맞는 패로만 들어갔나 · 콜로만 들어가는 판은 적게')}
-    ${bar('D', '큰 결정', p.D || 0, '리버·올인 앞에서 팟 오즈대로 콜/폴드 했나')}
-    ${bar('A', '공격성', p.A || 0, '좋은 패는 콜보다 베팅·레이즈로')}
-    ${bar('S', '끝까지 승부', p.S || 0, '끝까지 갈 때 이기는가 · 너무 자주 따라가지 않나')}
-    ${bar('R', '결과', p.R || 0, '판당 손익 (운을 고려해 천천히 반영)')}
-    <div class="stat-grid pc-grid">
-      <span>판 수</span><b>${fmt(s.hands || 0)}</b><span>승률</span><b>${s.winRate || 0}%</b>
-      <span>판 참여율</span><b>${s.vpip || 0}%</b><span>먼저 레이즈한 비율</span><b>${s.pfr || 0}%</b>
-      <span>공격 비율 (베팅÷콜)</span><b>${s.af || 0}</b><span>끝까지 간 비율 / 거기서 이김</span><b>${s.wtsd || 0}% / ${s.wsd || 0}%</b>
-      <span>100판당 손익</span><b class="${s.bb100 > 0 ? 'plus' : s.bb100 < 0 ? 'minus' : ''}">빅블라인드 ${s.bb100 > 0 ? '+' : ''}${s.bb100 || 0}개</b><span>큰 결정 정확도</span><b>${s.decRate == null ? '-' : s.decRate + '%'}</b>
-      <span>흔들림 지수</span><b>${s.tilt || 0}</b><span>최고 족보</span><b>${s.best ? esc(s.best) : '-'}</b>
-    </div>
+    ${anaBarsHTML(p)}
+    ${anaGridHTML(s)}
     ${(src.tips || []).length ? `<h3 class="sub-title">이렇게 해 보세요</h3><ul class="ana-tips">${src.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     ${fr ? '' : '<p class="muted tiny">티어: 브론즈 → 실버 → 골드 → 플래티넘 → 다이아(150판↑) → 마스터(400판↑) → 그랜드마스터(800판↑)</p>'}
   </div>`, mount, { wide: true });
@@ -1129,8 +1153,9 @@ function openLife(kind) {
     const it = me.items;
     const card = (x) => `<button class="shop-it ${it.owned.includes(x.id) ? 'owned' : ''} ${it[x.kind] === x.id ? 'on' : ''} ${x.lux ? 'lux' : ''}" data-buy="${x.id}" type="button">
       <span class="shop-prev k-${x.kind}" data-v="${x.id}">${x.kind === 'back' ? '<i class="card card-md card-back"><span class="card-back-mark">찬</span></i>' : '<i></i>'}</span>
-      ${x.lux ? '<em class="shop-lux">고급</em>' : ''}<b>${esc(x.name)}</b><small>${it[x.kind] === x.id ? '사용 중' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
-    openModal('꾸미기 상점', `<p class="muted small">칩으로 사면 바로 적용돼요 · 내 칩 <b>${fmt(me.wallet)}</b></p>
+      ${x.lux ? '<em class="shop-lux">고급</em>' : ''}<b>${esc(x.name)}</b><small>${it[x.kind] === x.id ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
+    // 운영자(찬) 계정: 전부 무료 (서버가 정함 — it.free)
+    openModal('꾸미기 상점', `<p class="muted small">${it.free ? '운영자 계정이라 꾸미기 전부 무료예요 · 누르면 바로 끼워져요' : `칩으로 사면 바로 적용돼요 · 내 칩 <b>${fmt(me.wallet)}</b>`}</p>
       <h3 class="sub-title">고급 카드 뒷면</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'back' && x.lux).map(card).join('')}</div>
       <h3 class="sub-title">고급 테이블</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'felt' && x.lux).map(card).join('')}</div>
       <h3 class="sub-title">카드 뒷면</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'back' && !x.lux).map(card).join('')}</div>
@@ -2403,6 +2428,7 @@ const REC_LOAD = {
     if (!d || !d.ok || !d.login) return [recFail(d)];
     return [recFriendsHTML(d), (b) => {
       b.querySelectorAll('[data-cash-copy]').forEach((x) => { x.onclick = () => recCopy(cashHistText(d.recent[+x.dataset.cashCopy]), '정산표를 복사했어요 · 단톡방에 붙여 넣어 보세요'); });
+      bindFrTap(b, d.ranking || [], () => openRecords('friends')); // 친구를 누르면 정보 · 실력 → 「← 기록으로」 (12/10)
     }];
   },
   async money() {
@@ -2433,9 +2459,73 @@ function frWL(c, long) {
   return long ? `<span class="nw">${fmt(c.n)}게임 중</span> <span class="nw">${c.wins}번 따고 ${c.losses}번 잃음</span>${d ? ` <span class="nw">· 본전 ${d}번</span>` : ''}` : `<span class="nw">${c.wins}승 ${c.losses}패${d ? ` ${d}무` : ''}</span>`;
 }
 const frSub = (r) => [r.cash.n ? `일반 ${r.cash.n}번 · ${frWL(r.cash)}${r.cash.rate != null ? ` · 판 승률 ${r.cash.rate}%` : ''}` : '', r.tourney.n ? `토너 ${r.tourney.n}번${r.tourney.wins ? ` · 우승 ${r.tourney.wins}번` : ''}` : ''].filter(Boolean).join(' · ');
-/** 친구 순위 한 줄 (i = 0부터 센 등수) — 기록 창 · 홀덤 순위 탭이 같이 씀 */
-function frRowHTML(r, i) {
-  return `<li class="fr-row${r.me ? ' is-me' : ''}"><span class="fr-rank${i < 3 ? ' top' : ''}">${frMedal(i)}</span><span class="fr-who"><span class="fr-name"><b>${esc(r.name)}</b>${r.me ? '<small class="muted">(나)</small>' : ''}</span><small class="fr-sub">${frSub(r) || '-'}</small></span><b class="fr-net ${wonCls(r.net)}">${signWon(r.net)}</b></li>`;
+/** 친구 순위 한 줄 (i = 0부터 센 등수) — 기록 창 · 홀덤 순위 탭이 같이 씀 · tap: 누르면 친구 정보 (12/10) */
+function frRowHTML(r, i, tap) {
+  return `<li class="fr-row${r.me ? ' is-me' : ''}${tap ? ' fr-tap' : ''}"${tap ? ` data-fr-i="${i}" role="button" tabindex="0"` : ''}><span class="fr-rank${i < 3 ? ' top' : ''}">${frMedal(i)}</span><span class="fr-who"><span class="fr-name"><b>${esc(r.name)}</b>${r.me ? '<small class="muted">(나)</small>' : ''}</span><small class="fr-sub">${frSub(r) || '-'}</small></span><b class="fr-net ${wonCls(r.net)}">${signWon(r.net)}</b>${tap ? '<span class="fr-go" aria-hidden="true">›</span>' : ''}</li>`;
+}
+/** 친구 순위 줄을 누르면 그 사람 정보 · 실력 (12/10) — back: 창 안에서 열었으면 되돌아갈 곳 */
+function bindFrTap(root, rk, back) {
+  root.querySelectorAll('[data-fr-i]').forEach((x) => {
+    const go = () => { sound.play('tap'); openFriendInfo(rk, +x.dataset.frI, back); };
+    x.onclick = go;
+    x.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+  });
+}
+/**
+ * 친구 정보 창 (12/10 사장님 "순위 보았을 때 친구들 정보 다 볼 수 있었으면 · 실력하고")
+ * 친구들과 한 기록(돈 합계 · 승률 · 순위 · 토너먼트) + 실력(친구 방 / 혼자 연습 스위치 · 점수 · 막대 · 숫자 표)
+ * 실력은 서버가 계정 있는 사람만 보내 줌 (r.skill) · 손님은 기록이 없음
+ */
+function openFriendInfo(rk, i, back) {
+  const r = rk && rk[i];
+  if (!r) return;
+  const sk = r.skill || null;
+  let mode = sk && !sk.friend && sk.practice ? 'ai' : 'fr';
+  openModal(r.me ? '내 정보' : '친구 정보', `<div class="ana fi">
+    <div class="fi-head"><b class="fi-name">${esc(r.name)}</b>${r.me ? '<small class="muted">(나)</small>' : ''}${sk && sk.title ? `<span class="hl-title">${IC('crown', 'ic-in')}${esc(sk.title)}</span>` : ''}</div>
+    ${frCardHTML(r, i + 1, rk.length, '친구들과 한 실제 돈 합계')}
+    <h3 class="sub-title">실력</h3>
+    <div class="fi-skill">${fiSkillHTML(r, mode)}</div>
+    ${back ? '<button type="button" class="btn btn-outline btn-sm hl-wide fi-back" data-fi-back>← 기록으로</button>' : ''}
+  </div>`, (b) => {
+    // 친구 방 / 혼자 연습 스위치: 창을 다시 열지 않고 실력 칸만 바꿈 → 보던 자리 그대로 · 창이 다시 올라오지 않음
+    const box = b.querySelector('.fi-skill');
+    const bindSw = () => box.querySelectorAll('[data-fi]').forEach((x) => {
+      x.onclick = (e) => {
+        if (x.dataset.fi === mode) return;
+        sound.play('tap');
+        mode = x.dataset.fi;
+        box.innerHTML = fiSkillHTML(r, mode);
+        bindSw();
+        if (e.detail === 0) { const on = box.querySelector('[data-fi].on'); if (on) on.focus({ preventScroll: true }); } // 키보드로 눌렀으면 자리 유지
+      };
+    });
+    bindSw();
+    const bk = b.querySelector('[data-fi-back]');
+    if (bk) bk.onclick = () => { sound.play('tap'); back(); };
+  }, { wide: true });
+}
+/** 친구 정보 창의 실력 칸 (스위치 + 점수 · 막대 · 숫자 표) */
+function fiSkillHTML(r, mode) {
+  const sk = r.skill || null;
+  const fr = mode === 'fr';
+  const src = sk ? (fr ? sk.friend : sk.practice) : null;
+  const sw = sk ? `<div class="ana-sw" role="tablist">${[['fr', '친구 방'], ['ai', '혼자 연습']].map(([k, t]) => `<button type="button" role="tab" data-fi="${k}" class="${mode === k ? 'on' : ''}" aria-selected="${mode === k}">${t}</button>`).join('')}</div>` : '';
+  let skill;
+  if (r.member === false) skill = '<p class="muted small fi-none">로그인 안 하고 친 사람이라 실력 기록이 없어요.</p>';
+  else if (!sk) skill = `<p class="muted small fi-none">아직 실력 기록이 없어요. 로그인하고 친구 방이나 혼자 연습에서 치면 쌓여요.</p>`;
+  else if (!src) skill = `<p class="muted small fi-none">${fr ? '아직 친구 방에서 친 판이 없어요.' : '아직 혼자 연습에서 친 판이 없어요.'}</p>`;
+  else {
+    const pr = fr ? null : sk.practice;
+    const where = fr ? '친구 방(\'방 만들기\')에서 사람끼리 친 판으로 계산해요.'
+      : pr.rank ? `혼자 연습 순위 <b>${fmt(pr.rank.rank)}위</b> (${fmt(pr.rank.of)}명 중)`
+        : pr.placement ? `<b>${pr.placement}판</b> 더 치면 티어가 정해져요.` : '혼자 연습 테이블에서 친 판으로 계산해요.';
+    skill = `<div class="ana-head">${fr ? `<span class="ana-style ana-fr">${IC('handshake', 'ic-in')}친구 방 실력</span>` : tierBadge(pr.tier)}<b>${src.score}점</b>${src.style ? `<span class="ana-style">${esc(src.style)}</span>` : ''}</div>
+    <p class="muted small">${where}</p>
+    ${anaBarsHTML(src.parts)}
+    ${anaGridHTML(src.stats)}`;
+  }
+  return sw + skill;
 }
 /** 홀덤 순위 탭(「친구랑」): 친구 순위 위 5명(+ 나) · 전체·정산표는 기록 창에서 */
 function hlFriendRankHTML(d) {
@@ -2443,11 +2533,11 @@ function hlFriendRankHTML(d) {
   if (!d.login) return '<p class="muted small">로그인하면 친구들과 한 게임의 순위·승률·정산표가 쌓여요.</p><button type="button" class="btn btn-sm btn-gold hl-wide" data-hl-login>로그인하고 기록 보기</button>';
   const rk = d.ranking || [];
   if (!rk.length) return '<p class="muted small">아직 기록이 없어요. 친구들과 \'방 만들기\'로 게임을 하고 끝내면 여기에 순위·승률이 쌓여요.</p>';
-  const rows = rk.slice(0, 5).map((r, i) => frRowHTML(r, i));
+  const rows = rk.slice(0, 5).map((r, i) => frRowHTML(r, i, true));
   const mi = rk.findIndex((r) => r.me);
-  if (mi >= 5) rows.push('<li class="fr-gap" aria-hidden="true">⋯</li>', frRowHTML(rk[mi], mi));
+  if (mi >= 5) rows.push('<li class="fr-gap" aria-hidden="true">⋯</li>', frRowHTML(rk[mi], mi, true));
   return `<ol class="fr-list fr-list-mini">${rows.join('')}</ol>
-    <p class="muted tiny fr-more">${rk.length > 5 ? `${rk.length}명 중 위 5명${mi >= 5 ? ' + 나' : ''} · ` : ''}지금 하는 게임은 끝나고 정산되면 들어가요${d.all ? ' · 운영자 계정이라 모든 친구 게임을 보여요' : ''}</p>
+    <p class="muted tiny fr-more">이름을 누르면 실력까지 보여요 · ${rk.length > 5 ? `${rk.length}명 중 위 5명${mi >= 5 ? ' + 나' : ''} · ` : ''}지금 하는 게임은 끝나고 정산되면 들어가요${d.all ? ' · 운영자 계정이라 모든 친구 게임을 보여요' : ''}</p>
     <button type="button" class="btn btn-sm btn-outline hl-wide" data-records="friends">📊 전체 기록 · 지난 게임 정산표</button>`;
 }
 /** 홀덤 홈(「친구랑」)의 친구 순위 칸: 위 3명 + 나 · 누르면 순위 탭 */
@@ -2479,6 +2569,8 @@ function renderFriendBits(d) {
   put('hl-mb-fr', hlMbFrHTML(d));
   put('hl-fr-me', hlFrMeHTML(d));
   $app.querySelectorAll('[data-hl-login]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); openLogin(); }; });
+  const box = document.getElementById('hl-fr-box');
+  if (box && d && d.ok && d.login) bindFrTap(box, d.ranking || []); // 친구를 누르면 정보 · 실력 (12/10)
 }
 /** 홀덤 첫 화면을 그릴 때 · 순위 탭을 열 때 · 「친구랑」으로 바꿀 때 친구 순위를 새로 불러온다 */
 async function loadFriendRank() {
@@ -2495,27 +2587,31 @@ const REC_FR_NOTE = '<p class="muted small">\'방 만들기\'로 친구들과 �
 function frMeBoxHTML(rk) {
   const me = rk.find((r) => r.me);
   if (!me) return '';
-  const pos = rk.indexOf(me) + 1;
+  return frCardHTML(me, rk.indexOf(me) + 1, rk.length, '내 실제 돈 합계');
+}
+/** 친구 기록 카드 한 사람 것 (pos = 친구 순위 · total = 몇 명 중) — 내 것 · 친구 정보 창(12/10)이 같이 씀 */
+function frCardHTML(r, pos, total, top) {
+  const c = r.cash; const t = r.tourney;
   return `<div class="fr-me">
-      <div class="fr-me-top"><span>내 실제 돈 합계</span><b class="${wonCls(me.net)}">${signWon(me.net)}</b></div>
+      <div class="fr-me-top"><span>${top}</span><b class="${wonCls(r.net)}">${signWon(r.net)}</b></div>
       <div class="fr-me-grid">
-        <div><small>일반 게임 승률</small><b>${me.cash.n ? `${me.cash.gameRate != null ? me.cash.gameRate : Math.round((me.cash.wins / me.cash.n) * 100)}%` : '-'}</b><small>${me.cash.n ? frWL(me.cash, true) : '아직 없음'}</small></div>
-        <div><small>판 승률</small><b>${me.cash.rate != null ? `${me.cash.rate}%` : '-'}</b><small>${me.cash.hands ? `${fmt(me.cash.hands)}판 중 ${fmt(me.cash.won)}판 이김` : me.cash.n ? '다음 게임부터 셈해요' : '아직 없음'}</small></div>
-        <div><small>친구 순위</small><b>${pos}위</b><small>${rk.length}명 중</small></div>
-        <div><small>토너먼트 우승</small><b>${me.tourney.n ? `${me.tourney.wins}번` : '-'}</b><small>${me.tourney.n ? `${me.tourney.n}번 중 · 1~3위 ${me.tourney.top3}번` : '아직 없음'}</small></div>
+        <div><small>일반 게임 승률</small><b>${c.n ? `${c.gameRate != null ? c.gameRate : Math.round((c.wins / c.n) * 100)}%` : '-'}</b><small>${c.n ? frWL(c, true) : '아직 없음'}</small></div>
+        <div><small>판 승률</small><b>${c.rate != null ? `${c.rate}%` : '-'}</b><small>${c.hands ? `${fmt(c.hands)}판 중 ${fmt(c.won)}판 이김` : c.n ? '다음 게임부터 셈해요' : '아직 없음'}</small></div>
+        <div><small>친구 순위</small><b>${pos}위</b><small>${total}명 중</small></div>
+        <div><small>토너먼트 우승</small><b>${t.n ? `${t.wins}번` : '-'}</b><small>${t.n ? `${t.n}번 중 · 1~3위 ${t.top3}번` : '아직 없음'}</small></div>
       </div>
-      <small class="muted">일반 게임 ${signWon(me.cash.net)} · 토너먼트 ${signWon(me.tourney.net)} (받은 상금 − 낸 참가비)</small>
+      <small class="muted">일반 게임 ${signWon(c.net)} · 토너먼트 ${signWon(t.net)} (받은 상금 − 낸 참가비)</small>
     </div>`;
 }
 function recFriendsHTML(d) {
   const rk = d.ranking || [];
   if (!rk.length) return `<div class="cap-box fr-box"><p class="muted">아직 기록이 없어요. 친구들과 '방 만들기'로 게임을 하고 끝내면(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 여기에 순위와 정산표가 쌓여요.</p>${REC_FR_NOTE}</div>`;
   const meBox = frMeBoxHTML(rk);
-  const board = rk.map((r, i) => frRowHTML(r, i)).join('');
+  const board = rk.map((r, i) => frRowHTML(r, i, true)).join('');
   const recent = (d.recent || []).map((e, i) => cashGameHTML(e, i)).join('');
   return `<div class="cap-box fr-box">
     ${meBox}
-    <h3 class="wh-h">친구 순위 <small class="muted">실제 돈 합계 순 · 일반 게임 + 토너먼트</small></h3>
+    <h3 class="wh-h">친구 순위 <small class="muted">실제 돈 합계 순 · 이름을 누르면 실력까지</small></h3>
     <ol class="fr-list">${board}</ol>
     <h3 class="wh-h">지난 일반 게임 <small class="muted">${d.count}번 · 눌러서 정산표 보기</small></h3>
     ${recent || '<p class="muted small">아직 일반 게임 기록이 없어요. 친구 방에서 게임을 끝내면 정산표가 여기에 쌓여요.</p>'}
@@ -3150,7 +3246,8 @@ function render() {
   const vkey = S.view === 'room' ? 'room:' + (S.state ? S.state.room.phase : '-') : S.view;
   if (vkey !== S.lastVKey) { const first = !S.lastVKey || S.lastVKey === 'boot'; S.lastVKey = vkey; if (!first || vkey !== 'home') animateIn(S.view === 'room'); }
   if (S.view !== 'room') S.gameMounted = false;
-  if (S.view !== 'room' && S.fsOn) { S.fsOn = false; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setTimeout(freeRotate, 400); }
+  if (S.view !== 'room' && S.fsOn) { S.fsOn = false; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setTimeout(() => applyOrient(true), 400); }
+  applyOrient(); // 설치한 앱: 게임방을 나오면 다시 세로로 (바뀔 때만 잠금)
   document.body.dataset.theme = S.view === 'room' && S.state ? gameOf(S.state) : S.view === 'home' || S.view === 'admin' ? 'hub' : (S.game || 'holdem');
   document.body.classList.toggle('in-room', S.view === 'room');
   { // 게임 화면(대기실 말고): 아이폰 설치 앱에서 화면을 제자리에 고정 (style.css 의 gw-ingame)
@@ -4576,42 +4673,60 @@ function mountGame() {
 
 // 화면을 돌리면(가로↔세로) 테이블 모양을 다시 맞춘다
 let orientT = 0;
+function refitOrient() {
+  const g = document.querySelector('.game');
+  if (!g || S.view !== 'room' || !S.state || S.state.room.phase === 'lobby') return;
+  const o = orientOf();
+  if (g.dataset.orient !== o) { releaseActH(); g.dataset.orient = o; S.actionSig = ''; renderGame(); }
+  else if (gameOf(S.state) !== 'omok') renderTable(S.state);
+}
 window.addEventListener('resize', () => {
   clearTimeout(orientT);
-  orientT = setTimeout(() => {
-    const g = document.querySelector('.game');
-    if (!g || S.view !== 'room' || !S.state || S.state.room.phase === 'lobby') return;
-    const o = orientOf();
-    if (g.dataset.orient !== o) { g.dataset.orient = o; S.actionSig = ''; renderGame(); }
-    else if (gameOf(S.state) !== 'omok') renderTable(S.state);
-  }, 160);
+  orientT = setTimeout(refitOrient, 160);
 });
+// 폰은 돌리는 동안 크기를 몇 번에 나눠 알려 줘서, 다 돈 뒤에 한 번 더 맞춘다
+window.addEventListener('orientationchange', () => setTimeout(() => { fitAppHeight(); unshiftApp(); refitOrient(); }, 600));
+// 지금 그려진 모양(가로/세로)이 화면 모양과 같은지 — 돌리는 도중엔 달라서, 그때 잰 높이는 틀린 값
+function orientDrawn() { const g = document.querySelector('.game'); return !g || !g.dataset.orient || g.dataset.orient === orientOf(); }
+// 붙잡아 둔 아래쪽(버튼 칸) 높이를 푼다
+function releaseActH() {
+  S.actH = null; clearTimeout(S.actHRel);
+  const a = document.getElementById('g-actions');
+  if (a) { a.style.minHeight = ''; if (a.parentElement) a.parentElement.style.minHeight = ''; }
+}
 // 가로/세로 바꾸기: ① 방향만 바로 잠근다 (설치한 앱은 대개 이걸로 됨)
 // ② 폰이 그걸 막으면(예전 '세로 고정' 설치 앱 등) 전체 화면으로 바꾼 뒤 잠근다 — 크롬이 '전체 화면 종료하려면…' 알림을 띄우지만 확실히 돌아간다
 // 세로로 돌아갈 땐 전체 화면을 풀어 원래대로
 async function toggleOrient() {
   const wantLand = !isLand();
   const so = screen.orientation;
+  // 설치한 앱(안드로이드)은 앱이 방향을 쥐고 있다 — 고른 방향을 기억해 두고 잠근다 (게임방을 나오면 다시 세로 · applyOrient)
+  const appLock = !!(isStandalone() && IS_ANDROID && so && so.lock);
+  if (appLock) S.landPick = wantLand;
   if (!wantLand && document.fullscreenElement) {
-    try { so.unlock(); } catch {}
+    if (!appLock) { try { so.unlock(); } catch {} }
     document.exitFullscreen().catch(() => {});
     S.fsOn = false;
-    setTimeout(freeRotate, 400);
+    if (appLock) applyOrient(true);
+    setTimeout(() => applyOrient(true), 400);
     return;
   }
+  if (appLock && await applyOrient(true)) return;
   const dir = wantLand ? 'landscape' : 'portrait';
   if (so && so.lock) {
-    try { await so.lock(dir); S.fsOn = true; return; } catch {}
+    try { await so.lock(dir); S.fsOn = true; if (appLock) S.orientLock = dir; return; } catch {}
     const root = document.documentElement;
     if (wantLand && root.requestFullscreen) {
       try {
         await root.requestFullscreen({ navigationUI: 'hide' });
         await so.lock(dir);
         S.fsOn = true;
+        if (appLock) S.orientLock = dir;
         return;
       } catch { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
     }
   }
+  if (appLock) { S.landPick = false; applyOrient(true); }
   toast(wantLand ? (IS_IOS ? '아이폰은 제어 센터에서 세로 고정을 끄고 폰을 가로로 돌려 주세요' : '폰을 가로로 돌려 주세요 (자동 회전 켜기)') : '폰을 세로로 세워 주세요', 'info');
 }
 
@@ -5142,9 +5257,12 @@ function holdActionsHeight(st) {
   if (gameOf(st) !== 'holdem') { if (S.actH) clear(); return; }
   const key = `${innerWidth}x${innerHeight}:${orientOf()}`;
   if (S.actH && S.actH.key !== key) clear();
+  // 화면을 돌리는 도중(그려진 모양 ≠ 화면 모양)엔 붙잡은 높이를 풀고 다시 그려질 때까지 안 붙잡음
+  //   (사장님 12/10 「돌리고 나면 화면이 위로 밀려」 — 가로 모양일 때 잰 세로로 긴 높이가 세로 화면에 남아 테이블이 위로 눌렸음)
+  if (!orientDrawn()) { if (S.actH) clear(); }
   // 세로 화면: 판이 없을 때(참가자 기다림 등)는 붙잡은 높이를 풀어 아래가 비지 않게 · 판이 시작되면 다시 붙잡음
   //   (판과 판 사이 잠깐 비는 순간에 테이블이 출렁이지 않게 1.5초 기다렸다 풂)
-  if (S.actH && S.actH.h && side && orientOf() !== 'land') {
+  else if (S.actH && S.actH.h && side && orientOf() !== 'land') {
     clearTimeout(S.actHRel);
     if (st.hand) side.style.minHeight = S.actH.h + 'px';
     else S.actHRel = setTimeout(() => { if (S.state && !S.state.hand) side.style.minHeight = ''; }, 1500);
@@ -5152,13 +5270,15 @@ function holdActionsHeight(st) {
   if (!a._ro) {
     if (S.actH) clear(); // 방을 새로 그렸으면 처음부터 다시 잼
     const ro = new ResizeObserver(() => {
-      if (S.view !== 'room' || !S.state || gameOf(S.state) !== 'holdem') return;
+      if (S.view !== 'room' || !S.state || gameOf(S.state) !== 'holdem' || !orientDrawn()) return;
       const port = orientOf() !== 'land' && side;
       if (port && S.actMode !== 'act' && S.actMode !== 'wait') return;
       const k = `${innerWidth}x${innerHeight}:${orientOf()}`;
       if (!S.actH || S.actH.key !== k) { clear(); S.actH = { key: k, h: 0 }; }
       const box = port ? side : a;
-      const hh = box.offsetHeight;
+      let hh = box.offsetHeight;
+      // 세로 화면: 아래 칸이 화면의 60% 를 넘게 붙잡지는 않음 (잘못 잰 값이 남아도 테이블이 눌리지 않게 · 내용이 크면 그만큼은 그대로 보임)
+      if (port) { const g = a.closest('.game'); hh = Math.min(hh, Math.round((g ? g.clientHeight : innerHeight) * 0.6)); }
       if (hh > S.actH.h) { S.actH.h = hh; box.style.minHeight = hh + 'px'; }
     });
     ro.observe(a);

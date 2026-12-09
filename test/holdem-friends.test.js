@@ -181,6 +181,60 @@ test('친구 순위 승률: 게임에서 친 판 중 이긴 판 (실제 게임�
   } finally { await t.close(); }
 });
 
+test('친구 순위에서 친구를 누르면 실력: 계정 있는 친구는 친구 방 실력 · 혼자 연습 티어 · 손님은 없음 · 아이디는 안 보냄 (12/10)', async () => {
+  const t = await boot();
+  try {
+    const [a, b] = await users(t, ['frskl001', 'frskl002']);
+    const cr = await t.mk().call('room:create', { auth: a.token, settings: { sb: 10, bb: 20 } });
+    assert.equal(cr.ok, true, cr.message);
+    const j = await t.mk().call('room:join', { auth: b.token, code: cr.code });
+    assert.equal(j.ok, true, j.message);
+    const g = await t.mk().call('room:join', { name: '지훈이', code: cr.code });
+    assert.equal(g.ok, true, g.message);
+    const room = t.srv.rooms.get(cr.code);
+    room.players.forEach((p) => { p.ready = true; });
+    room.start(room.hostId);
+    const [A, B] = [room.get(cr.playerId), room.get(j.playerId)];
+    const h = room.hand;
+    let n = 0;
+    while (h && !h.finished && n++ < 30) room.act(h.currentId, { type: 'fold' });
+    const fh = (uid) => { const p = t.srv.pro.profileOf('u:' + uid); return p && p.fst ? p.fst.hands : 0; };
+    const t0 = Date.now();
+    while ((fh(A.userId) < 1 || fh(B.userId) < 1) && Date.now() - t0 < 4000) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(fh(A.userId) >= 1 && fh(B.userId) >= 1, '두 계정 모두 친구 방 실력에 쌓여야 함');
+    room.clearTimer('next');
+    room.endGame(room.hostId);
+    assert.equal(room.phase, 'lobby');
+    // 친구(B)는 혼자 연습도 친 걸로 (티어 · 순위가 보이는지)
+    const pb = t.srv.pro.profileOf('u:' + B.userId);
+    pb.st = JSON.parse(JSON.stringify(pb.fst));
+
+    const f = await t.api('/api/holdem/friends', a.token);
+    assert.equal(f.ranking.length, 3, JSON.stringify(f.ranking.map((r) => r.name)));
+    const me = f.ranking.find((r) => r.me);
+    assert.ok(me.skill && me.skill.friend && me.skill.friend.stats.hands >= 1, JSON.stringify(me.skill));
+    assert.equal(me.skill.practice, null, '혼자 연습은 0판이라 없음');
+    const pal = f.ranking.find((r) => r.name === 'skl002');
+    assert.ok(pal, '친구 줄');
+    assert.equal(pal.member, true);
+    assert.ok(pal.skill && pal.skill.friend.stats.hands >= 1, '친구 실력도 보임');
+    assert.equal(typeof pal.skill.friend.score, 'number');
+    assert.deepEqual(Object.keys(pal.skill.friend.parts).sort(), ['A', 'D', 'P', 'R', 'S']);
+    assert.equal(pal.skill.friend.tips, undefined, '조언은 안 내보냄');
+    assert.ok(pal.skill.practice && pal.skill.practice.stats.hands >= 1, '혼자 연습 실력');
+    assert.equal(pal.skill.practice.tier, null, '30판 전이면 배치 중');
+    assert.ok(pal.skill.practice.placement > 0);
+    assert.equal(pal.skill.practice.rank, null, '배치 중이면 순위 없음');
+    const guest = f.ranking.find((r) => r.name === '지훈이');
+    assert.ok(guest, '손님 줄');
+    assert.deepEqual([guest.member, guest.skill], [false, null], '손님은 실력 기록이 없음');
+    const js = JSON.stringify(f);
+    assert.equal(js.includes(a.user.id), false, '아이디는 화면에 안 보냄');
+    assert.equal(js.includes(b.user.id), false);
+    assert.equal(js.includes('wallet'), false, '칩 · 지갑은 안 보냄');
+  } finally { await t.close(); }
+});
+
 test('손님일 때 아무 이름이나 넣었어도 로그인하면 계정 닉네임으로 (같은 이름이 있으면 (2) · 판 도중이면 다음 판부터)', () => {
   let T = 1_000_000;
   const room = new Room({ code: 'NICKXX', settings: sanitizeSettings({ sb: 10, bb: 20, startChips: 1000, maxPlayers: 9 }), now: () => T, pace: 0.001 });

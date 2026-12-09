@@ -438,7 +438,8 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
       friend: fe ? { score: fe.score, style: fe.style, tips: fe.tips, parts: fe.parts, stats: fe.stats } : null,
       season: { id: seasonId(), endsAt: seasonEnds(), score: sev.score, tier: sev.tier, hands: p.season.id === seasonId() ? p.season.st.hands : 0, rank: seasonRankOf(k) },
       titles: p.titles.slice(-5),
-      items: { ...p.items, shop: SHOP },
+      // 운영자(찬) 계정은 꾸미기 전부 가진 것으로 보여 줌 (12/10) — 끼우면 칩이 안 나감 (buy)
+      items: p.master ? { ...p.items, owned: SHOP.map((x) => x.id), free: true, shop: SHOP } : { ...p.items, shop: SHOP },
       refCode: codeOf(k), refCount: p.refCount, referReward: REFER_REWARD,
       replays: p.replays.slice(-12).reverse().map((id) => replaySummary(id)).filter(Boolean),
     };
@@ -464,6 +465,23 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
       total: r.total,
       dist: TIERS.map((t) => ({ key: t.key, name: t.name, color: t.color, count: r.dist[t.key] || 0 })),
       top: r.list.slice(0, n).map((x, i) => ({ rank: i + 1, name: x.p.name || '손님', member: x.k.startsWith('u:'), tier: x.ev.tier, score: x.ev.score, hands: x.p.st.hands, winRate: x.ev.stats.winRate, style: x.ev.style, bb100: x.ev.stats.bb100 })),
+    };
+  }
+  /**
+   * 친구 순위에서 친구를 눌렀을 때 보여 줄 실력 (12/10) — 친구 방 실력 + 혼자 연습 티어
+   * 읽기만 함 (프로필을 새로 만들지 않음) · 친 판이 없으면 null · 조언(tips)·칩·키는 안 내보냄
+   */
+  function skillOf(k) {
+    const p = data.profiles[k];
+    if (!p || !p.st) return null;
+    const f = p.fst && p.fst.hands > 0 ? evaluate(p.fst) : null;
+    const s = p.st.hands > 0 ? evaluate(p.st) : null;
+    if (!f && !s) return null;
+    const pick = (e) => ({ score: e.score, style: e.style, parts: e.parts, stats: (({ hands, winRate, vpip, pfr, af, wtsd, wsd, bb100, decRate, tilt, best }) => ({ hands, winRate, vpip, pfr, af, wtsd, wsd, bb100, decRate, tilt, best }))(e.stats) });
+    return {
+      friend: f ? pick(f) : null,
+      practice: s ? { ...pick(s), tier: s.tier, placement: s.placement, rank: p.master ? null : rankOf(k) } : null,
+      title: (p.titles || []).length ? p.titles[p.titles.length - 1] : null,
     };
   }
 
@@ -625,7 +643,8 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     const r = profile(ident); if (!r) throw new Error('다시 들어와 주세요');
     const p = up(r.p); const it = SHOP.find((x) => x.id === itemId);
     if (!it) throw new Error('없는 물건이에요');
-    if (p.items.owned.includes(it.id)) { p.items[it.kind] = it.id; save(); return { me: summary(r.key, p) }; }
+    // 운영자(찬) 계정은 꾸미기 전부 무료로 바로 끼움 (12/10) — 칩 안 나감
+    if (p.items.owned.includes(it.id) || p.master) { p.items[it.kind] = it.id; save(); return { me: summary(r.key, p) }; }
     if (p.wallet < it.price) throw new Error(`칩이 모자라요 (${it.price.toLocaleString()} 필요)`);
     p.wallet -= it.price; p.items.owned.push(it.id); p.items[it.kind] = it.id; save();
     return { bought: it.name, me: summary(r.key, p) };
@@ -737,7 +756,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   function me(ident, name) { const r = profile(ident, name); return r ? summary(r.key, r.p) : null; }
 
   return { ready, flush, sync, loadOk: () => loadOk, TABLES, BASE, REFILLS_PER_DAY, DAILY, me, refill, buyIn, rebuy, cashOut, recordHand, recordUserHand, merge, top, keyOf, profileOf: (k) => data.profiles[k], _data: () => data,
-    checkin, claimMission, buy, seasonTop, replay, payPrize, codeOf, profile };
+    checkin, claimMission, buy, seasonTop, replay, payPrize, codeOf, profile, skillOf };
 }
 
 module.exports = { createHoldemPro, handFeatures, evaluate, emptyStats, addHand, TABLES, TIERS, BASE, MISSIONS, ACHIEVEMENTS, SHOP, CHECKIN, DAILY };

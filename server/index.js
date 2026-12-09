@@ -660,7 +660,9 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       let nick = new Map();
       try { if (acct.store && acct.store.nicknames) nick = await acct.store.nicknames(uids); } catch (e) { console.error('[friends] 닉네임', e.message); }
       const v = cashHistory.view(id.user.id, 30, nick, all);
-      return { login: true, all, ranking: friendBoard(cs, ts, nick), count: v.count, recent: v.recent };
+      // 친구를 누르면 실력까지 보임 (12/10) — 계정 있는 친구만 (손님은 실력 기록이 없음)
+      const skill = (k) => { try { return pro.skillOf(k); } catch { return null; } };
+      return { login: true, all, ranking: friendBoard(cs, ts, nick, skill), count: v.count, recent: v.recent };
     }));
     // 같은 아이디로 들어가 있는 방 (PC에서 하다가 폰으로 넘어가도 그 자리 그대로 이어서 하기)
     r.get('/my-rooms', wrap(async (req) => {
