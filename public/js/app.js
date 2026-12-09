@@ -505,6 +505,17 @@ document.addEventListener('click', (e) => { if (e.target.closest('#ios-banner-co
 // ── 설치한 앱(홈 화면)으로 열었을 때: 화면 높이 맞추기 ──
 // 아이폰 설치 앱 + 상태 막대 비침(black-translucent)에서는 innerHeight 가 위쪽 상태 막대만큼 짧게 나와
 // 아래에 빈 띠가 생긴다 → 실제 화면 높이(screen)를 쓰고, 위·아래는 CSS 의 safe-area 여백으로 비킨다
+// 화면 위 상태 막대가 겹치는 높이(safe-area-inset-top)를 실제 px 로 재 본다
+function safeTopPx() {
+  try {
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none';
+    document.documentElement.appendChild(d);
+    const v = d.getBoundingClientRect().height || 0;
+    d.remove();
+    return v;
+  } catch { return 0; }
+}
 function fitAppHeight() {
   if (!isStandalone()) { document.documentElement.classList.remove('gw-standalone'); return; }
   let h = window.innerHeight;
@@ -512,7 +523,9 @@ function fitAppHeight() {
   if (IS_IOS && window.screen) {
     const land = window.matchMedia && matchMedia('(orientation: landscape)').matches;
     const sh = land ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
-    if (sh > 0) h = Math.max(h, sh);
+    // 화면 높이로 메우는 건 상태 막대가 화면 위에 겹칠 때만 (그때 innerHeight 가 짧게 나오던 문제)
+    // 겹치지 않으면 innerHeight 가 맞는 높이라 화면 높이를 쓰면 오히려 아래가 잘린다
+    if (sh > 0 && (land || safeTopPx() > 0)) h = Math.max(h, sh);
   }
   document.documentElement.classList.add('gw-standalone');
   document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
@@ -532,7 +545,15 @@ function fitVisibleHeight() {
 }
 fitVisibleHeight();
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitVisibleHeight); visualViewport.addEventListener('scroll', fitVisibleHeight); }
-['resize', 'orientationchange', 'pageshow'].forEach((ev) => window.addEventListener(ev, () => setTimeout(fitAppHeight, 60)));
+['resize', 'orientationchange', 'pageshow'].forEach((ev) => window.addEventListener(ev, () => setTimeout(() => { fitAppHeight(); unshiftApp(); }, 60)));
+// 아이폰 설치 앱: 키보드를 닫거나 앱으로 돌아왔을 때 화면이 아래로 밀린 채 남아 아래가 잘리던 문제
+// → 게임 화면이면 맨 위로 되돌린다 (게임 화면은 style.css 에서 화면에 고정 · 대기실 같은 긴 화면은 건드리지 않음)
+function unshiftApp() {
+  if (!isStandalone() || !document.documentElement.classList.contains('gw-ingame')) return;
+  try { window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0; } catch { /* 무시 */ }
+}
+document.addEventListener('focusout', () => setTimeout(unshiftApp, 120));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(unshiftApp, 80); });
 
 // 크롬 설치 창 띄우기 (안내를 본 뒤 버튼으로)
 async function promptInstall() {
@@ -1784,7 +1805,13 @@ async function boot() {
     nav('/');
     setTimeout(() => { if (isStandalone()) openModal('찬이의 게임월드 앱 설치', gwInstallHelpHTML(), (b) => { b.querySelector('#copy-gw').onclick = copyGwLink; }); else installApp(); }, 900);
   }
-  loadMe().then(() => { if (S.view === 'home') render(); else refreshAcctBtn(); });
+  S.meP = loadMe();
+  S.meP.then(() => {
+    if (S.view === 'home') render();
+    // 초대 화면이 로그인 확인보다 먼저 그려져 닉네임 칸이 떠 있으면 → '○○님으로 참가해요'로 다시 그림
+    else if (S.view === 'join' && S.user && document.querySelector('#join-form input[name=name]:not([type=hidden])')) render();
+    else refreshAcctBtn();
+  });
   fetch('/api/info').then((r) => r.json()).then((d) => { S.info = d; if (S.view === 'room' || S.view === 'home') render(); }).catch(() => {});
   const code = routeCode();
   // 게임 바로가기 링크(/holdem 등): 그 게임 화면으로 바로
@@ -1827,6 +1854,8 @@ async function showJoin(code) {
   } catch {
     S.view = 'message'; S.message = '서버에 연결할 수 없어요';
   }
+  // 로그인돼 있으면 로그인 확인이 끝난 뒤에 그린다 (먼저 그리면 로그인돼 있는데도 닉네임을 묻던 문제 · 3초까지만 기다림)
+  if (S.view === 'join' && S.auth && !S.user && S.meP) await Promise.race([S.meP, new Promise((res) => setTimeout(res, 3000))]);
   render();
 }
 
@@ -2164,7 +2193,7 @@ document.addEventListener('click', (e) => {
 });
 // ── 🏅 친구 순위: 일반 게임(실제 돈 손익 · 승률) + 토너먼트(우승 · 상금 − 참가비)를 사람별로 · 지난 일반 게임 정산표 ──
 const frMedal = (i) => (i < 3 ? ['🥇', '🥈', '🥉'][i] : String(i + 1));
-const frSub = (r) => [r.cash.n ? `일반 ${r.cash.n}번 · 승률 ${r.cash.rate}%` : '', r.tourney.n ? `토너 ${r.tourney.n}번${r.tourney.wins ? ` · 우승 ${r.tourney.wins}번` : ''}` : ''].filter(Boolean).join(' · ');
+const frSub = (r) => [r.cash.n ? `일반 ${r.cash.n}번${r.cash.rate != null ? ` · 승률 ${r.cash.rate}%` : ''}` : '', r.tourney.n ? `토너 ${r.tourney.n}번${r.tourney.wins ? ` · 우승 ${r.tourney.wins}번` : ''}` : ''].filter(Boolean).join(' · ');
 /** 친구 순위 한 줄 (i = 0부터 센 등수) — 기록 창 · 홀덤 순위 탭이 같이 씀 */
 function frRowHTML(r, i) {
   return `<li class="fr-row${r.me ? ' is-me' : ''}"><span class="fr-rank${i < 3 ? ' top' : ''}">${frMedal(i)}</span><span class="fr-who"><span class="fr-name"><b>${esc(r.name)}</b>${r.me ? '<small class="muted">(나)</small>' : ''}</span><small class="fr-sub">${frSub(r) || '-'}</small></span><b class="fr-net ${wonCls(r.net)}">${signWon(r.net)}</b></li>`;
@@ -2194,7 +2223,7 @@ async function loadFriendRank() {
   const lg = el.querySelector('[data-hl-login]');
   if (lg) lg.onclick = () => openLogin();
 }
-const REC_FR_NOTE = '<p class="muted small">\'방 만들기\'로 친구들과 한 게임만 셈해요 (정기전·연습 테이블·AI 연습은 빼요). 실제 돈 합계 = 일반 게임에서 딴 돈·잃은 돈 + 토너먼트에서 받은 상금 − 낸 참가비. 승률 = 일반 게임을 딴 채로 끝낸 비율이에요 (게임머니 게임은 승률에만 들어가요). 내가 같이 했거나 내가 만든 방의 게임만 보여요. 로그인 안 한 사람은 닉네임으로 따로 셈해요. <b>지금 하는 게임은 끝나야</b>(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 들어가요.</p>';
+const REC_FR_NOTE = '<p class="muted small">\'방 만들기\'로 친구들과 한 게임만 셈해요 (정기전·연습 테이블·AI 연습은 빼요). 실제 돈 합계 = 일반 게임에서 딴 돈·잃은 돈 + 토너먼트에서 받은 상금 − 낸 참가비. 승률 = 일반 게임에서 친 판 중 이긴 판의 비율이에요 (판을 나눠 가진 것도 이긴 판 · 게임머니 게임도 들어가요 · 12월 9일 밤 업데이트 뒤에 끝난 게임부터 셈해요). 내가 같이 했거나 내가 만든 방의 게임만 보여요. 계정이 있는 사람은 지금 계정 닉네임으로 보이고, 로그인 안 한 사람은 닉네임으로 따로 셈해요. <b>지금 하는 게임은 끝나야</b>(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 들어가요.</p>';
 function recFriendsHTML(d) {
   const rk = d.ranking || [];
   if (!rk.length) return `<div class="cap-box fr-box"><p class="muted">아직 기록이 없어요. 친구들과 '방 만들기'로 게임을 하고 끝내면(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 여기에 순위와 정산표가 쌓여요.</p>${REC_FR_NOTE}</div>`;
@@ -2204,7 +2233,7 @@ function recFriendsHTML(d) {
       <div class="fr-me-top"><span>내 실제 돈 합계</span><b class="${wonCls(me.net)}">${signWon(me.net)}</b></div>
       <div class="fr-me-grid">
         <div><small>친구 순위</small><b>${pos}위</b><small>${rk.length}명 중</small></div>
-        <div><small>일반 게임 승률</small><b>${me.cash.n ? `${me.cash.rate}%` : '-'}</b><small>${me.cash.n ? `${me.cash.n}번 중 ${me.cash.wins}번 땀` : '아직 없음'}</small></div>
+        <div><small>일반 게임 승률</small><b>${me.cash.rate != null ? `${me.cash.rate}%` : '-'}</b><small>${me.cash.hands ? `${fmt(me.cash.hands)}판 중 ${fmt(me.cash.won)}판 이김` : me.cash.n ? '다음 게임부터 셈해요' : '아직 없음'}</small></div>
         <div><small>토너먼트 우승</small><b>${me.tourney.n ? `${me.tourney.wins}번` : '-'}</b><small>${me.tourney.n ? `${me.tourney.n}번 중 · 1~3위 ${me.tourney.top3}번` : '아직 없음'}</small></div>
       </div>
       <small class="muted">일반 게임 ${signWon(me.cash.net)} · 토너먼트 ${signWon(me.tourney.net)} (받은 상금 − 낸 참가비)</small>
@@ -2835,6 +2864,12 @@ function render() {
   if (S.view !== 'room' && S.fsOn) { S.fsOn = false; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setTimeout(freeRotate, 400); }
   document.body.dataset.theme = S.view === 'room' && S.state ? gameOf(S.state) : S.view === 'home' || S.view === 'admin' ? 'hub' : (S.game || 'holdem');
   document.body.classList.toggle('in-room', S.view === 'room');
+  { // 게임 화면(대기실 말고): 아이폰 설치 앱에서 화면을 제자리에 고정 (style.css 의 gw-ingame)
+    const ing = S.view === 'room' && !!S.state && S.state.room.phase !== 'lobby';
+    const was = document.documentElement.classList.contains('gw-ingame');
+    document.documentElement.classList.toggle('gw-ingame', ing);
+    if (ing && !was) setTimeout(unshiftApp, 0);
+  }
   syncChatFab();
   syncInstallBar();
   if ((S.view === 'home' || S.view === 'gamehome') && S.playedRoom) { S.playedRoom = false; setTimeout(() => maybeInstallNudge(), 1200); }
@@ -3617,6 +3652,7 @@ function renderJoin() {
       </ul>
       <form id="join-form">
         ${nickFieldHTML()}
+        ${S.user ? '' : '<button type="button" class="nick-last" id="join-login">계정이 있으면 <b>로그인</b>하고 참가 (닉네임 안 넣어도 돼요)</button>'}
         ${d.game !== 'omok' && d.seats && d.tableSeats <= 10 ? `<div class="field"><span>자리 고르기 <small>빈자리를 누르면 그 자리로 들어가요 (안 고르면 알아서 앉혀 드려요)</small></span>${joinSeatMapHTML(d)}</div>` : ''}
         ${d.hasPassword ? `<label class="field"><span>비밀번호</span><input class="input" name="password" maxlength="20" ${S.user && S.user.isMaster ? 'placeholder="마스터는 비워 두고 관전 가능"' : 'required'} autocomplete="off"></label>` : ''}
         ${S.user && S.user.isMaster && (d.hasPassword || d.approval) ? '<p class="muted small">마스터는 비밀번호·승인 없이 <b>관전</b>으로 바로 들어갈 수 있어요</p>' : ''}
@@ -3632,6 +3668,8 @@ function renderJoin() {
   const form = $app.querySelector('#join-form');
   if (!form) return;
   bindAvatarPicker(form);
+  const jl = form.querySelector('#join-login');
+  if (jl) jl.onclick = () => openLogin();
   S.joinSeat = undefined;
   form.querySelectorAll('[data-jseat]').forEach((b) => {
     b.onclick = () => {

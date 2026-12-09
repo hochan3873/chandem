@@ -608,6 +608,7 @@ class Room {
     this.spend(p, d.out); // 나갈 때 돌려 적은 칩을 다시 테이블에 건다 (막지는 않음)
     p.rebuys = d.rebuys || 0;
     p.addonTotal = d.addon || 0;
+    if (d.gs) p.gs = { ...d.gs }; // 이번 게임 친 판 · 이긴 판 (친구 순위 승률)
     if (d.rs) p.rs = { ...d.rs }; // 친 판 수 · 참여율도 이어서 (나갔다 오면 칩 장부에 0판으로 보이던 문제)
     p.wasBack = true;
     if (d.name !== p.name) p.backName = d.name; // 다른 이름으로 왔지만 같은 사람(IP)
@@ -864,6 +865,7 @@ class Room {
       this.departed = [];
       this.startedAt = this.now();
       this.gameHand0 = this.handNo; // 이번 게임에서 몇 판 했는지 (친구 기록용)
+      for (const p of [...this.players, ...(this.pending || [])]) p.gs = { hands: 0, won: 0 }; // 이번 게임에서 친 판 · 이긴 판 (친구 순위 승률 = 이긴 판 ÷ 친 판)
       this.endsAt = this.settings.sessionMinutes > 0 && this.settings.game !== 'omok' ? this.now() + this.settings.sessionMinutes * 60000 : null;
       this.pushFeed(this.endsAt ? `게임을 시작합니다 · ${this.settings.sessionMinutes}분 뒤 자동 정산` : '게임을 시작합니다');
     }
@@ -886,9 +888,9 @@ class Room {
     const rows = [];
     for (const p of this.players) {
       if (p.isBot || !(p.totalBuyIn > 0)) continue;
-      rows.push({ id: p.id, name: p.name, buyIn: p.totalBuyIn, out: p.stack, rebuys: p.rebuys || 0, addon: p.addonTotal || 0, left: false, watching: p.role !== 'player' });
+      rows.push({ id: p.id, name: p.name, buyIn: p.totalBuyIn, out: p.stack, rebuys: p.rebuys || 0, addon: p.addonTotal || 0, left: false, watching: p.role !== 'player', hp: (p.gs && p.gs.hands) || 0, hw: (p.gs && p.gs.won) || 0 });
     }
-    for (const d of this.departed || []) if (!rows.some((r) => r.id === d.id)) rows.push({ ...d, left: true });
+    for (const d of this.departed || []) if (!rows.some((r) => r.id === d.id)) rows.push({ ...d, left: true, hp: (d.gs && d.gs.hands) || 0, hw: (d.gs && d.gs.won) || 0 });
     for (const r of rows) r.net = r.out - r.buyIn;
     // 확인: 사람끼리만 놀았으면 손익 합계가 0 (봇과 오간 칩이 있으면 그만큼 어긋남)
     const sumNet = rows.reduce((a, r) => a + r.net, 0);
@@ -1022,11 +1024,12 @@ class Room {
     const apply = () => {
       p.userId = user.id; p.omokRating = user.stats && user.stats.omok ? user.stats.omok.rating : p.omokRating;
       if (user.isMaster) p.isMaster = true;
+      this.renameToAccount(p, user.nickname);
       delete p.pendingUserId; delete p.pendingUser;
     };
     if (this.hand && !this.hand.finished && (this.handPlayers || []).includes(pid)) {
       p.pendingUserId = user.id;
-      p.pendingUser = { rating: user.stats && user.stats.omok ? user.stats.omok.rating : null, isMaster: !!user.isMaster };
+      p.pendingUser = { rating: user.stats && user.stats.omok ? user.stats.omok.rating : null, isMaster: !!user.isMaster, nickname: user.nickname || null };
       this.touch();
       return { from: 'next' };
     }
@@ -1038,9 +1041,19 @@ class Room {
     for (const p of this.players) {
       if (!p.pendingUserId) continue;
       p.userId = p.pendingUserId;
-      if (p.pendingUser) { if (p.pendingUser.rating != null) p.omokRating = p.pendingUser.rating; if (p.pendingUser.isMaster) p.isMaster = true; }
+      if (p.pendingUser) { if (p.pendingUser.rating != null) p.omokRating = p.pendingUser.rating; if (p.pendingUser.isMaster) p.isMaster = true; if (p.pendingUser.nickname) this.renameToAccount(p, p.pendingUser.nickname); }
       delete p.pendingUserId; delete p.pendingUser;
     }
+  }
+  /** 계정에 묶을 때 그 계정 닉네임으로 (손님일 때 아무렇게나 넣은 이름이 기록·순위에 남지 않게) · 같은 이름이 있으면 '이름 (2)' */
+  renameToAccount(p, nick) {
+    let base;
+    try { base = cleanName(nick); } catch { return; }
+    if (!p || p.name === base) return;
+    const taken = new Set([...this.players, ...(this.pending || [])].filter((x) => x !== p).map((x) => x.name));
+    let cand = base;
+    for (let i = 2; taken.has(cand); i++) cand = `${base} (${i})`;
+    p.name = cand;
   }
 
   startHand() {
@@ -1484,6 +1497,7 @@ class Room {
       if (!p) continue;
       const rs = p.rs || (p.rs = { hands: 0, vpip: 0, won: 0, sd: 0, best: null, bestRank: -1, bigPot: 0 });
       rs.hands += 1;
+      if (!r.redeal) { const gs = p.gs || (p.gs = { hands: 0, won: 0 }); gs.hands += 1; if (r.winners.includes(id)) gs.won += 1; } // 친구 순위 승률 (다시 돌린 판은 빼고)
       if (!h.kind && vol.has(id)) rs.vpip += 1;
       if (r.winners.includes(id)) { rs.won += 1; rs.bigPot = Math.max(rs.bigPot, (r.deltas[id] || 0)); }
       else if ((r.deltas[id] || 0) < 0 && (h.log || []).some((e) => e.id === id && ['call', 'bet', 'raise', 'allin'].includes(e.type))) rs.lost = (rs.lost || 0) + 1;
@@ -2187,7 +2201,7 @@ class Room {
     // 일반 게임 중에 나간 사람도 정산에 남긴다 (가지고 나간 칩)
     if (this.phase === 'playing' && !this.isTournament && !p.isBot && p.totalBuyIn > 0) {
       this.departed = (this.departed || []).filter((d) => d.id !== p.id);
-      this.departed.push({ id: p.id, name: p.name, userId: p.userId || null, ip: p.ip || null, rebuys: p.rebuys || 0, buyIn: p.totalBuyIn, out: p.stack, addon: p.addonTotal || 0, left: true, rs: p.rs ? { ...p.rs } : null }); // rs: 친 판 수 · 참여율 (나갔다 와도 칩 장부에 이어서)
+      this.departed.push({ id: p.id, name: p.name, userId: p.userId || null, ip: p.ip || null, rebuys: p.rebuys || 0, buyIn: p.totalBuyIn, out: p.stack, addon: p.addonTotal || 0, left: true, rs: p.rs ? { ...p.rs } : null, gs: p.gs ? { ...p.gs } : null }); // rs: 친 판 수 · 참여율 (나갔다 와도 칩 장부에 이어서)
       this.cashOut(p, p.stack); // 가지고 나간 칩은 하루 장부에서 빼 줌 (순손실 한도)
     }
     if (id === this.hostId) {

@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createServer } = require('../server/index');
 const { createCashHistory, friendBoard } = require('../server/cash-history');
+const { Room, sanitizeSettings } = require('../server/room');
 
 async function boot() {
   const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
@@ -14,8 +15,9 @@ async function boot() {
   const mk = () => { const s = connect(base, { transports: ['websocket'], forceNew: true }); s.call = (e, d) => new Promise((r) => s.emit(e, d, r)); socks.push(s); return s; };
   const signup = async (u) => (await (await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: u, password: 'secret12', nickname: u.slice(-6) }) })).json());
   const api = async (path, token) => (await fetch(base + path, { headers: token ? { authorization: 'Bearer ' + token } : {} })).json();
+  const post = async (path, body, token) => (await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) })).json();
   const close = async () => { for (const r of srv.rooms.values()) { try { r.clearAllTimers(); } catch {} } socks.forEach((s) => s.close()); await srv.close(); };
-  return { srv, mk, signup, api, close };
+  return { srv, mk, signup, api, post, close };
 }
 async function users(t, names) {
   const out = [];
@@ -50,7 +52,7 @@ test('친구 일반 게임: 게임 끝내기 → 친구 순위(실제 돈 합계
     const fa = await t.api('/api/holdem/friends', a.token);
     assert.equal(fa.login, true);
     assert.equal(fa.count, 1);
-    assert.deepEqual(fa.ranking.map((r) => [r.name, r.net, r.cash.n, r.cash.wins, r.cash.rate]), [['cash01', 5000, 1, 1, 100], ['cash03', 0, 1, 0, 0], ['cash02', -5000, 1, 0, 0]]);
+    assert.deepEqual(fa.ranking.map((r) => [r.name, r.net, r.cash.n, r.cash.wins, r.cash.rate]), [['cash01', 5000, 1, 1, null], ['cash03', 0, 1, 0, null], ['cash02', -5000, 1, 0, null]]); // 끝난 판이 없으면 승률은 아직 없음 ('-')
     assert.equal(fa.ranking[0].me, true);
     assert.equal(fa.ranking[1].me, false);
     const g = fa.recent[0];
@@ -107,16 +109,91 @@ test('친구 기록: \'게임 끝내기\' 없이 모두 나가서 방이 닫혀�
 
 test('친구 기록 저장소: 사람이 둘 이상 · 판을 했을 때만 · 게임머니 게임은 승률만 (돈 합계엔 안 들어감)', () => {
   const h = createCashHistory({ now: () => 1000 });
-  const row = (name, uid, inn, out) => ({ name, uid, in: inn, out });
+  const row = (name, uid, inn, out, hp, hw) => ({ name, uid, in: inn, out, ...(hp != null ? { hp, hw } : {}) });
   assert.equal(h.record({ code: 'A', at: 1, rate: 1, rows: [row('가', 'u1', 100, 200)] }), null, '혼자면 안 남김');
   assert.equal(h.record({ code: 'A', at: 2, rate: 1, rows: [row('가', 'u1', 100, 100), row('나', 'u2', 100, 100)] }), null, '아무도 안 따고 안 잃음');
-  assert.ok(h.record({ code: 'A', at: 3, rate: 1, rows: [row('가', 'u1', 100, 150), row('나', 'u2', 100, 50)] }));
+  assert.ok(h.record({ code: 'A', at: 3, rate: 1, rows: [row('가', 'u1', 100, 150, 4, 3), row('나', 'u2', 100, 50, 4, 1)] }));
   assert.equal(h.record({ code: 'A', at: 3, rate: 1, rows: [row('가', 'u1', 100, 150), row('나', 'u2', 100, 50)] }), null, '같은 게임 두 번 안 남김');
-  assert.ok(h.record({ code: 'B', at: 4, rate: 0, rows: [row('가', 'u1', 1000, 0), row('나', 'u2', 1000, 2000)] })); // 게임머니
+  assert.ok(h.record({ code: 'B', at: 4, rate: 0, rows: [row('가', 'u1', 1000, 0, 2, 1), row('나', 'u2', 1000, 2000, 2, 1)] })); // 게임머니 (승률엔 들어감)
   const s = h.stats('u1');
   assert.deepEqual([s.get('u:u1').n, s.get('u:u1').wins, s.get('u:u1').net, s.get('u:u1').money], [2, 1, 50, 1]);
   assert.deepEqual([s.get('u:u2').n, s.get('u:u2').wins, s.get('u:u2').net], [2, 1, -50]);
   const board = friendBoard(s, new Map());
-  assert.deepEqual(board.map((r) => [r.name, r.net, r.cash.rate]), [['가', 50, 50], ['나', -50, 50]]);
+  // 승률 = 친 판 중 이긴 판: 가 4판/6판 → 67% · 나 2판/6판 → 33% (게임 단위 '딴 채로 끝냄'과 따로)
+  assert.deepEqual(board.map((r) => [r.name, r.net, r.cash.hands, r.cash.won, r.cash.rate]), [['가', 50, 6, 4, 67], ['나', -50, 6, 2, 33]]);
+  // 이긴 판은 친 판을 못 넘음 · 예전 기록(친 판 없음)은 승률 없음
+  const h2 = createCashHistory({ now: () => 1000 });
+  h2.record({ code: 'Z', at: 1, rate: 1, rows: [row('가', 'u1', 100, 150, 2, 9), row('나', 'u2', 100, 50, 2, 0)] });
+  assert.deepEqual([h2.stats('u1').get('u:u1').hp, h2.stats('u1').get('u:u1').hw], [2, 2]);
+  const h3 = createCashHistory({ now: () => 1000 });
+  h3.record({ code: 'Y', at: 1, rate: 1, rows: [row('가', 'u1', 100, 150), row('나', 'u2', 100, 50)] });
+  assert.deepEqual(friendBoard(h3.stats('u1'), new Map()).map((r) => r.cash.rate), [null, null]);
   assert.equal(h.stats('u9').size, 0, '같이 안 한 사람');
+});
+
+test('친구 순위 승률: 게임에서 친 판 중 이긴 판 (실제 게임을 쳐서 셈)', async () => {
+  const t = await boot();
+  try {
+    const [a, b] = await users(t, ['fhand01', 'fhand02']);
+    const { room, P } = await makeRoom(t, [a, b], CASH);
+    room.start(room.hostId);
+    const [A, B] = [P(0), P(1)];
+    const buy = A.totalBuyIn;
+    // 다른 사람은 걸고(베팅 · 레이즈), loser 는 걸린 돈이 있으면 접음 → 다른 사람이 이 판을 이김
+    const play = (loser) => {
+      const h = room.hand;
+      let g = 0;
+      while (!h.finished && g++ < 60) {
+        const id = h.currentId;
+        const la = room.viewFor(id).hand.legal || {};
+        if (id === loser.id) room.act(id, { type: la.canCheck ? 'check' : 'fold' });
+        else if (la.canBet) room.act(id, { type: 'bet', amount: Math.max(la.minTo || 0, 200) });
+        else if (la.canRaise) room.act(id, { type: 'raise', amount: la.minTo });
+        else room.act(id, { type: la.canCheck ? 'check' : 'call' });
+      }
+      assert.equal(h.finished, true);
+    };
+    play(B); room.startHand();
+    play(B); room.startHand();
+    play(A);
+    assert.deepEqual([A.gs.hands, A.gs.won, B.gs.hands, B.gs.won], [3, 2, 3, 1]);
+    A.stack = buy + 1000; B.stack = buy - 1000;
+    room.endGame(room.hostId);
+    assert.equal(room.phase, 'lobby');
+    const f = await t.api('/api/holdem/friends', a.token);
+    assert.deepEqual(f.ranking.map((r) => [r.name, r.cash.n, r.cash.wins, r.cash.hands, r.cash.won, r.cash.rate]),
+      [['hand01', 1, 1, 3, 2, 67], ['hand02', 1, 0, 3, 1, 33]]);
+    assert.deepEqual(f.recent[0].rows.map((r) => [r.name, r.hp, r.hw]), [['hand01', 3, 2], ['hand02', 3, 1]]);
+    // 계정 닉네임을 바꾸면 친구 순위 · 지난 게임 정산표 · 누가 누구에게 줄도 지금 닉네임으로
+    const ch = await t.post('/api/site/account/nickname', { nickname: '찬이왕' }, a.token);
+    assert.equal(ch.user && ch.user.nickname, '찬이왕', JSON.stringify(ch));
+    const fb = await t.api('/api/holdem/friends', b.token);
+    assert.deepEqual(fb.ranking.map((r) => r.name), ['찬이왕', 'hand02']);
+    assert.deepEqual(fb.recent[0].rows.map((r) => r.name), ['찬이왕', 'hand02']);
+    assert.deepEqual(fb.recent[0].transfers, [{ from: 'hand02', to: '찬이왕', chips: 1000 }]);
+  } finally { await t.close(); }
+});
+
+test('손님일 때 아무 이름이나 넣었어도 로그인하면 계정 닉네임으로 (같은 이름이 있으면 (2) · 판 도중이면 다음 판부터)', () => {
+  let T = 1_000_000;
+  const room = new Room({ code: 'NICKXX', settings: sanitizeSettings({ sb: 10, bb: 20, startChips: 1000, maxPlayers: 9 }), now: () => T, pace: 0.001 });
+  const ps = [];
+  for (const name of ['ㅗ', '찬이', 'ㅋ']) { const { player } = room.join({ name, ip: '1.1.1.1' }); room.connect(player.id); player.ready = true; ps.push(player); }
+  room.hostId = ps[0].id;
+  // 대기실에서 로그인: 바로 계정 닉네임
+  assert.equal(room.bindAccount(ps[0].id, { id: 'u1', nickname: '호찬' }).from, 'now');
+  assert.equal(ps[0].name, '호찬');
+  // 같은 이름이 이미 있으면 '이름 (2)'
+  room.bindAccount(ps[2].id, { id: 'u3', nickname: '찬이' });
+  assert.equal(ps[2].name, '찬이 (2)');
+  // 판 도중에 로그인: 이번 판은 그대로, 다음 판부터 계정 닉네임
+  room.start(room.hostId);
+  assert.equal(room.bindAccount(ps[1].id, { id: 'u2', nickname: '민수' }).from, 'next');
+  assert.equal(ps[1].name, '찬이');
+  let g = 0;
+  while (!room.hand.finished && g++ < 20) room.act(room.hand.currentId, { type: 'fold' });
+  room.startHand();
+  assert.equal(ps[1].name, '민수');
+  assert.equal(ps[1].userId, 'u2');
+  room.clearAllTimers();
 });

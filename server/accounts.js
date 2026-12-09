@@ -160,6 +160,12 @@ class FileStore {
   }
   async byName(username) { return Object.values(this.data.users).find((u) => u.username === username) || null; }
   async byId(id) { return this.data.users[id] || null; }
+  /** 여러 계정의 지금 닉네임 (친구 순위 · 지난 게임에 예전 이름 대신) → Map(아이디 → 닉네임) */
+  async nicknames(ids) {
+    const m = new Map();
+    for (const id of ids || []) { const u = this.data.users[id]; if (u && u.nickname) m.set(id, u.nickname); }
+    return m;
+  }
   async create(u) {
     if (await this.byName(u.username)) return null;
     this.data.users[u.id] = u; this.save(); return u;
@@ -220,6 +226,15 @@ class PgStore {
   row(r) { return r && { id: r.id, username: r.username, pass: r.pass, nickname: r.nickname, createdAt: Number(r.created_at), stats: r.stats, meta: r.meta || {} }; }
   async byName(username) { return this.row((await this.pool.query('SELECT * FROM users WHERE username=$1', [username])).rows[0]); }
   async byId(id) { return this.row((await this.pool.query('SELECT * FROM users WHERE id=$1', [id])).rows[0]); }
+  /** 여러 계정의 지금 닉네임 (친구 순위 · 지난 게임에 예전 이름 대신) → Map(아이디 → 닉네임) */
+  async nicknames(ids) {
+    const m = new Map();
+    const list = [...new Set((ids || []).filter(Boolean).map(String))];
+    if (!list.length) return m;
+    const r = await this.pool.query('SELECT id, nickname FROM users WHERE id = ANY($1::text[])', [list]);
+    for (const x of r.rows) if (x.nickname) m.set(x.id, x.nickname);
+    return m;
+  }
   async create(u) {
     const r = await this.pool.query(
       'INSERT INTO users (id, username, pass, nickname, created_at, stats) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (username) DO NOTHING RETURNING *',
