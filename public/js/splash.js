@@ -58,26 +58,42 @@ const END_PULL_MS = 1400;  // 그림이 원래 크기로 물러나는 시간 (st
 // 영상 마지막 장면(카메라가 다가간 모습)이 로딩 그림보다 얼마나 커졌나: 영상 픽셀(720x1280) (368, 680) 을 중심으로 1.18배
 const END_ZOOM = 1.18; const END_CX = 368; const END_CY = 680;
 // 영상을 틀면 '시작해도 되는 때'를 알려 주는 약속(Promise)을, 안 틀면 null 을 돌려준다
+// 영상 먼저 (사장님 12/09 "그냥 없애고 바로 영상이 뜨게"): 영상이 도는 동안은 html.sp-vf 로 제목 · 팁 · 막대 · 위아래 어둡게를 숨기고 영상만 밝게.
+//  보통은 index.html 이 페이지를 읽는 도중에 이미 틀어 둔 영상을 이어받는다 (앱을 켜자마자 영상). 없으면(소리를 조용히 풀려다 실패한 경우 등) 여기서 만든다.
+//  영상이 끝나 갈 때 sp-vf 를 떼서 제목과 '화면을 터치해서 시작'이 서서히 나타난다. 못 틀면 바로 원래 로딩 화면.
 function holdemVideo() {
   const art = HOLDEM_VID && HOLDEM && el && el.querySelector('.sp-art');
   if (!art) return null;
-  const c = navigator.connection;
-  if (reduceMotion() || (matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || (c && (c.saveData || /2g|3g/.test(c.effectiveType || '')))) return null; // 3G 이하: 영상(약 700KB)이 다른 파일 받기를 늦추므로 그림만
-  const v = document.createElement('video');
-  v.className = 'sp-vid';
-  v.muted = true; v.defaultMuted = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
-  v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); v.setAttribute('aria-hidden', 'true');
-  v.disablePictureInPicture = true;
+  let v = art.querySelector('video.sp-vid');
+  if (!v) {
+    const c = navigator.connection;
+    if (reduceMotion() || (matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || (c && (c.saveData || /2g|3g/.test(c.effectiveType || '')))) return null; // 3G 이하: 영상(약 700KB)이 다른 파일 받기를 늦추므로 그림만
+    v = document.createElement('video');
+    v.className = 'sp-vid';
+    v.muted = true; v.defaultMuted = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
+    v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', ''); v.setAttribute('aria-hidden', 'true');
+    v.disablePictureInPicture = true;
+    v.src = HOLDEM_VID;
+    art.appendChild(v);
+  }
+  // 기다리는 시간은 영상을 틀기 시작한 때부터 (index.html 이 먼저 틀었으면 그때부터)
+  const t0 = Number(v.getAttribute('data-t0')) || performance.now();
+  const left = (ms) => Math.max(0, ms - (performance.now() - t0));
+  html.classList.add('sp-vf');
+  art.classList.add('has-vid'); // 그림 확대 움직임 끔 (영상을 못 틀어도 그대로 — 그림이 갑자기 커졌다 작아지지 않게)
+  el.classList.add('art-in');
   return new Promise((resolve) => {
     const timers = [];
     let started = false;
-    const fin = (why) => { timers.forEach(clearTimeout); resolve(why); };
-    const drop = () => { v.remove(); art.classList.remove('has-vid'); fin('dropped'); };
+    const uiIn = () => html.classList.remove('sp-vf'); // 제목 · 팁 · 막대가 서서히 나타남
+    const fin = (why) => { timers.forEach(clearTimeout); uiIn(); resolve(why); };
+    const drop = () => { v.remove(); fin('dropped'); };
     // 끝맺음: 마지막 장면과 같은 크기의 그림을 영상 밑에 깔고 → 영상은 흐려지고 그림은 원래 크기로 물러남
     let ending = false;
     const endSoft = () => {
       if (ending || !v.isConnected) return;
       ending = true;
+      uiIn(); // 그림이 물러나는 동안 제목이 함께 나타남
       const still = document.createElement('div');
       still.className = 'sp-still';
       const W = art.clientWidth; const H = art.clientHeight;
@@ -92,19 +108,22 @@ function holdemVideo() {
       setTimeout(() => v.remove(), 900);
       timers.push(setTimeout(() => fin('ended'), END_PULL_MS));
     };
-    v.addEventListener('playing', () => {
+    const onPlay = () => {
       v.classList.add('on');
-      if (!started) { started = true; timers.push(setTimeout(() => fin('long'), VID_PLAY_MS)); }
-    });
+      // 재생이 시작되고 VID_PLAY_MS 가 지나면 끝난 걸로 (이어받은 영상은 이미 돈 만큼 빼고)
+      if (!started) { started = true; timers.push(setTimeout(() => fin('long'), Math.max(0, VID_PLAY_MS - (v.currentTime || 0) * 1000))); }
+    };
+    v.addEventListener('playing', onPlay);
     v.addEventListener('timeupdate', () => { if (v.duration > 2 && v.currentTime >= v.duration - END_LEAD_S) endSoft(); });
     v.addEventListener('ended', endSoft, { once: true }); // 혹시 끝 1초 전을 못 잡았으면 끝에서라도
     v.addEventListener('error', drop, { once: true });
-    timers.push(setTimeout(() => { if (!started) fin('slow'); }, VID_START_MS));
-    timers.push(setTimeout(() => fin('max'), VID_MAX_MS));
-    v.src = HOLDEM_VID;
-    art.classList.add('has-vid');
-    art.appendChild(v);
-    const p = v.play();
+    timers.push(setTimeout(() => { if (!started) fin('slow'); }, left(VID_START_MS)));
+    timers.push(setTimeout(() => fin('max'), left(VID_MAX_MS)));
+    // 이어받은 영상이 이 파일을 받는 사이에 이미 틀어졌거나 · 끝났거나 · 실패했을 수 있다
+    if (v.error) { drop(); return; }
+    if (v.ended) { started = true; timers.forEach(clearTimeout); timers.length = 0; endSoft(); return; } // 이미 끝남: 기다릴 것 없이 바로 끝맺음만
+    if (v.classList.contains('on') || (!v.paused && v.readyState >= 3)) onPlay();
+    const p = v.play(); // 이미 도는 중이면 아무 일 없음
     if (p && p.catch) p.catch(() => { if (!started) drop(); }); // 자동 재생이 막힘 (아이폰 저전력 모드 등) → 그림만, 바로 시작
   });
 }
@@ -143,20 +162,21 @@ function lbReturnToast() {
   document.body.appendChild(b);
   setTimeout(() => b.remove(), 6000);
 }
-window.addEventListener('pageshow', (e) => { if (e.persisted) { const sp = document.getElementById('splash'); if (sp) sp.remove(); html.classList.remove('splashing', 'splash-quiet', 'splash-fast'); try { lbReturnToast(); } catch {} } });
+window.addEventListener('pageshow', (e) => { if (e.persisted) { const sp = document.getElementById('splash'); if (sp) sp.remove(); html.classList.remove('splashing', 'splash-quiet', 'splash-fast', 'sp-vf'); try { lbReturnToast(); } catch {} } });
 async function start() {
   try { lbReturnToast(); } catch {}
   if (!el || !html.classList.contains('splashing')) { if (el) el.remove(); soundPill(); return; }
   // 강성구 키우기에서 로그인하러 온 사람: 로그인 창이 바로 보이게 로딩 화면 없이
-  if (/[?&]next=sunggu/.test(location.search)) { el.remove(); html.classList.remove('splashing', 'splash-quiet'); window.__gwSplash = { ready: true, quiet: true }; return; }
+  if (/[?&]next=sunggu/.test(location.search)) { el.remove(); html.classList.remove('splashing', 'splash-quiet', 'sp-vf'); window.__gwSplash = { ready: true, quiet: true }; return; }
   // 이 탭에서 이미 소리를 풀었으면: 숨긴 채 조용히 풀어 보고, 되면 로딩 화면 없이 바로
   if (html.classList.contains('splash-quiet')) {
-    if (await sound.tryResume()) { el.remove(); html.classList.remove('splashing', 'splash-quiet'); window.__gwSplash = { ready: true, quiet: true }; soundPill(); return; }
+    if (await sound.tryResume()) { el.remove(); html.classList.remove('splashing', 'splash-quiet', 'sp-vf'); window.__gwSplash = { ready: true, quiet: true }; soundPill(); return; }
     html.classList.remove('splash-quiet');
     html.classList.add('splash-fast');
   }
   let vidGate = null;
   try { vidGate = holdemVideo(); } catch {}
+  if (!vidGate) html.classList.remove('sp-vf'); // 영상을 안 틀면 제목 · 팁을 바로 (머리말이 영상 먼저로 정해 뒀어도)
   const t0 = performance.now();
   const bar = el.querySelector('.sp-bar i');
   const pctEl = el.querySelector('[data-sp-pct]');
@@ -191,7 +211,7 @@ async function start() {
   });
   setTimeout(() => el.classList.add('art-in'), 1500);
   const jobs = HOLDEM ? [
-    ['그림', img(spArt, () => el.classList.add('no-art', 'art-in')).then(() => el.classList.add('art-in'))],
+    ['그림', img(spArt, () => { if (!vidGate) el.classList.add('no-art'); el.classList.add('art-in'); }).then(() => el.classList.add('art-in'))],
     ['글꼴', font("400 1em 'Jua'")],
     ['글꼴', font("700 1em 'Noto Sans KR'")],
     ['그림', img('/img/logo/holdem.webp?v=2')],
@@ -272,7 +292,7 @@ async function start() {
     try { sessionStorage.setItem('gw:splashed', '1'); } catch {}
     clearInterval(tipTimer);
     el.classList.add('done');
-    const end = () => { el.remove(); html.classList.remove('splashing', 'splash-fast'); window.dispatchEvent(new Event('gw:splash-done')); soundPill(); };
+    const end = () => { el.remove(); html.classList.remove('splashing', 'splash-fast', 'sp-vf'); window.dispatchEvent(new Event('gw:splash-done')); soundPill(); };
     if (window.gwSettings && window.gwSettings.reduceMotion()) end(); else setTimeout(end, 460);
   }
   el.addEventListener('click', go);

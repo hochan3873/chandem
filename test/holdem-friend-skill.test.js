@@ -1,5 +1,6 @@
 'use strict';
-// 친구 방('방 만들기') 판도 실력 분석 · 티어 순위에 쌓인다 (로그인한 사람만 · 사람이 둘 이상인 판만)
+// 친구 방('방 만들기') 판은 '친구 방 실력'(p.fst)에만 쌓인다 — 티어 · 시즌 순위와 따로 (로그인한 사람만 · 사람이 둘 이상인 판만)
+// · 12/09 밤 사장님 "왜 친구들하고 게임방 만들어서 하는 게 이번 시즌 순위로 나와" (오후 223f548 에선 같은 지표에 쌓았음)
 // · 칩 장부: 게임 중에 나갔다 다시 들어와도 친 판 수가 이어진다 — 사장님 12/09 ("친구들끼리 계속 게임하는데 왜 순위나 그런 거에 집계가 안 돼")
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -24,9 +25,10 @@ function foldOut(room) {
   let g = 0;
   while (h && !h.finished && g++ < 30) room.act(h.currentId, { type: 'fold' });
 }
-const handsOf = (srv, userId) => { const p = srv.pro.profileOf('u:' + userId); return p ? p.st.hands : 0; };
+const handsOf = (srv, userId) => { const p = srv.pro.profileOf('u:' + userId); return p && p.fst ? p.fst.hands : 0; }; // 친구 방 실력
+const rankHandsOf = (srv, userId) => { const p = srv.pro.profileOf('u:' + userId); return p ? p.st.hands + (p.season && p.season.st ? p.season.st.hands : 0) : 0; }; // 티어 · 시즌
 
-test('친구 방(실제 돈) 한 판: 로그인한 두 사람 모두 실력 분석 판 수가 늘어난다', async () => {
+test('친구 방(실제 돈) 한 판: 로그인한 두 사람 모두 친구 방 실력에 쌓이고 · 티어 · 시즌 순위엔 안 들어간다', async () => {
   const t = await boot();
   try {
     const a = await t.signup('fskill01'); const b = await t.signup('fskill02');
@@ -44,10 +46,15 @@ test('친구 방(실제 돈) 한 판: 로그인한 두 사람 모두 실력 분�
     assert.equal(handsOf(t.srv, A.userId), 0);
     foldOut(room);
     assert.ok(await waitFor(() => handsOf(t.srv, A.userId) >= 1 && handsOf(t.srv, B.userId) >= 1), '두 사람 모두 기록돼야 함');
-    // 내 실력 분석(같은 계정 열쇠)에 그대로 보인다
+    // 티어 · 시즌 순위 쪽은 그대로 0판
+    assert.equal(rankHandsOf(t.srv, A.userId), 0, '티어 · 시즌엔 안 쌓임');
+    assert.equal(rankHandsOf(t.srv, B.userId), 0);
+    // 내 정보: 친구 방 실력은 friend 로 따로 보인다
     const m = await t.me(a.token);
     assert.equal(m.ok, true, m.message);
-    assert.ok(m.me.stats.hands >= 1, `분석 판 수 ${m.me.stats.hands}`);
+    assert.equal(m.me.stats.hands, 0, '연습 테이블 분석은 0판');
+    assert.ok(m.me.friend && m.me.friend.stats.hands >= 1, `친구 방 분석 판 수 ${m.me.friend && m.me.friend.stats.hands}`);
+    assert.equal(m.me.season.hands, 0, '시즌 판 수 0');
   } finally { await t.close(); }
 });
 

@@ -211,6 +211,16 @@ input[type=range] { width: 100%; accent-color: var(--gold); height: 32px; }
 .card-empty { background: rgba(0, 0, 0, .18); box-shadow: inset 0 0 0 1px rgba(201, 164, 92, .25); }
 .card-hl { box-shadow: 0 0 0 2px var(--gold), 0 0 14px rgba(232, 207, 148, .8); transform: translateY(-3px); }
 .card-dim { filter: brightness(.55); }
+/* 폰이 사이트 설정을 무시하고 '강제로 어둡게' 하면(삼성 인터넷 다크 모드 등) 흰 카드가 검게 뒤집힌다 (사장님 12/09 '카드가 갑자기 검정색').
+   app.js 가 그 상태를 알아내 html 에 gw-fdark 를 붙이면, 앞면 카드 위에 얇은 막을 얹어 한 번 더 뒤집어 흰 카드로 돌려 놓는다.
+   카드에 이미 걸린 '어둡게·흐리게'(filter)와 안 부딪히게 막(::before)으로 · 크롬 '웹사이트 어둡게'는 사이트 설정을 따라서 이 상태가 안 생김 */
+html.gw-fdark .card.suit-red, html.gw-fdark .card.suit-black { isolation: isolate; }
+html.gw-fdark .card.suit-red::before, html.gw-fdark .card.suit-black::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none;
+  /* 뒤집기만 하면 바탕이 살짝 회색(237)·빨강이 연해서 대비·채도를 조금 올림 (크롬 강제 어둡게로 찍어 맞춤: 바탕 255 · 흐린 카드도 원래와 같음) */
+  -webkit-backdrop-filter: invert(1) hue-rotate(180deg) contrast(1.25) saturate(1.25);
+  backdrop-filter: invert(1) hue-rotate(180deg) contrast(1.25) saturate(1.25);
+}
 .card-deal { animation: deal .42s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes deal {
   from { transform: translateY(-40px) rotate(-12deg) scale(.6); opacity: 0; }
@@ -1402,6 +1412,13 @@ form[data-game=seotda] .holdem-only-f { display: none; }
 .sd-center { white-space: nowrap; font-size: .8rem; }
 body[data-theme="seotda"] .sd-center { font-size: .95rem; letter-spacing: .12em; }
 html.gw-vv .game { height: var(--vv-h, 100dvh); }
+/* 아이폰 사파리·카톡 안 브라우저도 게임 화면에서는 제자리에 고정: 채팅 키보드를 닫은 뒤 화면이 위로 밀린 채 남아
+   위(이름·띠)가 가려지고 아래 폴드·콜 버튼이 잘리던 문제 (설치 앱은 위 gw-standalone 이 같은 일을 함) */
+html.gw-vv.gw-ingame { overflow: hidden; overscroll-behavior: none; }
+html.gw-vv.gw-ingame body { position: fixed; top: 0; left: 0; right: 0; height: var(--vv-h, 100%); overflow: hidden; }
+/* 홀덤 세로 화면: 위에 리바인 등 띠가 생기거나 화면이 낮은 폰(아이폰 SE·사파리 도구 막대)이면 테이블이 줄어든다
+   — 테이블 높이가 330 아래로 안 줄어서 아래 폴드·콜 버튼이 화면 밖으로 밀려나던 문제 · 180 아래로는 안 줄임(채팅 키보드 열 때 자리 겹침 방지) */
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .table-wrap { min-height: 180px; }
 
 /* 세 장 섯다: 공개할 카드 · 두 장 고르기 */
 .sd3-only { margin-top: 8px; }
@@ -1904,7 +1921,7 @@ body[data-theme="holdem"] .game-home .gh-shade, body[data-theme="holdem"] .game-
 .hl-recent i.w { background: #6fe08a; box-shadow: 0 0 6px rgba(111, 224, 138, .7); }
 .hl-recent i.l { background: rgba(255, 255, 255, .2); }
 .hl-more { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.hl-more .btn { font-size: .84rem; padding-left: 4px; padding-right: 4px; }
+.hl-more .btn { font-size: .84rem; padding-left: 4px; padding-right: 4px; word-break: keep-all; } /* 글자 중간에서 끊겨 두 줄 되지 않게 (낱말 단위로만 줄바꿈) */
 .hl-more .btn { border: 1px solid rgba(255, 220, 150, .35) !important; background: rgba(0, 0, 0, .25) !important; color: #ffe8a8 !important; }
 
 /* ═══ 찬덤 홀덤 로비 2: 출석 · 정기전 · 아이콘 줄 · 미션 · 업적 · 상점 · 명장면 · 초대 · 시즌 ═══ */
@@ -2229,6 +2246,12 @@ html[data-app="holdem"] .sp-vid.out { opacity: 0; transition: opacity .8s cubic-
 html[data-app="holdem"] .sp-title-img { width: min(78vw, 360px); -webkit-mask-image: none; mask-image: none; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .8)) drop-shadow(0 0 18px rgba(255, 200, 90, .35)); }
 html[data-app="holdem"] .sp-bar i { background: linear-gradient(90deg, #b9761f, #ffe08a); }
 html[data-app="holdem"] .sp-go { color: #ffe8a8; }
+/* 영상 먼저 (사장님 12/09 "그냥 없애고 바로 영상이 뜨게"): 영상이 도는 동안은 제목 · 팁 · 막대 · 위아래 어둡게 없이 그림(= 영상 첫 장면)과 영상만 밝게.
+   영상이 끝나 갈 때 splash.js 가 html.sp-vf 를 떼면 제목과 '화면을 터치해서 시작'이 서서히 나타난다. 영상을 못 틀면 처음부터 원래 화면 */
+html.sp-vf #splash .sp-art { opacity: 1; transition: none; animation: none; }
+html.sp-vf #splash:not(.ready) .sp-logo, html.sp-vf #splash:not(.ready) .sp-bottom, html.sp-vf #splash:not(.ready) .sp-art::after { opacity: 0; }
+html.sp-vf #splash:not(.ready) .sp-logo { animation: none; } /* 제목이 떨어지며 나타나는 움직임은 영상이 끝나 갈 때 (안 보일 때 미리 끝나 버리면 툭 튀어나옴) */
+html[data-app="holdem"] #splash .sp-logo, html[data-app="holdem"] #splash .sp-bottom, html[data-app="holdem"] #splash .sp-art::after { transition: opacity .7s ease; }
 
 /* 딜러 버튼 (선): 펠트 위 큰 흰 칩 */
 .dealer-chip { position: absolute; z-index: 3; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; transition: left .5s ease, top .5s ease; }
@@ -2356,6 +2379,8 @@ body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .g-actions { m
 
 /* ═══ 홀덤 첫 화면 v2: 탭 4개 (홈 · 테이블 · 순위 · 내 정보) · 홈은 한 화면 ═══ */
 .hl-v2.home { gap: 12px; padding-top: max(10px, calc(var(--sat, 0px) + 8px)); padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+/* 한국어 낱말이 중간에서 끊겨 다음 줄로 넘어가지 않게 (예: '튜토리/얼' '매/일') · 너무 긴 낱말은 그래도 넘치지 않게 잘라 줌 */
+.hl-v2 { word-break: keep-all; overflow-wrap: break-word; }
 .hl-v2 .top-bar { margin: 0; }
 .hl-pane { display: none; flex-direction: column; gap: 12px; }
 .hl-pane.on { display: flex; animation: fade .2s ease; }
@@ -2436,6 +2461,28 @@ body:has(.hl-tabs) .install-bar { bottom: calc(env(safe-area-inset-bottom) + 82p
 body:has(.hl-tabs) #snd-pill { bottom: calc(env(safe-area-inset-bottom) + 82px); }
 .hl-mebar .mb-who small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .66rem; }
 @media (max-width: 370px) { .hl-head .hl-logo img { width: 30vw; } .hl-mebar .hl-av { width: 30px; height: 30px; } .hl-v2.home { gap: 10px; } .hl-quick { padding: 10px 14px; } }
+/* 12/09 밤: 「친구랑 | 혼자 연습」 스위치 — 갈래마다 보이는 칸이 다르다 (data-only="fr" · "ai") */
+.mode-fr [data-only="ai"], .mode-ai [data-only="fr"] { display: none !important; }
+.hl-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 16px; background: rgba(0, 0, 0, .42); border: 1px solid rgba(255, 220, 150, .32); }
+.hl-mode button { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 52px; padding: 6px 8px; border: 0; border-radius: 12px; background: none; color: rgba(255, 240, 220, .78); font-family: var(--font); text-align: left; cursor: pointer; transition: background .15s, color .15s; }
+.hl-mode button .ic3 { flex: none; width: 30px; height: 30px; filter: grayscale(.5) brightness(.85); }
+.hl-mode button > span { display: flex; flex-direction: column; min-width: 0; }
+.hl-mode b { font-size: 1.02rem; font-weight: 900; line-height: 1.15; }
+.hl-mode small { overflow: hidden; font-size: .68rem; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; opacity: .85; }
+.hl-mode button.on { background: linear-gradient(180deg, var(--gold-hi), var(--gold)); color: #2a1e08; box-shadow: 0 2px 0 #7a4a0c; }
+.hl-mode button.on .ic3 { filter: none; }
+.hl-mode button:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
+.hl-tabs.mode-fr { grid-template-columns: repeat(3, 1fr); }
+.mode-fr .hl-icons4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hl-mode-note { margin: -4px 0 0; text-align: center; }
+.hl-fr-tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 8px; background: rgba(255, 220, 150, .12); color: #ffe8a8; font-size: .74rem; font-weight: 800; }
+.hl-mebar .mb-fr, .hl-mebar .mb-ai { display: block; min-width: 0; max-width: 100%; overflow: hidden; }
+.mb-net { font-weight: 900; }
+.hl-fr-home .fr-list-mini { margin: 0; }
+.ana-sw { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 10px; padding: 3px; border-radius: 12px; background: rgba(0, 0, 0, .35); border: 1px solid rgba(255, 220, 150, .25); }
+.ana-sw button { padding: 7px 4px; border: 0; border-radius: 9px; background: none; color: rgba(255, 240, 220, .8); font: 800 .86rem/1.2 var(--font); cursor: pointer; }
+.ana-sw button.on { background: linear-gradient(180deg, var(--gold-hi), var(--gold)); color: #2a1e08; }
+.ana-fr { display: inline-flex; align-items: center; color: #ffe8a8; }
 
 /* 시상대 1등: 왕관 (살랑) + 반짝이 + 이름 금빛 훑기 */
 .pd1 { padding-top: 22px; }
@@ -2807,10 +2854,11 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .fr-me { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: rgba(232, 207, 148, .08); border: 1px solid rgba(232, 207, 148, .3); }
 .fr-me-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .fr-me-top b { font-size: 1.45rem; font-weight: 800; }
-.fr-me-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fr-me-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; } /* 게임 승률 · 판 승률 / 친구 순위 · 토너먼트 우승 */
 .fr-me-grid > div { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 4px; border-radius: 10px; background: rgba(255, 255, 255, .05); text-align: center; }
 .fr-me-grid b { font-size: 1.1rem; }
 .fr-me-grid small { font-size: .7rem; opacity: .8; }
+.nw { white-space: nowrap; } /* 이 덩어리 안에서는 줄을 안 바꿈 */
 .fr-list { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .fr-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, .05); }
 .fr-row.is-me { outline: 2px solid var(--gold-hi, #e8cf94); background: rgba(232, 207, 148, .1); }

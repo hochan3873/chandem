@@ -79,6 +79,27 @@ test('손님으로 쌓은 기록·칩은 로그인하면 계정으로 옮겨 간
   assert.equal(pro.merge(user, guest).merged, false, '두 번 옮기지 않음');
 });
 
+test('로그아웃한 기기: 손님 이름은 기기에 적힌 그대로 (빈 이름이면 비움) · 옮겨진 손님은 moved 표시 · 순위엔 빈 이름 대신 손님', () => {
+  const pro = createHoldemPro();
+  const guest = { id: 'guestNAME0001', key: 'n'.repeat(24) };
+  const user = { id: 'U9', nickname: '운영자닉' };
+  // 예전 앱: 로그인 뒤 손님 이름 칸에 계정 닉네임이 남아 그대로 보냄 → 손님 프로필 이름이 계정 닉네임
+  assert.equal(pro.me({ guest }, '운영자닉').name, '운영자닉');
+  pro.merge(user, guest);
+  // 새 앱: 로그아웃하면 손님 이름 칸을 비우고 빈 이름을 보냄 → 계정 닉네임이 손님 카드에 남지 않음
+  const g = pro.me({ guest }, '');
+  assert.equal(g.name, '');
+  assert.equal(g.moved, true);
+  assert.equal(g.key, 'guest');
+  // 이름을 안 보내는 요청(충전 등)은 이름을 건드리지 않음
+  pro.me({ guest }, '철수');
+  pro.refill({ guest });
+  assert.equal(pro.me({ guest }).name, '철수');
+  // 로그인하면 계정 닉네임
+  assert.equal(pro.me({ user, guest }, '').name, '운영자닉');
+  assert.equal(pro.me({ user }).moved, false);
+});
+
 test('연습 테이블: 지갑에서 바이인 → 상주 플레이어 칩은 제각각 → 나가면 남은 칩이 지갑으로', async () => {
   const { io: connect } = require('socket.io-client');
   const { createServer } = require('../server/index');

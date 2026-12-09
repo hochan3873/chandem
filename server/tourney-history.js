@@ -10,7 +10,7 @@ const KEEP = 400; // 전체에서 최근 몇 개까지
 function createTourneyHistory({ now = Date.now, kv = null } = {}) {
   const store = createKvList({ kv, key: 'tourneyHistory', keep: KEEP });
 
-  const canSee = (e, userId) => !!userId && (e.by === userId || e.rows.some((r) => r.uid === userId));
+  const canSee = (e, userId, all) => !!userId && (!!all || e.by === userId || e.rows.some((r) => r.uid === userId)); // all: 운영자(마스터) 계정
   /** 사람별 누적 (봇 제외 · 로그인한 사람은 아이디로, 손님은 이름으로 묶음) */
   const boardOf = (mine, userId) => {
     const board = new Map();
@@ -54,7 +54,7 @@ function createTourneyHistory({ now = Date.now, kv = null } = {}) {
       return ent;
     },
     /** 사람별 합계 (내가 같이 했거나 만든 토너먼트만): key → { name, me, n, wins, top3, rebuys, placeSum, last, paid, won } */
-    stats(userId) { return boardOf(store.list.filter((e) => canSee(e, userId)), userId); },
+    stats(userId, all = false) { return boardOf(store.list.filter((e) => canSee(e, userId, all)), userId); },
     /** 한 아이디가 볼 수 있는 기록: 누적 순위표 + 최근 토너먼트 (아이디는 화면에 보내지 않음) */
     view(userId, limit = 30) {
       const mine = store.list.filter((e) => canSee(e, userId));

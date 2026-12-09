@@ -386,6 +386,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     if (!p.replays) p.replays = [];
     if (p.refCount === undefined) p.refCount = 0;
     if (p.streak === undefined) p.streak = 0;
+    if (!p.fst) p.fst = emptyStats(); // 친구 방 실력 (티어 · 시즌 순위와 따로)
     return p;
   }
   /** 신원 → 프로필 키. user = 계정, guest = { id, key } (이 기기 열쇠) */
@@ -414,7 +415,8 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
       save();
     }
     if (ident.user) p.name = ident.user.nickname;
-    else if (name) p.name = String(name).slice(0, 10);
+    // 손님 이름은 이 기기에 적힌 이름 그대로 · 빈 이름이 오면 비운다 (로그아웃한 계정 닉네임이 손님 카드에 남지 않게)
+    else if (typeof name === 'string') p.name = name.trim().slice(0, 10);
     if (ident.user && ident.user.isMaster) p.master = true;
     return { key: k, p };
   }
@@ -427,11 +429,13 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     const ci = p.checkin; const ciToday = ci.last === day;
     const ciNext = ciToday ? ci.streak : (ci.last === kstDay(now() - 86400000) ? ci.streak : 0) % 7;
     const sev = evaluate(p.season.id === seasonId() ? p.season.st : emptyStats());
+    const fe = p.fst && p.fst.hands > 0 ? evaluate(p.fst) : null; // 친구 방 실력 (순위엔 안 들어감)
     return {
-      key: k.startsWith('g:') ? 'guest' : 'member', name: p.name, wallet: p.wallet, base: BASE, refillsLeft: refillsLeft(p), canRefill: p.wallet < BASE && refillsLeft(p) > 0, nextReset: nextResetAt(), recent: p.recent, ...ev, rank: rankOf(k),
+      key: k.startsWith('g:') ? 'guest' : 'member', moved: !!p.mergedInto, name: p.name, wallet: p.wallet, base: BASE, refillsLeft: refillsLeft(p), canRefill: p.wallet < BASE && refillsLeft(p) > 0, nextReset: nextResetAt(), recent: p.recent, ...ev, rank: rankOf(k),
       checkin: { done: ciToday, streak: ci.streak, day: ciToday ? ((ci.streak - 1) % 7) + 1 : ciNext + 1, rewards: CHECKIN },
       missions: p.mis.list.map((id) => ({ id, name: MISSIONS[id].name, goal: MISSIONS[id].goal, reward: MISSIONS[id].reward, prog: Math.min(MISSIONS[id].goal, p.mis.prog[id] || 0), claimed: p.mis.done.includes(id) })),
       ach: Object.entries(ACHIEVEMENTS).map(([id, a]) => ({ id, ...a, at: p.ach[id] || null })),
+      friend: fe ? { score: fe.score, style: fe.style, tips: fe.tips, parts: fe.parts, stats: fe.stats } : null,
       season: { id: seasonId(), endsAt: seasonEnds(), score: sev.score, tier: sev.tier, hands: p.season.id === seasonId() ? p.season.st.hands : 0, rank: seasonRankOf(k) },
       titles: p.titles.slice(-5),
       items: { ...p.items, shop: SHOP },
@@ -459,7 +463,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     return {
       total: r.total,
       dist: TIERS.map((t) => ({ key: t.key, name: t.name, color: t.color, count: r.dist[t.key] || 0 })),
-      top: r.list.slice(0, n).map((x, i) => ({ rank: i + 1, name: x.p.name, member: x.k.startsWith('u:'), tier: x.ev.tier, score: x.ev.score, hands: x.p.st.hands, winRate: x.ev.stats.winRate, style: x.ev.style, bb100: x.ev.stats.bb100 })),
+      top: r.list.slice(0, n).map((x, i) => ({ rank: i + 1, name: x.p.name || '손님', member: x.k.startsWith('u:'), tier: x.ev.tier, score: x.ev.score, hands: x.p.st.hands, winRate: x.ev.stats.winRate, style: x.ev.style, bb100: x.ev.stats.bb100 })),
     };
   }
 
@@ -559,12 +563,26 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     return { ...f, achievements: got };
   }
 
-  /** 친구 방('방 만들기') 한 판: 로그인한 사람마다 같은 실력 지표에 쌓는다 (프로필이 없으면 새로 만듦 · 이름은 있던 것 그대로) */
+  /** 친구 방('방 만들기') 한 판: 로그인한 사람마다 '친구 방 실력'(p.fst)에만 쌓는다 (프로필이 없으면 새로 만듦 · 이름은 있던 것 그대로)
+   *  티어 · 시즌 순위 · 미션 · 업적 · 칩(연습 테이블 쪽)과는 따로 — 12/09 밤 사장님 "왜 친구들하고 게임방 만들어서 하는 게 이번 시즌 순위로 나와"
+   *  (12/09 오후 223f548 에서는 같은 지표에 쌓았음) · 큰 판은 명장면으로 남김 */
   function recordUserHand(userId, name, hand, id, meta = {}) {
     if (!userId) return null;
     const k = 'u:' + userId;
-    if (!data.profiles[k]) { const p = data.profiles[k] = fresh(String(name || '').slice(0, 10)); p.userId = userId; }
-    return recordHand(k, hand, id, meta);
+    let p = data.profiles[k];
+    if (!p) { p = data.profiles[k] = fresh(String(name || '').slice(0, 10)); p.userId = userId; }
+    up(p);
+    let f = null;
+    try { f = handFeatures(hand, id); } catch (e) { console.error('[holdem-pro] 지표 계산 실패', e.message); }
+    if (!f) return null;
+    addHand(p.fst, f);
+    const hi = hand.result && hand.result.hands && hand.result.hands[id];
+    const cat = f.won && hi ? (typeof hi.category === 'number' ? hi.category : (typeof hi.rank === 'number' ? hi.rank : -1)) : -1;
+    const big = (f.pot || 0) / (f.bb || 1) >= 40 || cat >= 4 || f.deltaBB <= -40 || hand.seats.some((s) => s.allIn && !s.folded);
+    if (big && hand.result) { try { saveReplay(k, p, hand, id, meta, f); } catch (e) { console.error('[replay]', e.message); } }
+    p.updated = now();
+    save();
+    return { ...f, achievements: [] };
   }
 
   // ── 출석 · 미션 ──
@@ -654,7 +672,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   function seasonTop(n = 20) {
     const r = seasonRanking();
     const prevId = (() => { const d = new Date(now() + 9 * 3600e3); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })();
-    return { id: r.sid, endsAt: seasonEnds(), prizes: [50000, 25000, 10000], top: r.list.slice(0, n).map((x, i) => ({ rank: i + 1, name: x.p.name, tier: x.ev.tier, score: x.ev.score, hands: x.p.season.st.hands, winRate: x.ev.stats.winRate })), prev: (data.seasons || {})[prevId] || null };
+    return { id: r.sid, endsAt: seasonEnds(), prizes: [50000, 25000, 10000], top: r.list.slice(0, n).map((x, i) => ({ rank: i + 1, name: x.p.name || '손님', tier: x.ev.tier, score: x.ev.score, hands: x.p.season.st.hands, winRate: x.ev.stats.winRate })), prev: (data.seasons || {})[prevId] || null };
   }
   // ── 명장면 다시보기 ──
   function saveReplay(key, p, hand, id, meta, f) {

@@ -276,7 +276,7 @@ export function openAccount() {
       e.preventDefault();
       const r = await site.post('/account/nickname', { nickname: new FormData(e.target).get('nickname') });
       if (!r.ok) { C.toast(r.message, 'error'); return; }
-      C.S.user = r.user; C.LS.set('chandem:name', r.user.nickname);
+      C.S.user = r.user; // 손님 이름 칸(chandem:name)은 손님일 때 이름만
       C.toast(`이제 '${r.user.nickname}'(으)로 보여요!`, 'ok');
       openAccount();
     };

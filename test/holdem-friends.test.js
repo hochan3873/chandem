@@ -53,6 +53,7 @@ test('친구 일반 게임: 게임 끝내기 → 친구 순위(실제 돈 합계
     assert.equal(fa.login, true);
     assert.equal(fa.count, 1);
     assert.deepEqual(fa.ranking.map((r) => [r.name, r.net, r.cash.n, r.cash.wins, r.cash.rate]), [['cash01', 5000, 1, 1, null], ['cash03', 0, 1, 0, null], ['cash02', -5000, 1, 0, null]]); // 끝난 판이 없으면 승률은 아직 없음 ('-')
+    assert.deepEqual(fa.ranking.map((r) => [r.cash.losses, r.cash.gameRate]), [[0, 100], [0, 0], [1, 0]]); // 게임 승률 = 딴 채로 끝낸 게임 ÷ 한 게임 (본전은 승도 패도 아님)
     assert.equal(fa.ranking[0].me, true);
     assert.equal(fa.ranking[1].me, false);
     const g = fa.recent[0];
@@ -121,6 +122,8 @@ test('친구 기록 저장소: 사람이 둘 이상 · 판을 했을 때만 · �
   const board = friendBoard(s, new Map());
   // 승률 = 친 판 중 이긴 판: 가 4판/6판 → 67% · 나 2판/6판 → 33% (게임 단위 '딴 채로 끝냄'과 따로)
   assert.deepEqual(board.map((r) => [r.name, r.net, r.cash.hands, r.cash.won, r.cash.rate]), [['가', 50, 6, 4, 67], ['나', -50, 6, 2, 33]]);
+  // 게임 승률 = 딴 채로 끝낸 게임 ÷ 한 게임: 둘 다 한 번 따고 한 번 잃음 → 50%
+  assert.deepEqual(board.map((r) => [r.name, r.cash.n, r.cash.wins, r.cash.losses, r.cash.gameRate]), [['가', 2, 1, 1, 50], ['나', 2, 1, 1, 50]]);
   // 이긴 판은 친 판을 못 넘음 · 예전 기록(친 판 없음)은 승률 없음
   const h2 = createCashHistory({ now: () => 1000 });
   h2.record({ code: 'Z', at: 1, rate: 1, rows: [row('가', 'u1', 100, 150, 2, 9), row('나', 'u2', 100, 50, 2, 0)] });
@@ -128,6 +131,10 @@ test('친구 기록 저장소: 사람이 둘 이상 · 판을 했을 때만 · �
   const h3 = createCashHistory({ now: () => 1000 });
   h3.record({ code: 'Y', at: 1, rate: 1, rows: [row('가', 'u1', 100, 150), row('나', 'u2', 100, 50)] });
   assert.deepEqual(friendBoard(h3.stats('u1'), new Map()).map((r) => r.cash.rate), [null, null]);
+  assert.deepEqual(friendBoard(h3.stats('u1'), new Map()).map((r) => [r.cash.gameRate, r.cash.losses]), [[100, 0], [0, 1]], '게임 승률은 예전 기록도 셈');
+  const h4 = createCashHistory({ now: () => 1000 });
+  h4.record({ code: 'X', at: 1, rate: 1, rows: [row('가', 'u1', 100, 150), row('나', 'u2', 100, 50), row('다', 'u3', 100, 100)] });
+  assert.deepEqual(friendBoard(h4.stats('u1'), new Map()).map((r) => [r.name, r.cash.wins, r.cash.losses, r.cash.gameRate]), [['가', 1, 0, 100], ['다', 0, 0, 0], ['나', 0, 1, 0]], '본전은 승도 패도 아님');
   assert.equal(h.stats('u9').size, 0, '같이 안 한 사람');
 });
 
@@ -196,4 +203,22 @@ test('손님일 때 아무 이름이나 넣었어도 로그인하면 계정 닉�
   assert.equal(ps[1].name, '민수');
   assert.equal(ps[1].userId, 'u2');
   room.clearAllTimers();
+});
+
+test('운영자(마스터) 계정은 같이 안 친 친구 게임도 친구 순위 · 지난 게임에 보인다 (관전만 해서 비어 있던 문제 · 12/09 밤)', () => {
+  const h = createCashHistory({ now: () => 1000 });
+  const row = (name, uid, inn, out) => ({ name, uid, in: inn, out });
+  h.record({ code: 'M1', at: 1, by: 'u1', rate: 1, rows: [row('가', 'u1', 100, 160), row('나', 'u2', 100, 40)] });
+  assert.equal(h.stats('m9').size, 0, '보통은 같이 한 사람만');
+  assert.equal(h.view('m9').count, 0);
+  const s = h.stats('m9', true);
+  assert.deepEqual([...s.values()].map((x) => [x.name, x.net]).sort(), [['가', 60], ['나', -60]]);
+  const v = h.view('m9', 30, new Map(), true);
+  assert.equal(v.count, 1);
+  assert.equal(v.recent[0].rows.some((r) => r.me), false, '운영자 줄은 없음');
+  const { createTourneyHistory } = require('../server/tourney-history');
+  const t = createTourneyHistory({ now: () => 1000 });
+  t.record({ code: 'T1', at: 1, by: 'u1', rows: [{ name: '가', uid: 'u1', place: 1 }, { name: '나', uid: 'u2', place: 2 }] });
+  assert.equal(t.stats('m9').size, 0);
+  assert.equal(t.stats('m9', true).size, 2);
 });
