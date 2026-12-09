@@ -10,10 +10,12 @@
 //   · 그 밖의 앱 (인스타 · 페이스북 · 네이버 · 밴드 …): 안드로이드는 intent (잘 열리는 앱만 자동) · 아이폰은 자동으로 못 나가서 버튼(x-safari-https, iOS 17+) + 메뉴 안내
 //   · 삼성 인터넷 · 웨일 · 파이어폭스 등 크롬이 아닌 안드로이드 브라우저: 크롬 intent (크롬이 없으면 ?from=nochrome 으로 돌아와 그대로 쓴다)
 //  무한 반복 막기: 탭마다 자동은 한 번(escTried) · 옮겨 온 화면이 또 앱 안 화면이면 크롬을 콕 집는다(bounced) · from=nochrome 이면 다시 안 보낸다
+//
+//  아이폰 홈 화면 아이콘 이어받기 (pairSetup · pairArm · pairClaim, 맨 아래): 아이콘도 사파리와 저장 공간이 따로라서 같은 방법으로 넘겨준다
 
 const KEY_OK = /^(chandem:|gw:|langbang:|lb:)/;
 // 이 브라우저에만 해당하는 것 (설치 여부 · 알림 구독 · 이 브라우저에서 고른 것) → 옮기지 않는다
-const KEY_SKIP = /^(chandem:installed:|chandem:installAsk|chandem:instNudge|chandem:noChrome|chandem:stayBrowser|langbang:appInstalled|langbang:push|langbang:visits)/;
+const KEY_SKIP = /^(chandem:installed:|chandem:installAsk|chandem:instNudge|chandem:noChrome|chandem:stayBrowser|chandem:pair|langbang:appInstalled|langbang:push|langbang:visits)/;
 // 꼭 챙길 것 (크기가 넘쳐도 마지막까지 남긴다): 로그인 · 기기 계정 · 손님 칩 · 이름 · 방 자리 · 랑방 진행
 const KEY_MUST = /^(chandem:auth$|gw:device$|chandem:guest$|chandem:name$|chandem:avatar$|chandem:session:|langbang:guest|langbang:snap$)/;
 const MAX_BYTES = 360 * 1024; // 서버 한도(400KB)보다 조금 작게
@@ -107,9 +109,13 @@ export async function claim() {
 
 /** 맡길 것 고르기: 우리 게임 저장 이름만 · 이 브라우저 전용은 빼고 · 너무 크면 덜 중요한 큰 것부터 뺀다 → { 이름: 값 } 또는 null */
 export function collect(store, max = MAX_BYTES) {
+  return collectAll(store, max).data;
+}
+/** collect 와 같고, 크기 때문에 뺀 이름들도 같이 → { data, dropped: [이름] } */
+export function collectAll(store, max = MAX_BYTES) {
   try {
     if (store === undefined) store = typeof localStorage !== 'undefined' ? localStorage : null;
-    if (!store) return null;
+    if (!store) return { data: null, dropped: [] };
     const list = [];
     const keys = typeof store.key === 'function' ? Array.from({ length: store.length }, (_, i) => store.key(i)) : Object.keys(store);
     for (const k of keys) {
@@ -131,8 +137,8 @@ export function collect(store, max = MAX_BYTES) {
     }
     const out = {};
     for (const [k, v] of list) if (!drop.has(k)) out[k] = v;
-    return Object.keys(out).length ? out : null;
-  } catch { return null; }
+    return { data: Object.keys(out).length ? out : null, dropped: [...drop] };
+  } catch { return { data: null, dropped: [] }; }
 }
 
 /**
@@ -339,4 +345,163 @@ export function arrivedFrom() {
   // 이 탭에서 크롬으로 보냈는데 돌아옴 = 크롬이 없음 → 다음부터는 안 보낸다 (남이 보낸 링크만으로는 정하지 않는다)
   if (from === 'nochrome' && ss(ESC_TRIED)) lsSet(NO_CHROME, '1');
   return /^(kakao|app|br|nochrome)$/.test(from) ? from : '';
+}
+
+// ── 아이폰 홈 화면 아이콘이 사파리의 로그인 · 칩 · 진행을 이어받기 ──
+//  아이폰은 「홈 화면에 추가」로 만든 아이콘이 사파리와 저장 공간이 따로라서, 그냥 두면 아이콘을 처음 열 때 로그인이 풀려 있고 손님 칩 · 랑방 진행이 안 보인다.
+//  1) 사파리 화면 (pairSetup): 이 사파리만의 기기 번호를 정해 설치 정보(manifest) 주소에 붙여 둔다
+//     → 서버가 아이콘이 처음 열 주소(start_url)에 그 번호를 넣어 준다 (server/index.js · 「홈 화면에 추가」 때 아이폰이 이 주소로 설치 정보를 읽는다)
+//  2) 설치 안내를 열면 (pairArm) 저장 공간을 서버에 올리고, 그 뒤 하루 동안은 화면이 가려질 때마다 다시 올린다
+//     (「추가」를 누르면 홈 화면으로 나가면서 가려진다 → 그때 것이 제일 새것)
+//  3) 새 아이콘을 처음 열면 (pairClaim) 주소의 ?pair= 번호로 한 번 찾아가 '없는 것만' 채운다 · 허브 · 홀덤 · 랑방 아이콘마다 한 번
+//  서버는 마지막으로 올린 뒤 30분만 갖고 있다 (server/handoff.js createPair). 여기서 무슨 일이 나도 게임은 그냥 열린다.
+const PAIR_ID = 'chandem:pairId'; // 이 사파리의 기기 번호 (무작위 18바이트)
+const PAIR_ARM = 'chandem:pairArm'; // 설치 안내를 연 시각 (하루 동안 올린다)
+const PAIR_DONE = 'chandem:pairDone'; // 아이콘: 이 번호로 이미 받았다
+const PAIR_TRY = 'chandem:pairTry'; // 아이콘: 못 받은 횟수 ('번호|횟수' · 세 번이면 그만)
+const PAIR_SENT = 'chandem:pairSent'; // 마지막으로 올린 내용 표시 (같은 내용은 3분 안에 또 안 보낸다 · 이 탭만)
+const PAIR_OK = /^[A-Za-z0-9_-]{20,64}$/;
+const ARM_MS = 24 * 60 * 60 * 1000;
+const KEEP_MAX = 44 * 1024; // 화면이 가려질 때 보내는 크기 (그때 쓰는 sendBeacon · keepalive 는 64KB까지)
+const BEACON_MAX = 63 * 1024;
+let pairOn = false;
+
+/** 아이폰 · 아이패드의 사파리(또는 홈 화면에 추가되는 브라우저) 화면인가 (설치한 앱 · 앱 안 화면이 아니고) · o: 시험용 */
+export function iosWeb(o = {}) {
+  try {
+    const nav = typeof navigator !== 'undefined' ? navigator : {};
+    const ua = String(o.ua != null ? o.ua : nav.userAgent || '');
+    const platform = String(o.platform != null ? o.platform : nav.platform || '');
+    const touch = Number(o.maxTouchPoints != null ? o.maxTouchPoints : nav.maxTouchPoints || 0);
+    const standalone = o.standalone != null ? !!o.standalone : isStandalone();
+    const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh|MacIntel/.test(ua + platform) && touch > 1);
+    if (!ios || standalone || IN_APPS.some(([re]) => re.test(ua))) return false;
+    return /Safari\//.test(ua) || IOS_BR.test(ua);
+  } catch { return false; }
+}
+
+function pairId() {
+  const old = ls(PAIR_ID);
+  if (old && PAIR_OK.test(old)) return old;
+  try {
+    const b = new Uint8Array(18);
+    crypto.getRandomValues(b);
+    const id = btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    lsSet(PAIR_ID, id);
+    return ls(PAIR_ID) === id ? id : ''; // 저장이 안 되는 사파리(설정)면 쓰지 않는다
+  } catch { return ''; }
+}
+
+/** 사파리 화면이 뜰 때: 설치 정보 주소에 기기 번호를 붙이고, 화면이 가려질 때 올릴 준비 (아이폰 사파리가 아니면 아무것도 안 함) */
+export function pairSetup() {
+  if (pairOn) return;
+  try {
+    if (!iosWeb()) return;
+    const id = pairId();
+    if (!id) return;
+    pairOn = true;
+    for (const l of document.querySelectorAll('link[rel="manifest"]')) {
+      try {
+        const u = new URL(l.getAttribute('href') || '/manifest.webmanifest', location.href);
+        u.searchParams.set('pair', id);
+        l.setAttribute('href', u.pathname + u.search);
+      } catch { /* 무시 */ }
+    }
+    try { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') pairSend(true); }); } catch { /* 무시 */ }
+    try { window.addEventListener('pagehide', () => pairSend(true)); } catch { /* 무시 */ }
+  } catch { /* 무시 */ }
+}
+
+// 같은 내용인지 알아보는 짧은 표시
+function fp(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return `${s.length}.${(h >>> 0).toString(36)}`;
+}
+
+/**
+ * 저장 공간을 서버에 올린다 (설치 안내를 연 뒤 하루 동안만)
+ *  hiding: 화면이 가려지는 중 → 작게(44KB) 잘라 sendBeacon 으로 · 못 실은 이름(keep)은 서버가 지난번 것을 그대로 둔다
+ *  → 보냈나 (hiding 이 아니면 Promise)
+ */
+export function pairSend(hiding) {
+  try {
+    const id = ls(PAIR_ID);
+    if (!id || !PAIR_OK.test(id)) return false;
+    const armed = Number(ls(PAIR_ARM) || 0);
+    if (!armed || Date.now() - armed > ARM_MS) return false;
+    const { data, dropped } = collectAll(undefined, hiding ? KEEP_MAX : MAX_BYTES);
+    if (!data) return false;
+    const body = JSON.stringify(dropped.length ? { id, data, keep: dropped } : { id, data });
+    const mark = `${id}.${fp(body)}`;
+    const [lastMark, lastAt] = (ss(PAIR_SENT) || '').split('|');
+    if (lastMark === mark && Date.now() - Number(lastAt || 0) < 3 * 60 * 1000) return true; // 방금 같은 걸 보냈다
+    ssSet(PAIR_SENT, `${mark}|${Date.now()}`);
+    const undo = () => { try { if ((ss(PAIR_SENT) || '').startsWith(`${mark}|`)) sessionStorage.removeItem(PAIR_SENT); } catch { /* 무시 */ } };
+    const post = (keepalive) => fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, cache: 'no-store', keepalive })
+      .then((r) => { if (!r.ok) undo(); return r.ok; })
+      .catch(() => { undo(); return false; });
+    if (hiding) {
+      const small = utf8(body) <= BEACON_MAX;
+      let ok = false;
+      if (small) { try { ok = !!(navigator.sendBeacon && navigator.sendBeacon('/api/pair', new Blob([body], { type: 'application/json' }))); } catch { ok = false; } }
+      if (!ok) post(small);
+      return true;
+    }
+    return post(false);
+  } catch { return false; }
+}
+
+/** 설치 안내를 열 때: 지금 저장 공간을 올리고, 하루 동안은 화면이 가려질 때마다 다시 올린다 (아이폰 사파리가 아니면 아무것도 안 함) */
+export function pairArm() {
+  try {
+    if (!iosWeb()) return false;
+    pairSetup();
+    if (!pairOn) return false;
+    lsSet(PAIR_ARM, String(Date.now()));
+    return pairSend(false);
+  } catch { return false; }
+}
+
+/**
+ * 새로 만든 홈 화면 아이콘을 처음 열 때: 주소의 ?pair= 번호로 사파리가 올려 둔 것을 한 번 찾아와 '없는 것만' 채운다 → 채웠나
+ *  kind: 'hub' | 'holdem' | 'langbang' (아이콘마다 저장 공간이 따로라 종류마다 한 번) · 번호는 주소에서 먼저 지운다
+ *  최대 5초 · 없으면(아직 안 올라옴) 처음 한 번만 1.2초 뒤 다시 · 못 받으면 다음에 열 때 다시 (세 번까지)
+ */
+export async function pairClaim(kind) {
+  let id = '';
+  try { id = new URLSearchParams(location.search).get('pair') || ''; } catch { return false; }
+  if (!id) return false;
+  editQuery((q) => { q.delete('pair'); });
+  try {
+    if (!isStandalone() || !PAIR_OK.test(id) || ls(PAIR_DONE) === id) return false;
+    const [tid, tn] = (ls(PAIR_TRY) || '').split('|');
+    const n = tid === id ? Number(tn) || 0 : 0;
+    if (n >= 3) return false;
+    const until = Date.now() + 5000;
+    const once = async () => {
+      const left = until - Date.now();
+      if (left < 300) return null;
+      let ac = null; let t = 0;
+      try {
+        ac = typeof AbortController === 'function' ? new AbortController() : null;
+        t = setTimeout(() => { try { if (ac) ac.abort(); } catch { /* 무시 */ } }, Math.min(2500, left));
+        const r = await fetch('/api/pair/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, kind }), cache: 'no-store', signal: ac ? ac.signal : undefined });
+        if (r.status === 404) return 404;
+        const j = r.ok ? await r.json() : null;
+        return j && j.data && typeof j.data === 'object' ? j.data : null;
+      } catch { return null; } finally { clearTimeout(t); }
+    };
+    let d = await once();
+    if (d === 404 && n === 0) { await new Promise((res) => setTimeout(res, 1200)); d = await once(); }
+    if (!d || d === 404) { lsSet(PAIR_TRY, `${id}|${n + 1}`); return false; }
+    let c = 0;
+    for (const [k, v] of Object.entries(d)) {
+      if (!KEY_OK.test(k) || KEY_SKIP.test(k) || typeof v !== 'string' || ls(k) !== null) continue;
+      lsSet(k, v); c++;
+    }
+    lsSet(PAIR_DONE, id);
+    try { localStorage.removeItem(PAIR_TRY); } catch { /* 무시 */ }
+    return c > 0;
+  } catch { return false; }
 }

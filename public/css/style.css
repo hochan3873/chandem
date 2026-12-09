@@ -19,7 +19,11 @@
   --shadow: 0 10px 30px rgba(0, 0, 0, .45);
   --font: 'Noto Sans KR', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   --serif: 'Noto Serif KR', 'Noto Sans KR', serif;
+  /* 'only' 가 있어야 폰·브라우저의 '웹페이지 강제 어둡게'가 금색 버튼·흰 카드를 뒤집지 않는다.
+     예전엔 여기 'dark' 만 있어서, 폰이 밝은 모드인데 브라우저가 강제로 어둡게 하면 index.html 의 'dark only' 를 덮어써 버렸다 (사장님 12/09 흐린 메뉴)
+     · 'only' 를 못 읽는 옛 브라우저는 앞줄 'dark' 를 쓴다 */
   color-scheme: dark;
+  color-scheme: dark only;
 }
 
 * { box-sizing: border-box; }
@@ -286,6 +290,11 @@ body.offline .g-top::after { content: '연결 끊김'; color: #ff9ca1; font-size
 .tb-mid i { font-style: normal; color: #ffd36b; font-weight: 800; }
 .banner.banner-tourney.tn-slim { padding: 4px 10px; font-size: .76rem; border-radius: 99px; background: rgba(0, 0, 0, .35); border: 1px solid rgba(255, 220, 150, .2); }
 .banner.tn-slim .btn { padding: 2px 10px; min-height: 0; font-size: .72rem; }
+/* 토너먼트 칩 | BB 스위치 */
+.bb-sw { flex: none; display: inline-flex; align-items: center; margin-left: auto; padding: 2px; border-radius: 99px; border: 1px solid rgba(255, 220, 150, .4); background: rgba(0, 0, 0, .45); color: rgba(255, 232, 168, .62); font: 800 .7rem/1 var(--font); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.bb-sw i { font-style: normal; padding: 4px 9px; border-radius: 99px; transition: background .15s, color .15s; }
+.bb-sw:not(.on) i:first-child, .bb-sw.on i:last-child { background: linear-gradient(180deg, var(--gold-hi), var(--gold)); color: #2a1e08; }
+.banner.tn-slim .bb-sw + .btn { margin-left: 6px; }
 /* 리바인 안내: 한 줄로 작게 (콜·다이 버튼을 밀어내지 않게) */
 .banner.rb-slim { padding: 3px 4px 3px 12px; font-size: .78rem; border-radius: 99px; flex-wrap: nowrap; }
 .banner.rb-slim .btn { padding: 3px 14px; min-height: 0; font-size: .76rem; }
@@ -2404,7 +2413,7 @@ body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .g-actions { m
 /* 아이콘 줄 */
 .hl-icons6 { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
 .hl-icons4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.hl-icons6 .hl-ico { padding: 7px 0 6px; font-size: .66rem !important; white-space: nowrap; }
+.hl-icons6 .hl-ico { padding: 7px 0 6px; font-size: .72rem !important; white-space: nowrap; } /* 12/09 글씨 조금 크게 (흐리다는 말) */
 .hl-icons6 .hl-ico .ic3 { width: 28px; height: 28px; }
 .hl-v2 .hf-live { margin-top: 0; padding: 8px 12px; border: 1px solid rgba(255, 220, 150, .15); border-radius: 14px; background: rgba(0, 0, 0, .2); }
 .hl-tip1 { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: .76rem; line-height: 1.45; color: rgba(255, 244, 228, .75); }
@@ -2415,8 +2424,8 @@ body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .g-actions { m
 
 /* 아래 탭 */
 .hl-tabs { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 40; width: min(480px, 100%); display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(30, 10, 14, .92), rgba(14, 4, 6, .98)); border-top: 1px solid rgba(255, 210, 120, .35); border-radius: 18px 18px 0 0; box-shadow: 0 -8px 24px rgba(0, 0, 0, .5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-.hl-tabs button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border: 0; border-radius: 12px; background: none; color: rgba(255, 240, 220, .6); font: 800 .72rem/1.2 var(--font); cursor: pointer; }
-.hl-tabs button .ic3 { width: 28px; height: 28px; filter: grayscale(.7) brightness(.8); transition: transform .15s; }
+.hl-tabs button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border: 0; border-radius: 12px; background: none; color: rgba(255, 240, 220, .9); font: 800 .72rem/1.2 var(--font); cursor: pointer; } /* 12/09 .6 → .9 (아래 탭 글씨가 흐리다는 말) */
+.hl-tabs button .ic3 { width: 28px; height: 28px; filter: grayscale(.25) brightness(.95); transition: transform .15s; }
 .hl-tabs button.on { color: #ffe08a; background: rgba(255, 210, 120, .12); }
 .hl-tabs button.on .ic3 { filter: none; transform: translateY(-2px) scale(1.08); }
 body:has(.hl-tabs) .install-bar { bottom: calc(env(safe-area-inset-bottom) + 82px); } /* 아래 탭 위로 */
@@ -2790,7 +2799,7 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .rec-tab { padding: 9px 4px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .04); color: inherit; font: inherit; font-size: .86rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .rec-tab.on { border-color: var(--gold-hi, #e8cf94); background: rgba(232, 207, 148, .16); color: var(--gold-hi, #e8cf94); }
 .rec-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: -4px 0 10px; }
-.rec-row .btn { width: 100%; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+.rec-row .btn { width: 100%; padding-left: 4px; padding-right: 4px; white-space: nowrap; color: #ffe6a8; border-color: rgba(255, 220, 150, .45); background: rgba(0, 0, 0, .25); } /* 12/09 친구 순위·내 돈·토너먼트 글씨·테두리 더 또렷하게 */
 .fr-me { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: rgba(232, 207, 148, .08); border: 1px solid rgba(232, 207, 148, .3); }
 .fr-me-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .fr-me-top b { font-size: 1.45rem; font-weight: 800; }

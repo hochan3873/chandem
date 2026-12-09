@@ -20,7 +20,7 @@ const { createSunggu } = require('./sunggu');
 const { createHoldemPro } = require('./holdem-pro');
 const { createLbPvp } = require('./langbang-pvp');
 const { createPush, createPushStore } = require('./push');
-const { createHandoff } = require('./handoff');
+const { createHandoff, createPair, PAIR_OK } = require('./handoff');
 
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000; // 12시간 아무 일 없으면 방 정리
 // 과부하 방지: 전체 방 수, 연습 방 수, 한 사람(IP)이 동시에 가진 방 수, 방 만들기 간격
@@ -40,7 +40,7 @@ function lanUrls(port) {
 }
 
 // wonHeal: 하루 장부가 실제 기록보다 크게 남아 있으면 읽을 때 바로잡음 · bootGuard: 배포 때 예전 서버가 꺼지면서 새 서버 장부를 덮어쓰지 않게 (둘 다 실서버에서만 기본으로 켬)
-function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PUBLIC_URL || '', pace = 1, limits = {}, accounts = null, now = Date.now, lbpvp = {}, push: pushOpt = {}, handoff: handoffOpt = {}, wonHeal = !!process.env.RENDER, bootGuard = !!process.env.RENDER } = {}) {
+function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PUBLIC_URL || '', pace = 1, limits = {}, accounts = null, now = Date.now, lbpvp = {}, push: pushOpt = {}, handoff: handoffOpt = {}, pair: pairOpt = {}, wonHeal = !!process.env.RENDER, bootGuard = !!process.env.RENDER } = {}) {
   const LIM = { ...LIMITS, ...limits };
   const acct = accounts || createAccounts({ file: dataFile ? path.join(path.dirname(dataFile), 'accounts.json') : null });
   // 공지 · 출석 · 계정 관리 · 건의함 · 점검 모드 (server/site.js)
@@ -372,13 +372,26 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       else acct.recordHand(rec.game, rec.players.map((p) => ({ ...p, won: false, handName: null })), 0, { practice: !!rec.practice });
     };
     room.onEmote = (e) => io.to('room:' + room.code).emit('emote', e);
-    // 연습 테이블(지갑으로 들어온 방): 판마다 내 실력 지표를 쌓는다
+    // 판마다 실력 지표(실력 분석 · 티어 순위 · 미션 · 업적)를 쌓는다 — 홀덤만
+    //  · 연습 테이블(지갑으로 들어온 방): 그 사람
+    //  · 친구 방('방 만들기' 일반 게임 · 토너먼트): 카드를 받은 로그인한 사람 모두 (사람이 둘 이상인 판만 — 혼자 AI 상대로 점수 쌓기 막기)
+    //  · AI 연습 · 정기전은 뺌
     room.onHand = (h) => {
+      if (h.kind) return;
       const w = room.wallet;
-      if (!w || h.kind || !room.handPlayers.includes(w.pid)) return;
+      const main = (mtt.mainOf && mtt.mainOf(room)) || room;
+      if (w ? !room.handPlayers.includes(w.pid) : (room.practice || room.isDaily || main.isDaily)) return;
       const names = {}; const avatars = {};
       for (const s of h.seats) { const p = room.get(s.id); names[s.id] = p ? p.name : '?'; avatars[s.id] = p ? p.avatar : 1; }
-      pro.recordHand(w.key, h, w.pid, { names, avatars, table: w.tableName, shown: (id) => room.handShown(id) });
+      const meta = { names, avatars, shown: (id) => room.handShown(id) };
+      if (w) { pro.recordHand(w.key, h, w.pid, { ...meta, table: w.tableName }); return; }
+      const humans = room.handPlayers.map((id) => room.get(id)).filter((p) => p && !p.isBot);
+      if (humans.length < 2) return;
+      const table = `친구 방 ${main.code || room.code}`;
+      for (const p of humans) {
+        if (!p.userId) continue; // 손님은 계정이 없어 뺌
+        try { pro.recordUserHand(p.userId, p.name, h, p.id, { ...meta, table }); } catch (e) { console.error('[holdem-pro] 친구 방 기록 실패', e.message); }
+      }
     };
     // 일반 게임이 끝나면 친구 기록(순위 · 승률)에
     room.onCashEnd = (st, who) => recordFriendCash(room, st, who || {});
@@ -559,12 +572,30 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     if (req.headers['if-none-match'] === tag) return res.status(304).end();
     res.sendFile(file, { etag: false, lastModified: false, headers: { 'Cache-Control': 'public, max-age=21600, stale-while-revalidate=86400', ETag: tag } });
   });
+  // 아이폰 홈 화면 아이콘이 사파리의 로그인 · 칩을 이어받게 (server/handoff.js createPair · public/js/handoff.js pairSetup):
+  //  아이폰 사파리 화면은 설치 정보 주소에 ?pair=기기번호 를 붙여 부른다 → 아이콘이 처음 열 주소(start_url)에 그 번호를 넣어 준다
+  //  (앱 이름표 id 는 그대로 · 번호가 없거나 이상하면 원래 파일 그대로)
+  {
+    const MANI = { '/manifest.webmanifest': 'manifest.webmanifest', '/manifest-holdem.webmanifest': 'manifest-holdem.webmanifest', '/langbang/manifest.webmanifest': path.join('langbang', 'manifest.webmanifest') };
+    const maniCache = new Map();
+    app.get(Object.keys(MANI), (req, res, next) => {
+      const id = typeof req.query.pair === 'string' ? req.query.pair : '';
+      if (!PAIR_OK.test(id)) return next();
+      let j = maniCache.get(req.path);
+      if (!j) { try { j = JSON.parse(fs.readFileSync(path.join(pub, MANI[req.path]), 'utf8')); maniCache.set(req.path, j); } catch { return next(); } }
+      const m = { ...j };
+      try { const u = new URL(m.start_url || '/', 'https://x'); u.searchParams.set('pair', id); m.start_url = u.pathname + u.search; } catch { return next(); }
+      res.set('Cache-Control', 'no-store').type('application/manifest+json').send(JSON.stringify(m));
+    });
+  }
   app.use(express.static(pub, { extensions: ['html'] }));
   // 웹 푸시 알림 (server/push.js) — VAPID 열쇠가 환경 변수에 있을 때만 켜진다
   const push = createPush({ acct, store: createPushStore({ pool: acct.store.pool || null, file: dataFile ? path.join(path.dirname(dataFile), 'push.json') : null }), now, ...pushOpt });
   app.use('/api/push', push.router(express));
   // 브라우저 옮겨 가기(카톡 → 크롬·사파리): 로그인 · 칩 · 진행 기록을 새 브라우저로 한 번 넘겨주는 10분짜리 보관함 (server/handoff.js)
   app.use('/api/handoff', createHandoff({ now, ...handoffOpt }).router(express));
+  // 아이폰 홈 화면 아이콘: 사파리가 올려 둔 로그인 · 칩 · 진행을 새 아이콘이 처음 열릴 때 한 번 찾아간다 (server/handoff.js createPair)
+  app.use('/api/pair', createPair({ now, ...pairOpt }).router(express));
   // 찬덤 홀덤 로비: 내 지갑 · 충전 · 티어 · 순위 · 연습 테이블 · 손님 기록 옮기기
   {
     const r = express.Router();
@@ -747,6 +778,36 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   const escHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   // 게임별 바로가기 링크 (/holdem · /seotda · /omok): 카톡 미리보기를 그 게임 그림·문구로
   const OG_IMG = { holdem: 'og-holdem3.jpg', seotda: 'og-seotda.jpg', omok: 'og-omok.jpg' };
+  // 홀덤 방 초대 링크는 토너먼트 · 일반 게임 그림을 따로 (사장님 12/09 "이미지 다 똑같은거같더라고 토너먼트든 일반이든")
+  //   카카오톡은 그림 주소로 미리보기를 기억하므로 새 그림은 새 이름으로
+  const OG_HOLDEM_ROOM = { tournament: 'og-holdem-tour.jpg', cash: 'og-holdem-cash.jpg' };
+  /** 방 초대 링크 미리보기 [제목, 설명] — 토너먼트 · 일반 게임을 나눠서
+   *  (실제 돈 금액은 일부러 안 넣는다: 카톡 미리보기에 돈·상금이 보이면 도박 광고로 오해받아 링크가 막힐 수 있어서) */
+  function roomLinkText(r) {
+    const s = r.settings;
+    const game = s.game || 'holdem';
+    const host = r.host.name;
+    const num = (v) => Number(v || 0).toLocaleString('ko-KR');
+    if (game === 'omok') return [`${host}님이 오목 방에 초대했어요 · 찬이의 게임월드`, `방 코드 ${r.code} · 1:1 오목 대국 · 지금 ${r.seated.length}/2명`];
+    const name = game === 'seotda' ? '섯다' : '홀덤';
+    const brand = game === 'holdem' ? '찬덤 홀덤' : '찬이의 게임월드';
+    const kind = game === 'seotda' ? `${s.cards === 3 ? '세 장' : '두 장'} 섯다` : '';
+    if (r.isTournament) {
+      const main = (r.tourneyMain && r.tourneyMain()) || r;
+      const started = main.phase === 'playing';
+      return [
+        `🏆 ${host}님이 ${name} 토너먼트에 초대했어요 · ${brand}`,
+        [`방 코드 ${r.code}`, kind, '마지막 1명이 우승', `시작 칩 ${num(s.startChips)}`, `${s.levelMinutes}분마다 블라인드↑`,
+          s.reentryLevels > 0 ? `${s.reentryLevels}레벨까지 리바인` : '',
+          started ? '지금 진행 중' : `참가 ${main.seated.length}/${s.maxPlayers}명`].filter(Boolean).join(' · '),
+      ];
+    }
+    return [
+      `${host}님이 ${name} 방에 초대했어요 · ${brand}`,
+      [`방 코드 ${r.code}`, game === 'seotda' ? `${kind} · 판돈 ${num(s.bb)}` : `일반 게임 · 블라인드 ${num(s.sb)}/${num(s.bb)}`,
+        `시작 칩 ${num(s.startChips)}`, `지금 ${r.seated.length}/${s.maxPlayers}명`].join(' · '),
+    ];
+  }
   const GAME_LINK = {
     holdem: ['♠ 찬덤 홀덤', '링크 누르고 친구들과 바로 홀덤 한 판! 토너먼트 · 최대 10명 · 앱 설치 가능'],
     seotda: ['섯다 · 찬이의 게임월드', '링크 누르고 바로 섯다 한 판! 두 장 · 세 장 섯다'],
@@ -784,17 +845,16 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     let html = req.path.startsWith('/holdem/') ? holdemHtml(indexHtml) : indexHtml;
     if (r && r.host) {
       const s = r.settings;
-      const title = `${r.host.name}님이 ${{ holdem: '홀덤', seotda: '섯다', omok: '오목' }[s.game] || '게임'} 방에 초대했어요 · ${s.game === 'holdem' || !s.game ? '찬덤 홀덤' : '찬이의 게임월드'}`;
-      const desc = s.game === 'omok'
-        ? `방 코드 ${r.code} · 1:1 오목 대국 · 지금 ${r.seated.length}/2명`
-        : `방 코드 ${r.code} · ${s.game === 'seotda' ? `${s.cards === 3 ? '세 장' : '두 장'} 섯다 · 판돈 ${s.bb}` : `블라인드 ${s.sb}/${s.bb}`} · 시작 칩 ${s.startChips.toLocaleString('ko-KR')} · 지금 ${r.seated.length}/${s.maxPlayers}명`;
+      const [title, desc] = roomLinkText(r);
+      const game = s.game || 'holdem';
+      const img = game === 'holdem' ? OG_HOLDEM_ROOM[r.isTournament ? 'tournament' : 'cash'] : OG_IMG[game];
       const base = (publicUrl || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
       html = html
         .replace(/(<meta property="og:title" content=")[^"]*/, `$1${escHtml(title)}`)
         .replace(/(<meta property="og:description" content=")[^"]*/, `$1${escHtml(desc)}`)
-        // 카카오톡은 og:url 을 기준으로 미리보기를 저장하므로 방마다 자기 주소를, 사진은 그 게임 그림을
+        // 카카오톡은 og:url 을 기준으로 미리보기를 저장하므로 방마다 자기 주소를, 사진은 그 게임 그림을 (홀덤은 토너먼트 · 일반 따로)
         .replace(/(<meta property="og:url" content=")[^"]*/, `$1${escHtml(`${base}/r/${r.code}`)}`)
-        .replace(/(<meta property="og:image" content=")[^"]*/, `$1${escHtml(`${base}/img/${OG_IMG[s.game || 'holdem']}`)}`);
+        .replace(/(<meta property="og:image" content=")[^"]*/, `$1${escHtml(`${base}/img/${img}`)}`);
     }
     res.type('html').send(html);
   });
