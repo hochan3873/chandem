@@ -14,7 +14,8 @@ const chipsOf = (v) => Math.max(0, Math.round(Number(v) || 0));
 function createCashHistory({ now = Date.now, kv = null } = {}) {
   const store = createKvList({ kv, key: 'cashHistory', keep: KEEP });
 
-  const canSee = (e, userId) => !!userId && (e.by === userId || e.rows.some((r) => r.uid === userId));
+  // all: 운영자(마스터) 계정은 모든 친구 게임을 본다 (관전만 하고 같이 치지 않아 친구 순위가 비어 있던 문제 · 12/09 밤)
+  const canSee = (e, userId, all) => !!userId && (!!all || e.by === userId || e.rows.some((r) => r.uid === userId));
   /** 원으로 (게임머니 방이면 0) */
   const wonOf = (e, chips) => (e.rate > 0 ? Math.round(chips * e.rate) : 0);
 
@@ -46,17 +47,18 @@ function createCashHistory({ now = Date.now, kv = null } = {}) {
       store.add(ent);
       return ent;
     },
-    /** 사람별 합계 (내가 같이 했거나 만든 게임만): key → { name, me, n(게임 수), wins(딴 채로 끝낸 게임), hp(친 판), hw(이긴 판), money(실제 돈 게임 수), net(실제 돈 손익 · 원), best, last } */
-    stats(userId) {
+    /** 사람별 합계 (내가 같이 했거나 만든 게임만): key → { name, me, n(게임 수), wins(딴 채로 끝낸 게임), losses(잃은 채로 끝낸 게임), hp(친 판), hw(이긴 판), money(실제 돈 게임 수), net(실제 돈 손익 · 원), best, last } */
+    stats(userId, all = false) {
       const board = new Map();
       for (const e of store.list) {
-        if (!canSee(e, userId)) continue;
+        if (!canSee(e, userId, all)) continue;
         for (const r of e.rows) {
           const k = keyOf(r);
-          const b = board.get(k) || { name: r.name, me: !!r.uid && r.uid === userId, n: 0, wins: 0, hp: 0, hw: 0, money: 0, net: 0, best: 0, last: 0 };
+          const b = board.get(k) || { name: r.name, me: !!r.uid && r.uid === userId, n: 0, wins: 0, losses: 0, hp: 0, hw: 0, money: 0, net: 0, best: 0, last: 0 };
           if (e.at >= b.last) { b.name = r.name; b.last = e.at; } // 닉네임이 바뀌었으면 최근 이름으로
           b.n += 1;
           if (r.out > r.in) b.wins += 1;
+          else if (r.out < r.in) b.losses += 1;
           b.hp += r.hp || 0; b.hw += r.hw || 0;
           if (e.rate > 0) {
             const w = wonOf(e, r.out - r.in);
@@ -69,8 +71,8 @@ function createCashHistory({ now = Date.now, kv = null } = {}) {
       return board;
     },
     /** 한 아이디가 볼 수 있는 최근 게임 (아이디는 화면에 보내지 않음) · nick: 계정 아이디 → 지금 닉네임 (있으면 그 이름으로) */
-    view(userId, limit = 30, nick = new Map()) {
-      const mine = store.list.filter((e) => canSee(e, userId));
+    view(userId, limit = 30, nick = new Map(), all = false) {
+      const mine = store.list.filter((e) => canSee(e, userId, all));
       return {
         count: mine.length,
         recent: mine.slice(0, limit).map((e) => {
@@ -101,7 +103,7 @@ function friendBoard(cash, tour, nick = new Map()) {
   const keys = new Set([...cash.keys(), ...tour.keys()]);
   const out = [];
   for (const k of keys) {
-    const c = cash.get(k) || { n: 0, wins: 0, hp: 0, hw: 0, money: 0, net: 0, best: 0, last: 0 };
+    const c = cash.get(k) || { n: 0, wins: 0, losses: 0, hp: 0, hw: 0, money: 0, net: 0, best: 0, last: 0 };
     const t = tour.get(k) || { n: 0, wins: 0, top3: 0, paid: 0, won: 0, last: 0 };
     const recent = (c.last || 0) >= (t.last || 0) ? c : t;
     const name = (k.startsWith('u:') && nick.get(k.slice(2))) || recent.name || c.name || t.name || '?';
@@ -109,7 +111,8 @@ function friendBoard(cash, tour, nick = new Map()) {
     out.push({
       name, me: !!(c.me || t.me),
       net: (c.net || 0) + tNet, // 실제 돈 합계 (원)
-      cash: { n: c.n, wins: c.wins, hands: c.hp || 0, won: c.hw || 0, rate: c.hp ? Math.round((c.hw / c.hp) * 100) : null, money: c.money, net: c.net, best: c.best },
+      // gameRate: 딴 채로 끝낸 게임 ÷ 한 게임 (예전 기록도 셈) · rate: 이긴 판 ÷ 친 판 (12/09 밤부터 셈)
+      cash: { n: c.n, wins: c.wins, losses: c.losses || 0, gameRate: c.n ? Math.round((c.wins / c.n) * 100) : null, hands: c.hp || 0, won: c.hw || 0, rate: c.hp ? Math.round((c.hw / c.hp) * 100) : null, money: c.money, net: c.net, best: c.best },
       tourney: { n: t.n, wins: t.wins, top3: t.top3 || 0, rate: t.n ? Math.round((t.wins / t.n) * 100) : 0, paid: t.paid || 0, won: t.won || 0, net: tNet },
       games: c.n + t.n,
       last: Math.max(c.last || 0, t.last || 0),

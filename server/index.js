@@ -372,9 +372,10 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       else acct.recordHand(rec.game, rec.players.map((p) => ({ ...p, won: false, handName: null })), 0, { practice: !!rec.practice });
     };
     room.onEmote = (e) => io.to('room:' + room.code).emit('emote', e);
-    // 판마다 실력 지표(실력 분석 · 티어 순위 · 미션 · 업적)를 쌓는다 — 홀덤만
-    //  · 연습 테이블(지갑으로 들어온 방): 그 사람
-    //  · 친구 방('방 만들기' 일반 게임 · 토너먼트): 카드를 받은 로그인한 사람 모두 (사람이 둘 이상인 판만 — 혼자 AI 상대로 점수 쌓기 막기)
+    // 판마다 실력 지표를 쌓는다 — 홀덤만
+    //  · 연습 테이블(지갑으로 들어온 방): 그 사람 (실력 분석 · 티어 · 시즌 순위 · 미션 · 업적)
+    //  · 친구 방('방 만들기' 일반 게임 · 토너먼트): 카드를 받은 로그인한 사람 모두 — '친구 방 실력'에만 (순위 · 미션 · 칩과 따로 · 12/09 밤)
+    //    (사람이 둘 이상인 판만 — 혼자 AI 상대로 쌓기 막기)
     //  · AI 연습 · 정기전은 뺌
     room.onHand = (h) => {
       if (h.kind) return;
@@ -651,14 +652,15 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       const id = await who(req);
       if (!id.user) return { login: false };
       await Promise.all([cashHistory.ready, tourneyHistory.ready]);
-      const cs = cashHistory.stats(id.user.id);
-      const ts = tourneyHistory.stats(id.user.id);
+      const all = !!id.user.isMaster; // 운영자 계정은 모든 친구 게임 (같이 안 쳐도)
+      const cs = cashHistory.stats(id.user.id, all);
+      const ts = tourneyHistory.stats(id.user.id, all);
       // 계정이 있는 사람은 지금 계정 닉네임으로 (손님일 때 넣은 이름 'ㅗ' 등이 순위에 남지 않게)
       const uids = [...new Set([...cs.keys(), ...ts.keys()].filter((k) => k.startsWith('u:')).map((k) => k.slice(2)))];
       let nick = new Map();
       try { if (acct.store && acct.store.nicknames) nick = await acct.store.nicknames(uids); } catch (e) { console.error('[friends] 닉네임', e.message); }
-      const v = cashHistory.view(id.user.id, 30, nick);
-      return { login: true, ranking: friendBoard(cs, ts, nick), count: v.count, recent: v.recent };
+      const v = cashHistory.view(id.user.id, 30, nick, all);
+      return { login: true, all, ranking: friendBoard(cs, ts, nick), count: v.count, recent: v.recent };
     }));
     // 같은 아이디로 들어가 있는 방 (PC에서 하다가 폰으로 넘어가도 그 자리 그대로 이어서 하기)
     r.get('/my-rooms', wrap(async (req) => {

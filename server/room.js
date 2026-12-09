@@ -545,15 +545,21 @@ class Room {
 
   /** 참가 요청. 반환: { player, pending } */
   join({ name, password, spectator, avatar, photo, user, seat, ip }) {
-    // 마스터(운영자)는 비밀번호·승인 없이 관전으로 들어올 수 있다 (관전만)
-    const masterPeek = !!(user && user.isMaster && spectator) && (!!this.settings.password || !!this.settings.approval);
-    if (this.settings.password && password !== this.settings.password && !masterPeek) {
-      throw new RoomError('비밀번호가 맞지 않아요');
+    // 마스터(운영자)는 비밀번호를 몰라도 관전으로는 들어올 수 있다 ('운영자 관전' · 이렇게 들어오면 자리에 앉을 수 없음)
+    // '참가 승인' 방은 누구나 관전은 승인 없이 들어오고 앉을 때만 방장이 받아 준다 → 마스터도 보통 사람과 같게
+    // (예전엔 승인 방에서도 마스터를 '운영자 관전'으로 넣어, 관전을 끄고 들어와도 앉을 수 없던 문제)
+    const pwOk = !this.settings.password || password === this.settings.password;
+    const masterPeek = !!(user && user.isMaster && spectator) && !pwOk;
+    if (!pwOk && !masterPeek) {
+      throw new RoomError(user && user.isMaster ? '자리에 앉으려면 비밀번호를 넣어 주세요 · 비밀번호 없이는 관전만 할 수 있어요' : '비밀번호가 맞지 않아요');
     }
     // 같은 계정으로 다시 들어오면(다른 기기·새 탭) 새 자리를 만들지 않고 원래 자리로 돌려보낸다
     if (user) {
       const ex = this.players.find((x) => x.userId === user.id && !x.leaving && !x.isBot);
-      if (ex) { this.touch(); return { player: ex, pending: false, resumed: true }; }
+      if (ex) {
+        if (ex.masterPeek && pwOk) delete ex.masterPeek; // 운영자 관전 중이던 마스터가 비밀번호를 맞게 넣고 다시 들어옴 → 보통 관전자 ('자리 요청하기'로 앉을 수 있음)
+        this.touch(); return { player: ex, pending: false, resumed: true };
+      }
     }
     const back = this.departedOf(user, name, ip);
     const uname = this.uniqueName(name, !!back); // 나갔다 온 사람: 판이 끝나기 전이라 예전 자리가 아직 남아 있어도 같은 이름 그대로 ('지훈 (2)' 안 되게)
@@ -688,7 +694,7 @@ class Room {
   setRole(id, spectator, seat) {
     const p = this.get(id);
     if (!p) throw new RoomError('참가자를 찾을 수 없어요');
-    if (!spectator && p.masterPeek) throw new RoomError('운영자 관전으로 들어와서 자리에 앉을 수 없어요');
+    if (!spectator && p.masterPeek) throw new RoomError('비밀번호 없이 운영자 관전으로 들어와서 앉을 수 없어요 · 앉으려면 방을 나갔다가 비밀번호를 넣고 다시 들어와 주세요');
     if (spectator) {
       if (p.role === 'spectator') return;
       if (this.phase === 'playing' && this.isTournament && p.role === 'player' && p.stack > 0) {
@@ -2638,6 +2644,8 @@ class Room {
     r.timers = {};
     // 순손실 한도 이전에 앉은 사람: 테이블에 걸린 칩을 바이인으로 본다 (오늘 넣은 몫은 모름 → 딴 만큼만 돌려 적음)
     if (r.phase === 'playing' && !r.isTournament) for (const p of r.players || []) if (p && p.riskIn == null && (p.totalBuyIn || 0) > 0) { p.riskIn = p.totalBuyIn; p.riskDayIn = 0; }
+    // 예전엔 비밀번호 없는 '참가 승인' 방에서도 마스터 관전을 '운영자 관전'(앉기 불가)으로 넣었음 → 보통 관전자로 되돌림 (앉을 때 방장이 받아 줌)
+    for (const p of r.players || []) if (p && p.masterPeek && !(r.settings && r.settings.password)) delete p.masterPeek;
     try {
       r.hand = hand ? (hand.kind === 'seotda' ? SeotdaHand.fromJSON(hand) : hand.kind === 'omok' ? OmokGame.fromJSON(hand) : Hand.fromJSON(hand)) : null;
     } catch (e) { r.hand = null; r.voidHand(hand, '판을 되살리지 못해'); }
