@@ -2894,6 +2894,18 @@ body.in-room[data-theme="holdem"] .fx-chat { max-width: min(58vw, 150px); word-b
 .fr-name small { flex: none; }
 .fr-sub { font-size: .72rem; opacity: .75; word-break: keep-all; }
 .fr-net { flex: none; font-size: 1rem; white-space: nowrap; }
+/* 친구 순위 줄을 누르면 친구 정보 · 실력 (12/10) */
+.fr-row.fr-tap { cursor: pointer; gap: 8px; padding-right: 6px; -webkit-tap-highlight-color: transparent; transition: background .12s; }
+.fr-row.fr-tap:hover { background: rgba(255, 255, 255, .09); }
+.fr-row.fr-tap:active { background: rgba(232, 207, 148, .18); }
+.fr-row.fr-tap:focus-visible { outline: 2px solid var(--gold-hi, #e8cf94); outline-offset: 1px; }
+.fr-go { flex: none; font-size: 1.3rem; line-height: 1; opacity: .5; margin-left: -2px; }
+.fi-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; margin-bottom: 10px; }
+.fi-name { font-size: 1.25rem; min-width: 0; overflow-wrap: anywhere; }
+.fi .fr-me-grid small { word-break: keep-all; }
+.fi .sub-title { margin-top: 16px; }
+.fi-none { padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .05); word-break: keep-all; }
+.fi-back { margin-top: 14px; }
 .cg-game .ledger { margin: 4px 0 2px; }
 .ledger tr.is-me td { background: rgba(255, 215, 0, .08); }
 .fr-box .row-btns { justify-content: stretch; margin-top: 10px; }

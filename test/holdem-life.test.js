@@ -66,6 +66,24 @@ test('상점: 칩으로 사서 바로 끼우기 · 모자라면 못 삼', () => 
   assert.equal(pro.buy(id, 'back-red').me.items.back, 'back-red', '가진 건 공짜로 다시 끼움');
 });
 
+test('상점: 운영자(찬) 계정은 꾸미기 전부 무료 · 일반 계정은 그대로 칩이 나감', () => {
+  const { pro } = setup();
+  const boss = { user: { id: 'boss1', nickname: '찬', isMaster: true } };
+  const m0 = pro.me(boss);
+  assert.equal(m0.items.free, true, '운영자 표시');
+  assert.equal(m0.items.owned.length, m0.items.shop.length, '전부 가진 것으로 보임');
+  const r = pro.buy(boss, 'felt-marble'); // 제일 비싼 고급 테이블 (30만 칩) — 칩이 BASE 보다 많음
+  assert.equal(r.me.items.felt, 'felt-marble');
+  assert.equal(r.me.wallet, m0.wallet, '칩이 안 나감');
+  assert.ok(!r.bought, '"샀어요" 안내 없음');
+  assert.equal(pro.buy(boss, 'back-dragon').me.items.back, 'back-dragon');
+  const pal = { user: { id: 'pal1', nickname: '친구', isMaster: false } };
+  const p0 = pro.me(pal);
+  assert.ok(!p0.items.free, '일반 계정은 무료 아님');
+  assert.equal(p0.items.owned.length, 2, '기본 두 개만');
+  assert.throws(() => pro.buy(pal, 'felt-marble'), /모자라요/, '일반 계정은 칩이 모자라면 못 삼');
+});
+
 test('초대: 초대 링크로 온 친구가 첫 판을 치면 둘 다 5,000칩', () => {
   const { pro } = setup();
   const host = { guest: g(4) };

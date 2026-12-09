@@ -98,8 +98,9 @@ function createCashHistory({ now = Date.now, kv = null } = {}) {
  * @param nick  계정 아이디 → 지금 닉네임 (Map · 있으면 기록에 남은 이름 대신 이 이름)
  * 승률 = 일반 게임에서 친 판 중 이긴 판 (판을 나눠 가진 것도 이긴 판 · 12/09 전 기록은 판 수가 없어 빠짐 → 판 수가 없으면 null)
  * 정렬: 실제 돈 합계(일반 게임 손익 + 토너먼트 받은 상금 − 낸 참가비)가 많은 순 → 우승·딴 게임 많은 순
+ * @param skillOf  'u:계정아이디' → 홀덤 실력 (친구를 누르면 보임 · 12/10) · 손님은 실력 기록이 없어 null · 키는 안 내보냄
  */
-function friendBoard(cash, tour, nick = new Map()) {
+function friendBoard(cash, tour, nick = new Map(), skillOf = null) {
   const keys = new Set([...cash.keys(), ...tour.keys()]);
   const out = [];
   for (const k of keys) {
@@ -116,6 +117,8 @@ function friendBoard(cash, tour, nick = new Map()) {
       tourney: { n: t.n, wins: t.wins, top3: t.top3 || 0, rate: t.n ? Math.round((t.wins / t.n) * 100) : 0, paid: t.paid || 0, won: t.won || 0, net: tNet },
       games: c.n + t.n,
       last: Math.max(c.last || 0, t.last || 0),
+      member: k.startsWith('u:'),
+      skill: k.startsWith('u:') && skillOf ? skillOf(k) || null : null,
     });
   }
   return out.sort((a, b) => b.net - a.net || (b.tourney.wins + b.cash.wins) - (a.tourney.wins + a.cash.wins) || b.games - a.games || b.last - a.last);
