@@ -1624,7 +1624,7 @@ function openHoldemTutorial(i = 0) {
       <ul class="tut-list"><li><b class="tx-good">초록</b> 들어가요 · <b class="tx-meh">노랑</b> 애매해요 · <b class="tx-bad">빨강</b> 접어요</li>
         <li>상대가 많을수록 확률은 낮게 나와요. <b>숫자보다 색과 추천</b>을 먼저 보세요</li>
         <li>콜에 드는 돈이 클수록 더 센 패에만 초록이 떠요</li></ul>
-      <p class="muted small">익숙해지면 메뉴 → <b>확률 끄기</b>로 끄고 혼자 판단해 보세요.</p>`],
+      <p class="muted small"><b>친구랑</b> 칠 땐 안 떠요. 익숙해지면 메뉴 → <b>확률 끄기</b>로 끄고 혼자 판단해 보세요.</p>`],
     ['이제 한 판 해 봐요!', `<p>맨 위 스위치로 <b>「친구랑」</b>(방 만들기 · 친구들과)과 <b>「혼자 연습」</b>(AI 상대 · 내 칩)을 바꿔요. 순위 · 돈 · 실력 분석도 따로 보여요.</p><p><b>「혼자 연습」 → 바로 한 판</b>을 누르면 귀여운 상주 플레이어들과 바로 연습할 수 있어요. 잃어도 칩은 매일 충전돼요.</p>
       <ul class="tut-list"><li>처음엔 <b>좋은 패만</b> 들어가 보세요 (A·K·Q 같은 높은 카드, 페어)</li><li>모르는 말은 내 정보 → <b>홀덤 용어집</b></li><li>이 설명은 내 정보 → <b>처음이에요</b>에서 다시 볼 수 있어요</li></ul>`],
   ];
@@ -5327,9 +5327,15 @@ function myHandName(cards, h) {
 }
 // 연습 테이블 「이길 확률 · 들어갈지 말지」 (사장님 12/10) — 연습 방(로비 연습 테이블 · 혼자 연습)에서만 · 메뉴에서 끌 수 있음
 //  la 가 있으면(내 차례) 콜 금액 · 팟으로 추천까지, 없으면 확률만 (계산은 odds.js · 같은 패 · 바닥 · 상대 수면 다시 셈하지 않음)
+// 확률은 AI 하고만 칠 때만 — 연습 방이라도 나 말고 사람(친구)이 한 명이라도 자리에 앉아 있으면 안 띄운다
+//  (사장님 12/10 「친구들이랑 할 때는 확률 뜨면 안 돼」 · 연습 방도 초대 링크 · 방 코드로 들어올 수 있어서)
+function oddsRoom(st) {
+  if (!st || !st.room || !st.room.practice || !st.me || !Array.isArray(st.players)) return false;
+  return !st.players.some((p) => p.id !== st.me.id && !p.isBot && !p.leaving && p.role === 'player');
+}
 function oddsFor(st, la) {
   const h = st && st.hand;
-  if (S.oddsOff || !h || !st.room || !st.room.practice || !st.me || h.game === 'seotda' || h.finished || h.result) return null;
+  if (S.oddsOff || !h || !oddsRoom(st) || h.game === 'seotda' || h.finished || h.result) return null;
   const me = st.players.find((p) => p.id === st.me.id);
   if (!me || !me.cards || me.cards.length !== 2 || me.cards[0] === '??' || (me.status !== 'inhand' && me.status !== 'allin')) return null;
   const nOpp = st.players.filter((p) => p.id !== me.id && (p.status === 'inhand' || p.status === 'allin')).length;
@@ -5706,7 +5712,7 @@ function renderActions(st) {
   const el = document.getElementById('g-actions');
   const h = st.hand;
   const la = h && h.legal;
-  const sig = JSON.stringify([la, h && h.toActId, h && h.finished, !!(h && h.result), S.raise.open, h && h.no, st.room.nextHandAt, st.me && [st.me.canShow, (st.me.shownOne || []).join()], h && h.canRabbit, h && h.phase && [h.phase.kind, h.phase.done, h.phase.done || h.phase.watching ? h.phase.waiting : 0], S.pickSel && S.pickSel.cards.join()]); // 고르는 중엔 남은 인원 변화로 다시 그리지 않음 (누른 게 사라지지 않게)
+  const sig = JSON.stringify([la, h && h.toActId, h && h.finished, !!(h && h.result), S.raise.open, h && h.no, st.room.nextHandAt, st.me && [st.me.canShow, (st.me.shownOne || []).join()], h && h.canRabbit, h && h.phase && [h.phase.kind, h.phase.done, h.phase.done || h.phase.watching ? h.phase.waiting : 0], S.pickSel && S.pickSel.cards.join(), oddsRoom(st)]); // 고르는 중엔 남은 인원 변화로 다시 그리지 않음 (누른 게 사라지지 않게) · oddsRoom: 내 차례 도중 친구가 앉으면 확률을 바로 지움
   if (sig === S.actionSig) return;
   S.actionSig = sig;
   // 버튼 판이 바뀐 직후(내 차례가 옴·판이 끝남 등) 0.4초는 안 눌리게 — 바뀌기 직전에 누르던 손가락이 새 버튼(폴드 등)을 누르는 실수 방지
@@ -6166,7 +6172,7 @@ function openMenuModal() {
     g === 'holdem' ? tile('orient', 'rotate', '가로 · 세로') : '',
     tile('sound', 'sound', '소리'),
     tile('emote', 'smile', S.emoteOff ? '표정 켜기' : '표정 끄기', S.emoteOff ? '지금 꺼 둠' : '남의 표정 안 보기'),
-    g === 'holdem' && st.room.practice ? tile('odds', 'pct', S.oddsOff ? '확률 켜기' : '확률 끄기', S.oddsOff ? '지금 꺼 둠' : '이길 확률 · 추천') : '',
+    g === 'holdem' && oddsRoom(st) ? tile('odds', 'pct', S.oddsOff ? '확률 켜기' : '확률 끄기', S.oddsOff ? '지금 꺼 둠' : '이길 확률 · 추천') : '',
     tile('color', 'palette', '카드가 검게 보여요'),
     isStandalone() ? '' : tile('install', 'phone', '앱 설치', '전체 화면으로'),
     S.muted.size ? tile('unmute', 'chat', '가린 채팅', `${S.muted.size}명 다시 보기`) : '',
