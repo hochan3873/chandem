@@ -308,6 +308,10 @@ body.offline .g-top::after { content: '연결 끊김'; color: #ff9ca1; font-size
 /* 리바인 안내: 한 줄로 작게 (콜·다이 버튼을 밀어내지 않게) */
 .banner.rb-slim { padding: 3px 4px 3px 12px; font-size: .78rem; border-radius: 99px; flex-wrap: nowrap; }
 .banner.rb-slim .btn { padding: 3px 14px; min-height: 0; font-size: .76rem; }
+/* 리바인 · 다시 참가 안내 띠 닫기 (12/09) */
+.banner .rb-x { flex: none; background: none; border: 0; color: inherit; opacity: .6; font-size: .9rem; line-height: 1; padding: 4px 8px; margin-left: -4px; cursor: pointer; min-width: 30px; min-height: 26px; font-family: inherit; }
+.banner .rb-x:hover, .banner .rb-x:active { opacity: 1; }
+.banner.rb-slim .rb-x { margin-left: -6px; padding: 4px 9px 4px 6px; }
 /* 액션 바 */
 .act2 { display: flex; flex-direction: column; gap: 7px; }
 .act2-head { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 8px; }
@@ -371,7 +375,7 @@ body.has-install-bar #app { padding-bottom: 80px; }
 .chat-quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .fx-chat { position: fixed; transform: translate(-50%, -100%); max-width: 62vw; padding: 7px 11px; border-radius: 12px; background: #fff; color: #1b1b1b; font-size: .85rem; font-weight: 700; line-height: 1.3; box-shadow: 0 6px 16px rgba(0, 0, 0, .45); animation: chatIn 4.2s ease forwards; word-break: break-all; z-index: 3; }
 .fx-chat b { color: #8a5a12; margin-right: 2px; }
-.fx-chat::after { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; }
+.fx-chat::after { content: ''; position: absolute; left: var(--tail, 50%); bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: #fff; }
 @keyframes chatIn { 0% { opacity: 0; transform: translate(-50%, -80%) scale(.9); } 8%, 85% { opacity: 1; transform: translate(-50%, -100%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -110%); } }
 .show-btn { margin-top: 4px; }
 /* 바닥 카드(플랍·턴·리버)는 1.5배 크게: 폰에서도 한눈에 (친구 피드백) */
@@ -1401,7 +1405,7 @@ html.gw-standalone.gw-ingame body { position: fixed; top: 0; left: 0; right: 0; 
 @keyframes awayPulse { 50% { box-shadow: 0 0 0 3px rgba(255, 90, 100, .35); } }
 .away-turn { margin: 0 0 6px; padding: 7px 10px; border-radius: 10px; background: rgba(216, 67, 75, .25); border: 1px solid #ff6b73; color: #ffe1e3; font-size: .82rem; text-align: center; animation: awayPulse 1.2s ease-in-out infinite; }
 .fx-say { position: fixed; transform: translate(-50%, -100%); z-index: 56; padding: 3px 10px; border-radius: 12px; background: #fff; color: #2a1200; font: 900 .9rem 'Noto Sans KR', sans-serif; white-space: nowrap; box-shadow: 0 4px 12px rgba(0, 0, 0, .5); pointer-events: none; animation: sayIn 1.4s ease forwards; }
-.fx-say::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-top-color: #fff; border-bottom: 0; }
+.fx-say::after { content: ''; position: absolute; left: var(--tail, 50%); bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-top-color: #fff; border-bottom: 0; }
 @keyframes sayIn { 0% { opacity: 0; transform: translate(-50%, -70%) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -110%) scale(1.1); } 25% { transform: translate(-50%, -100%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -130%); } }
 .act.act-custom { background: linear-gradient(180deg, #3b3f55, #262a3c); color: #e6e9ff; border-color: rgba(160, 170, 255, .45); }
 .sd-acts.sd-acts-7 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
@@ -2137,6 +2141,8 @@ form:not([data-mode="tournament"]) .tourney-only { display: none !important; }
 /* ═══ 홀덤 4차 (포커나우 비교): 테이블 넓게 · 카드가 얼굴·이름을 안 가리게 · 이름 한 줄 · 승패 · 블라인드 안내 ═══ */
 body.in-room[data-theme="holdem"] .table-wrap { padding-left: 0; padding-right: 0; }
 body.in-room[data-theme="holdem"] .table { inset: 4px -2px 2px; }
+/* 세로 화면 (12/09 아이폰): 맨 아래 자리(내 자리)의 카드·족보 글씨가 아래 도구 줄(무전·듣기)을 가리던 것 → 테이블이 낮을수록 바닥을 더 올림 */
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .table { bottom: max(2px, calc(63px - 11.1%)); }
 /* 남의 카드: 얼굴 옆에 (겹치지 않게), 얼굴보다 앞 */
 body.in-room[data-theme="holdem"] .seat-cards { left: calc(50% + 22px); top: -4px; z-index: 1; transform: rotate(6deg); }
 body.in-room[data-theme="holdem"] .seat-right .seat-cards { left: auto; right: calc(50% + 22px); transform: rotate(-6deg); }
@@ -2334,8 +2340,24 @@ body.in-room[data-theme="holdem"] .bet b { font-weight: 900; color: #fff; }
 /* 금액 버튼 한 줄: − ½팟 팟 올인 + */
 .act2-sizes.act2-sizes-lite { grid-template-columns: 46px 1fr 1fr 1fr 46px; }
 .act2-sizes-lite .sl-step { font-size: 1.2rem; justify-content: center; }
-/* 홀덤 세로 화면: 아래 버튼 영역을 처음부터 '내 차례' 높이로 (테이블·바닥 카드 크기가 차례마다 바뀌지 않게) */
-body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .g-actions { min-height: 150px; display: flex; flex-direction: column; justify-content: flex-end; box-sizing: border-box; }
+/* 홀덤 세로 화면 (12/09 아이폰 사파리): 아래 칸 = 도구 줄(무전·표정·채팅) + 버튼 영역
+   높이는 스크립트가 가장 컸던 값으로 붙잡고(테이블·바닥 카드 크기가 차례마다 안 바뀌게), 남는 곳은 도구 줄 밑에 몰지 않고 위아래 가운데로
+   내 차례엔 도구 줄을 숨기고 그 자리를 버튼이 씀 → 버튼 영역이 커도 테이블이 작아지지 않음 */
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .g-side { flex-shrink: 0; min-height: 168px; }
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .g-actions { min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; }
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]).act-mine #g-me { display: none; }
+/* 판이 없을 때(친구를 기다리는 중 등): 아래 칸을 「기다리는 중」 한 줄 높이만큼만 → 빈칸 대신 테이블이 커짐 */
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]).no-hand .g-side { min-height: 0; }
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .act2 { gap: 5px; }
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .act2 .sz { padding: 4px 2px; }
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .act2-slide { margin: 0 2px 2px; }
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .act2-slide input[type=range] { height: 28px; }
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .act2 .ab { height: 52px; }
+/* 버튼이 적을 때(폴드·콜·올인만 있을 때 등)도 「폴드·콜·레이즈」 줄은 늘 맨 아래 같은 자리 → 엄지가 헛누르지 않게 */
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .g-actions > .act2 { flex: 1 1 auto; }
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .act2 > .act2-row { margin-top: auto; }
+/* 판이 끝났을 때: 「다음 판을 준비하고 있어요」 줄을 얇게 → 아래 칸이 커지면서 테이블이 줄었다 커졌다 하지 않게 */
+body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .fin-row + .wait-line { padding: 2px 8px; }
 
 /* + − 꾹 누르기: 화면이 밀리거나 글자 선택·폰 메뉴가 뜨지 않게 */
 .sl-step, .step-btn { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -2723,7 +2745,9 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .csh-turn { padding: 4px 10px; font-size: .78rem; }
 .cs-head { padding: 8px 12px 4px; }
 /* 다른 사람 말풍선: 읽을 수 있는 크기로 */
-.fx-chat { max-width: 58vw; padding: 6px 11px; font-size: .84rem; background: rgba(255, 255, 255, .95); animation-duration: 4.2s; }
+.fx-chat { width: max-content; max-width: 58vw; padding: 6px 11px; font-size: .84rem; background: rgba(255, 255, 255, .95); animation-duration: 4.2s; }
+/* 홀덤: 긴 말은 좁게 여러 줄로 → 옆자리 이름·칩 수를 덜 가림 (낱말 중간에서 안 끊기게) */
+body.in-room[data-theme="holdem"] .fx-chat { max-width: min(58vw, 150px); word-break: keep-all; overflow-wrap: anywhere; }
 .chat-mini { font-size: .8rem; }
 .chat-sheet, body.in-room .chat-sheet { background: #1c110e; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .chat-scrim { background: rgba(0, 0, 0, .35); }

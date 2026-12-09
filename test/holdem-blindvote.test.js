@@ -72,7 +72,7 @@ test('게임 중 자리 옮기기: 판에 참여 중이면 다음 판부터, 예
   const taken = room.seated.map((p) => p.seat);
   const free = [...Array(9).keys()].filter((s) => !taken.includes(s));
   const r = room.changeSeat(ps[1].id, free[0]);
-  assert.deepEqual(r, { next: true });
+  assert.deepEqual(r, { next: true, blind: true }); // 12/10: 게임 중에 옮기면 옮겨 앉는 판에 빅 블라인드만큼 낸다
   assert.notEqual(ps[1].seat, free[0], '지금 판은 그대로');
   assert.throws(() => room.changeSeat(ps[2].id, free[0]), /옮기기로 한 자리/);
   foldOut(room);
