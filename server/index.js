@@ -431,7 +431,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     cashHistory.record({
       code: room.code, at: st.at, game: room.settings.game || 'holdem', by: room.creatorUserId || null, hostName: host ? host.name : '',
       hands: st.hands || 0, rate: room.wonPerChip(), bots: !!st.bots,
-      rows: st.rows.map((r) => ({ name: r.name, uid: (who[r.id] && who[r.id].uid) || null, bot: !!(who[r.id] && who[r.id].bot), in: r.buyIn || 0, out: r.out || 0, rebuys: r.rebuys || 0, left: !!r.left })),
+      rows: st.rows.map((r) => ({ name: r.name, uid: (who[r.id] && who[r.id].uid) || null, bot: !!(who[r.id] && who[r.id].bot), in: r.buyIn || 0, out: r.out || 0, rebuys: r.rebuys || 0, left: !!r.left, hp: r.hp || 0, hw: r.hw || 0 })),
       transfers: st.transfers || [],
     });
   }
@@ -651,8 +651,14 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       const id = await who(req);
       if (!id.user) return { login: false };
       await Promise.all([cashHistory.ready, tourneyHistory.ready]);
-      const v = cashHistory.view(id.user.id);
-      return { login: true, ranking: friendBoard(cashHistory.stats(id.user.id), tourneyHistory.stats(id.user.id)), count: v.count, recent: v.recent };
+      const cs = cashHistory.stats(id.user.id);
+      const ts = tourneyHistory.stats(id.user.id);
+      // 계정이 있는 사람은 지금 계정 닉네임으로 (손님일 때 넣은 이름 'ㅗ' 등이 순위에 남지 않게)
+      const uids = [...new Set([...cs.keys(), ...ts.keys()].filter((k) => k.startsWith('u:')).map((k) => k.slice(2)))];
+      let nick = new Map();
+      try { if (acct.store && acct.store.nicknames) nick = await acct.store.nicknames(uids); } catch (e) { console.error('[friends] 닉네임', e.message); }
+      const v = cashHistory.view(id.user.id, 30, nick);
+      return { login: true, ranking: friendBoard(cs, ts, nick), count: v.count, recent: v.recent };
     }));
     // 같은 아이디로 들어가 있는 방 (PC에서 하다가 폰으로 넘어가도 그 자리 그대로 이어서 하기)
     r.get('/my-rooms', wrap(async (req) => {

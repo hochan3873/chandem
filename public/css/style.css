@@ -1348,6 +1348,10 @@ html.gw-standalone .game { height: var(--app-h, 100dvh); }
 .gw-loader .gl-box { margin-bottom: max(56px, calc(var(--sab) + 40px)); }
 /* 스크롤하면 글자가 시계·배터리 밑으로 지나가며 겹쳐 보이지 않게: 상태 막대 자리를 어둡게 덮는다 */
 html.gw-standalone body::after { content: ''; position: fixed; left: 0; right: 0; top: 0; height: var(--sat); z-index: 95; pointer-events: none; background: rgba(8, 8, 18, .82); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+/* 게임 화면(대기실 말고)에서는 화면 전체를 제자리에 고정: 키보드를 닫은 뒤 등 화면이 아래로 밀린 채 남아
+   위에 빈 띠가 생기고 아래(버튼)가 잘리던 문제 · 게임 화면은 원래 스크롤이 없어서 고정해도 가려지는 곳 없음 */
+html.gw-standalone.gw-ingame { overflow: hidden; overscroll-behavior: none; }
+html.gw-standalone.gw-ingame body { position: fixed; top: 0; left: 0; right: 0; height: var(--app-h, 100%); overflow: hidden; }
 
 /* 명예의 전당: 배치 중 · 빈 시상대 */
 .hall-list li.is-placing { opacity: .62; }
