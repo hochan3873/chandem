@@ -559,6 +559,14 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     return { ...f, achievements: got };
   }
 
+  /** 친구 방('방 만들기') 한 판: 로그인한 사람마다 같은 실력 지표에 쌓는다 (프로필이 없으면 새로 만듦 · 이름은 있던 것 그대로) */
+  function recordUserHand(userId, name, hand, id, meta = {}) {
+    if (!userId) return null;
+    const k = 'u:' + userId;
+    if (!data.profiles[k]) { const p = data.profiles[k] = fresh(String(name || '').slice(0, 10)); p.userId = userId; }
+    return recordHand(k, hand, id, meta);
+  }
+
   // ── 출석 · 미션 ──
   function rollMissions(p) {
     const day = kstDay(now());
@@ -710,7 +718,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   }
   function me(ident, name) { const r = profile(ident, name); return r ? summary(r.key, r.p) : null; }
 
-  return { ready, flush, sync, loadOk: () => loadOk, TABLES, BASE, REFILLS_PER_DAY, DAILY, me, refill, buyIn, rebuy, cashOut, recordHand, merge, top, keyOf, profileOf: (k) => data.profiles[k], _data: () => data,
+  return { ready, flush, sync, loadOk: () => loadOk, TABLES, BASE, REFILLS_PER_DAY, DAILY, me, refill, buyIn, rebuy, cashOut, recordHand, recordUserHand, merge, top, keyOf, profileOf: (k) => data.profiles[k], _data: () => data,
     checkin, claimMission, buy, seasonTop, replay, payPrize, codeOf, profile };
 }
 

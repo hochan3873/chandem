@@ -608,6 +608,7 @@ class Room {
     this.spend(p, d.out); // 나갈 때 돌려 적은 칩을 다시 테이블에 건다 (막지는 않음)
     p.rebuys = d.rebuys || 0;
     p.addonTotal = d.addon || 0;
+    if (d.rs) p.rs = { ...d.rs }; // 친 판 수 · 참여율도 이어서 (나갔다 오면 칩 장부에 0판으로 보이던 문제)
     p.wasBack = true;
     if (d.name !== p.name) p.backName = d.name; // 다른 이름으로 왔지만 같은 사람(IP)
     // 칩도 없고 리바인도 다 썼으면 이번 게임엔 앉을 수 없다
@@ -2186,7 +2187,7 @@ class Room {
     // 일반 게임 중에 나간 사람도 정산에 남긴다 (가지고 나간 칩)
     if (this.phase === 'playing' && !this.isTournament && !p.isBot && p.totalBuyIn > 0) {
       this.departed = (this.departed || []).filter((d) => d.id !== p.id);
-      this.departed.push({ id: p.id, name: p.name, userId: p.userId || null, ip: p.ip || null, rebuys: p.rebuys || 0, buyIn: p.totalBuyIn, out: p.stack, addon: p.addonTotal || 0, left: true });
+      this.departed.push({ id: p.id, name: p.name, userId: p.userId || null, ip: p.ip || null, rebuys: p.rebuys || 0, buyIn: p.totalBuyIn, out: p.stack, addon: p.addonTotal || 0, left: true, rs: p.rs ? { ...p.rs } : null }); // rs: 친 판 수 · 참여율 (나갔다 와도 칩 장부에 이어서)
       this.cashOut(p, p.stack); // 가지고 나간 칩은 하루 장부에서 빼 줌 (순손실 한도)
     }
     if (id === this.hostId) {
@@ -2381,6 +2382,7 @@ class Room {
         pots: hasAllIn ? h.potsView().map((pt) => ({ amount: pt.amount, count: pt.eligible.length })) : null,
         currentBet: h.currentBet,
         minRaise: h.minRaise,
+        bb: h.bb || 0, // 이 판 빅블라인드 (토너먼트 'BB로 보기'가 나눌 값)
         toActId: h.finished ? null : h.currentId,
         deadline: this.turnDeadline,
         turnSeconds: this.settings.turnSeconds,
@@ -2547,7 +2549,7 @@ class Room {
         id: p.id, name: p.name, buyIn: p.totalBuyIn || 0, stack: p.stack, pending: (p.pendingRebuy || 0) + (p.pendingAdd || 0), rebuys: p.rebuys || 0, addon: p.addonTotal || 0, role: p.role, leaving: !!p.leaving, isBot: !!p.isBot,
         rs: p.rs ? { hands: p.rs.hands, vpip: p.rs.vpip, won: p.rs.won } : null,
       })).concat(this.isTournament ? [] : (this.departed || []).filter((d) => !this.players.some((p) => p.id === d.id)).map((d) => ({
-        id: d.id, name: d.name, buyIn: d.buyIn, stack: d.out, pending: 0, rebuys: d.rebuys || 0, addon: d.addon || 0, role: 'left', left: true, isBot: false, rs: null,
+        id: d.id, name: d.name, buyIn: d.buyIn, stack: d.out, pending: 0, rebuys: d.rebuys || 0, addon: d.addon || 0, role: 'left', left: true, isBot: false, rs: d.rs ? { hands: d.rs.hands, vpip: d.rs.vpip, won: d.rs.won } : null,
       }))),
     };
   }

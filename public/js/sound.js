@@ -31,7 +31,102 @@ export const isQuietRoom = () => quiet;
 const hush = () => quiet && !prefs.friendLoud;
 const voiceOK = () => prefs.voice && !hush();
 
-// ── 배경음악: <audio> 로 스트리밍 + 반복 재생 ───────────────
+// ── 배경음악 ───────────────
+// 안드로이드·컴퓨터: Web Audio 로 튼다. <audio> 로 틀면 안드로이드가 알림창·잠금화면에
+//   음악 조작판(「찬덤 홀덤 • chandem.onrender.com/holdem 00:21/01:06」)을 띄운다 (사장님 12/09 "이건 원래 떠야 정상인가")
+//   Web Audio 소리는 게임 효과음처럼 취급돼서 조작판이 안 뜨고, 다른 앱 음악도 멈추게 하지 않는다
+// 아이폰: 지금처럼 <audio> (무음 스위치를 켜 둬도 음악이 나오던 동작 그대로 · 아이폰은 탭 메모리가 빠듯해서)
+const UA_ = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+const IOS_ = /iPad|iPhone|iPod/i.test(UA_) || (/Macintosh/i.test(UA_) && (navigator.maxTouchPoints || 0) > 1);
+const WA_MUSIC = !IOS_;
+// 곡을 통째로 풀어 두므로 메모리를 아낀다: 32kHz 로 풀기(48kHz 의 2/3 · 폰 스피커·이어폰에선 차이 거의 없음)
+// · 3분 넘는 곡(원래 카지노 재즈 5분 46초)은 한 줄(모노)로 · 풀어 둔 곡은 최근 2곡만 기억
+const MUSIC_RATE = 32000;
+const songCache = new Map();
+function songBuffer(url) {
+  let p = songCache.get(url);
+  if (p) { songCache.delete(url); songCache.set(url, p); return p; } // 최근에 쓴 곡을 맨 뒤로
+  p = (async () => {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.arrayBuffer();
+    let dec = ctx;
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    try { if (OAC && ctx.sampleRate > MUSIC_RATE) dec = new OAC(2, 1, MUSIC_RATE); } catch { dec = ctx; }
+    const buf = await new Promise((res, rej) => { const q = dec.decodeAudioData(data, res, rej); if (q && q.catch) q.catch(rej); });
+    return buf.duration > 180 ? toMono(buf) : buf;
+  })();
+  songCache.set(url, p);
+  p.catch(() => { if (songCache.get(url) === p) songCache.delete(url); });
+  while (songCache.size > 2) songCache.delete(songCache.keys().next().value);
+  return p;
+}
+function toMono(buf) {
+  if (buf.numberOfChannels < 2) return buf;
+  const out = ctx.createBuffer(1, buf.length, buf.sampleRate);
+  const o = out.getChannelData(0), L = buf.getChannelData(0), R = buf.getChannelData(1);
+  for (let i = 0; i < o.length; i++) o[i] = (L[i] + R[i]) * 0.5;
+  return out;
+}
+let musicBus = null; // 배경음악 출구 (효과음 쪽 master·리미터와 따로 · <audio> 때처럼 소리 크기 그대로)
+/** <audio> 처럼 쓰는 Web Audio 곡 (paused · volume · loop · src · play() · pause() · 'ended') */
+class Song {
+  constructor(url) {
+    this.src = new URL(url, location.href).href;
+    this.loop = false; this.preload = 'auto';
+    this.paused = true; this.vol = 1; this.pos = 0; this.t0 = 0; this.dur = 0;
+    this.node = null; this.dead = false; this.ends = [];
+    if (!musicBus) { musicBus = ctx.createGain(); musicBus.connect(ctx.destination); }
+    this.g = ctx.createGain(); this.g.gain.value = 0; this.g.connect(musicBus);
+  }
+  get volume() { return this.vol; }
+  set volume(v) {
+    this.vol = v = Math.max(0, Math.min(1, Number(v) || 0));
+    if (!this.node) return; // 아직 안 나오는 중이면 시작할 때 맞춘다
+    const t = ctx.currentTime, pr = this.g.gain;
+    try { pr.cancelScheduledValues(t); pr.setValueAtTime(pr.value, t); pr.linearRampToValueAtTime(v, t + 0.08); } catch { pr.value = v; }
+  }
+  addEventListener(type, fn) { if (type === 'ended') this.ends.push(fn); }
+  play() {
+    if (this.dead) return Promise.reject(new Error('stopped'));
+    this.paused = false; // <audio> 처럼 바로 '재생 중' (곡을 받는 동안에도)
+    return songBuffer(this.src).then((buf) => {
+      if (this.dead || this.paused || this.node) return;
+      this.start(buf);
+    }, (e) => { if (!this.node) this.paused = true; throw e; });
+  }
+  start(buf) {
+    const n = ctx.createBufferSource();
+    n.buffer = buf; n.loop = !!this.loop;
+    n.connect(this.g);
+    const off = this.pos > 0 && this.pos < buf.duration ? this.pos : 0;
+    const t = ctx.currentTime, pr = this.g.gain;
+    try { pr.cancelScheduledValues(t); pr.setValueAtTime(0, t); pr.linearRampToValueAtTime(this.vol, t + 0.3); } catch { pr.value = this.vol; } // 살짝 키우며 시작
+    n.start(t, off);
+    this.t0 = t - off; this.dur = buf.duration;
+    n.onended = () => {
+      if (this.node !== n) return; // 멈춤·곡 바꿈으로 끝난 것
+      this.node = null; this.paused = true; this.pos = 0;
+      for (const f of this.ends) { try { f(); } catch {} }
+    };
+    this.node = n;
+  }
+  pause() {
+    if (this.paused) return;
+    this.paused = true;
+    const n = this.node;
+    if (!n) return;
+    this.node = null;
+    const el = ctx.currentTime - this.t0;
+    this.pos = this.loop && this.dur ? el % this.dur : el; // 다시 틀 때 이어서
+    try { n.stop(); } catch {}
+    try { n.disconnect(); } catch {}
+  }
+  destroy() { this.pause(); this.dead = true; try { this.g.disconnect(); } catch {} }
+}
+/** 다 쓴 곡 정리 (Web Audio 곡은 연결까지 끊어 메모리를 돌려준다) */
+function release(a) { if (!a) return; try { a.pause(); } catch {} if (a.destroy) a.destroy(); }
+
 // 홀덤은 여러 곡을 돌려 튼다 (곡이 끝나면 다음 곡) · 소리 설정에서 한 곡만 고를 수도 있다
 export const HOLDEM_SONGS = [
   ['bgm_holdem2', 'Velvet Ante · 딥하우스'],
@@ -52,7 +147,7 @@ function pickSong(name) {
   if (want && want !== 'all' && list.includes(want)) return { file: want, loop: true };
   return { file: list[songIdx % list.length], loop: false };
 }
-function restartTrack() { if (bgm) { const old = bgm; bgm = null; old.pause(); } applyMusic(); }
+function restartTrack() { if (bgm) { const old = bgm; bgm = null; release(old); } applyMusic(); }
 let bgm = null;
 let track = 'bgm';           // 화면마다 다른 곡: bgm_hub(메인) · bgm(홀덤) · bgm_seotda · bgm_omok
 let bgmTrack = null;
@@ -69,7 +164,7 @@ export function setTrack(name) {
     const step = () => {
       try { old.volume = Math.max(0, old.volume - 0.06); } catch {}
       if (++n < 16 && old.volume > 0.01) setTimeout(step, 40);
-      else { old.pause(); fading.delete(old); }
+      else { release(old); fading.delete(old); }
     };
     step();
   }
@@ -80,7 +175,7 @@ function applyMusic() {
   if (!unlocked) return;
   // 친구 방(조용한 방)에서도 잔잔한 배경음악은 튼다 (대신 절반 크기) · 음성·큰 연출 소리만 뺀다
   const want = prefs.music && !prefs.muted && !document.hidden && prefs.musicVolume > 0;
-  if (!want) for (const a of fading) { a.pause(); fading.delete(a); }
+  if (!want) for (const a of fading) { release(a); fading.delete(a); }
   if (!bgm) {
     if (!want) return;
     // 목록(manifest)을 아직 못 받았으면 이름 규칙(곡이름.mp3)으로 바로 시작
@@ -88,11 +183,11 @@ function applyMusic() {
     curSong = pick.file;
     const file = manifest ? (manifest[pick.file] || manifest[track] || manifest.bgm) : pick.file + '.mp3';
     if (!file) return;
-    bgm = new Audio('/sounds/' + file);
+    bgm = WA_MUSIC ? new Song('/sounds/' + file) : new Audio('/sounds/' + file);
     bgm.loop = pick.loop;
     if (!pick.loop) {
       const me = bgm;
-      bgm.addEventListener('ended', () => { if (bgm !== me) return; songIdx += 1; bgm = null; applyMusic(); });
+      bgm.addEventListener('ended', () => { if (bgm !== me) return; songIdx += 1; bgm = null; release(me); applyMusic(); });
     }
     bgm.preload = 'auto';
     bgmTrack = track;
