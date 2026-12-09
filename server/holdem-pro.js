@@ -39,6 +39,9 @@ const TIERS = [
   { min: -Infinity, name: '브론즈', key: 'bronze', color: '#d59a6a', hands: 0 },
 ];
 const PLACEMENT = 30; // 이보다 적으면 '배치 중'
+// 친구 방 실력은 덜 당긴다 (12/10 사장님 '왜 다 똑같아? 거의 36.2점'): 친구 방은 판이 적어서(19판이면 300 기준 6%만 반영)
+// 누구나 35~37점이 됐다 → 40 (19판이면 32% · 60판이면 60% 반영). 친구 방 점수는 티어 · 순위에 안 들어가서 덜 당겨도 된다
+const FRIEND_EVAL = { prior: 40 };
 
 // 출석: 7일 연속이면 큰 보상, 그 뒤로 다시 1일째부터
 const CHECKIN = [1000, 1500, 2000, 2500, 3000, 4000, 10000];
@@ -251,8 +254,9 @@ function addHand(st, f) {
   if (f.won) st.bigPot = Math.max(st.bigPot, f.pot || 0);
 }
 
-/** 지표 → 점수 · 티어 · 스타일 · 심리 */
-function evaluate(st) {
+/** 지표 → 점수 · 티어 · 스타일 · 심리
+ *  prior: 판이 적을 때 점수를 35점 쪽으로 당기는 세기 (친 판 수가 prior 와 같으면 35점과의 차이를 절반만 반영) — 혼자 연습(티어 · 순위)은 300 */
+function evaluate(st, { prior = 300 } = {}) {
   const n = st.hands | 0;
   const vpip = shrink(st.vpip, n, 0.32) * 100;
   const pfr = shrink(st.pfr, n, 0.14) * 100;
@@ -276,7 +280,7 @@ function evaluate(st) {
   const tilt = st.postN >= 5 ? clamp(Math.max(0, (postV - baseV) / Math.max(baseV, 0.05)) * 0.8, 0, 1) * (st.bigLoss / (st.bigLoss + 5)) : 0;
   const psi = 6 * tilt;
   const raw = 0.25 * P + 0.25 * D + 0.15 * A + 0.15 * S + 0.20 * R - psi;
-  const c = n / (n + 300);
+  const c = n / (n + prior);
   const score = Math.round((35 + c * (raw - 35)) * 10) / 10;
   // 티어: 판 수가 모자라면 한 칸 아래
   let ti = TIERS.findIndex((t) => score >= t.min);
@@ -429,7 +433,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     const ci = p.checkin; const ciToday = ci.last === day;
     const ciNext = ciToday ? ci.streak : (ci.last === kstDay(now() - 86400000) ? ci.streak : 0) % 7;
     const sev = evaluate(p.season.id === seasonId() ? p.season.st : emptyStats());
-    const fe = p.fst && p.fst.hands > 0 ? evaluate(p.fst) : null; // 친구 방 실력 (순위엔 안 들어감)
+    const fe = p.fst && p.fst.hands > 0 ? evaluate(p.fst, FRIEND_EVAL) : null; // 친구 방 실력 (순위엔 안 들어감)
     return {
       key: k.startsWith('g:') ? 'guest' : 'member', moved: !!p.mergedInto, name: p.name, wallet: p.wallet, base: BASE, refillsLeft: refillsLeft(p), canRefill: p.wallet < BASE && refillsLeft(p) > 0, nextReset: nextResetAt(), recent: p.recent, ...ev, rank: rankOf(k),
       checkin: { done: ciToday, streak: ci.streak, day: ciToday ? ((ci.streak - 1) % 7) + 1 : ciNext + 1, rewards: CHECKIN },
@@ -474,7 +478,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   function skillOf(k) {
     const p = data.profiles[k];
     if (!p || !p.st) return null;
-    const f = p.fst && p.fst.hands > 0 ? evaluate(p.fst) : null;
+    const f = p.fst && p.fst.hands > 0 ? evaluate(p.fst, FRIEND_EVAL) : null;
     const s = p.st.hands > 0 ? evaluate(p.st) : null;
     if (!f && !s) return null;
     const pick = (e) => ({ score: e.score, style: e.style, parts: e.parts, stats: (({ hands, winRate, vpip, pfr, af, wtsd, wsd, bb100, decRate, tilt, best }) => ({ hands, winRate, vpip, pfr, af, wtsd, wsd, bb100, decRate, tilt, best }))(e.stats) });

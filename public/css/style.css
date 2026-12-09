@@ -211,16 +211,20 @@ input[type=range] { width: 100%; accent-color: var(--gold); height: 32px; }
 .card-empty { background: rgba(0, 0, 0, .18); box-shadow: inset 0 0 0 1px rgba(201, 164, 92, .25); }
 .card-hl { box-shadow: 0 0 0 2px var(--gold), 0 0 14px rgba(232, 207, 148, .8); transform: translateY(-3px); }
 .card-dim { filter: brightness(.55); }
-/* 폰이 사이트 설정을 무시하고 '강제로 어둡게' 하면(삼성 인터넷 다크 모드 등) 흰 카드가 검게 뒤집힌다 (사장님 12/09 '카드가 갑자기 검정색').
-   app.js 가 그 상태를 알아내 html 에 gw-fdark 를 붙이면, 앞면 카드 위에 얇은 막을 얹어 한 번 더 뒤집어 흰 카드로 돌려 놓는다.
-   카드에 이미 걸린 '어둡게·흐리게'(filter)와 안 부딪히게 막(::before)으로 · 크롬 '웹사이트 어둡게'는 사이트 설정을 따라서 이 상태가 안 생김 */
-html.gw-fdark .card.suit-red, html.gw-fdark .card.suit-black { isolation: isolate; }
-html.gw-fdark .card.suit-red::before, html.gw-fdark .card.suit-black::before {
-  content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none;
-  /* 뒤집기만 하면 바탕이 살짝 회색(237)·빨강이 연해서 대비·채도를 조금 올림 (크롬 강제 어둡게로 찍어 맞춤: 바탕 255 · 흐린 카드도 원래와 같음) */
-  -webkit-backdrop-filter: invert(1) hue-rotate(180deg) contrast(1.25) saturate(1.25);
-  backdrop-filter: invert(1) hue-rotate(180deg) contrast(1.25) saturate(1.25);
+/* 폰이 사이트 설정을 무시하고 화면을 '강제로 어둡게' 해도(삼성 인터넷 다크 모드 등 · 사장님 12/09·12/10 '카드가 검정색') 흰 카드로 보이게:
+   앞면 판(card-face)을 일부러 반대 색(검은 바탕 · 밝은 무늬)으로 칠하고 filter: invert(1) 로 다시 뒤집는다.
+   - 보통 화면: 반대 색이 뒤집혀 원래 색 (흰 바탕 · 검정/빨강 무늬)
+   - 강제 어둡게: 이미 '어두운 바탕 · 밝은 글씨'라 폰이 색을 안 바꿈 → 똑같이 뒤집혀 흰 카드
+   사이트가 강제 어둡게를 막을 수도, 켜졌는지 알아낼 수도 없어서(삼성 개발자 게시판) 알아채지 않고 늘 이렇게 그린다.
+   색은 원래 색의 정반대(255 − 값): 흰 #fff ↔ #000 · 글씨 #1b1b1b ↔ #e4e4e4 · 검정 #111 ↔ #eee · 빨강 #d0101f ↔ #2fefe0
+   카드에 걸린 흐리게 · 빛나기 · 그림자(.card-dim · folded · .card-hl 등)는 바깥 .card 에 그대로 걸려서 서로 안 부딪힌다 */
+.card.suit-red, .card.suit-black { background: transparent; }
+.card-face {
+  position: absolute; inset: 0; border-radius: inherit; background: #000; color: #e4e4e4;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); filter: invert(1);
 }
+.suit-black > .card-face { color: #eee; }
+.suit-red > .card-face { color: #2fefe0; }
 .card-deal { animation: deal .42s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes deal {
   from { transform: translateY(-40px) rotate(-12deg) scale(.6); opacity: 0; }
@@ -2261,7 +2265,9 @@ html[data-app="holdem"] #splash .sp-logo, html[data-app="holdem"] #splash .sp-bo
 
 /* 딜러 버튼 (선): 펠트 위 큰 흰 칩 */
 .dealer-chip { position: absolute; z-index: 3; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; transition: left .5s ease, top .5s ease; }
-.dealer-chip b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #e6e6e6 70%, #c9c9c9); color: #111; font: 900 .9rem/1 var(--font); border: 2px solid #d9a03a; box-shadow: 0 2px 5px rgba(0, 0, 0, .6), 0 0 10px rgba(255, 220, 140, .55); }
+.dealer-chip b { position: relative; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #d9a03a; color: #111; font: 900 .9rem/1 var(--font); border: 2px solid #d9a03a; box-shadow: 0 2px 5px rgba(0, 0, 0, .6), 0 0 10px rgba(255, 220, 140, .55); }
+/* 흰 동그라미 · 검은 D 도 카드처럼 반대 색으로 칠해 다시 뒤집는다 (폰 '강제로 어둡게' 대비 · 위 .card-face 참고). 금색 테두리 · 그림자는 바깥 b 에 그대로 */
+.dealer-chip b > i { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; font-style: normal; background: radial-gradient(circle at 40% 35%, #000, #191919 70%, #363636); color: #eee; filter: invert(1); }
 .dealer-chip small { margin-top: 1px; font: 800 .56rem/1.2 var(--font); color: #ffe8a8; text-shadow: 0 1px 2px #000; }
 .fi-stage { font-style: normal; font-weight: 900; color: #fff3cf; letter-spacing: .06em; }
 /* SB·BB 표시: 카드 반대쪽 아래에 (카드에 가려지지 않게) */

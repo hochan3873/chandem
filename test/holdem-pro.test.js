@@ -7,7 +7,7 @@ const bot = require('../server/bot');
 const { createHoldemPro, handFeatures, evaluate, emptyStats, addHand, BASE } = require('../server/holdem-pro');
 
 // 성향이 뚜렷한 가짜 선수들로 판을 많이 돌려, 티어 점수가 실력 순서대로 나오는지 본다
-function simulate(hands = 600) {
+function simulate(hands = 600, rawStats = false) {
   const kinds = { tag1: 'tag', tag2: 'tag', st1: 'station', st2: 'station', man1: 'maniac', man2: 'maniac' };
   const stacks = Object.fromEntries(Object.keys(kinds).map((k) => [k, 2000]));
   const stats = Object.fromEntries(Object.keys(kinds).map((k) => [k, emptyStats()]));
@@ -27,6 +27,7 @@ function simulate(hands = 600) {
     }
     for (const id of ids) { const f = handFeatures(h, id); if (f) addHand(stats[id], f); stacks[id] = h.seatOf(id).stack; }
   }
+  if (rawStats) return stats; // 점수 매기기 전 지표 그대로
   return Object.fromEntries(Object.entries(stats).map(([id, st]) => [id, evaluate(st)]));
 }
 
@@ -39,6 +40,27 @@ test('티어 점수: 신중한(TAG) 선수 > 콜만 하는 선수 · 스타일 �
   assert.ok(tag > st, 'TAG 가 콜만 하는 선수보다 높아야');
   assert.equal(ev.st1.style, '따라가기형');
   assert.ok(ev.tag1.stats.vpip < ev.st1.stats.vpip);
+});
+
+test('친구 방 실력: 판이 적어도 사람마다 점수가 벌어진다 (12/10 사장님 「왜 다 똑같아? 거의 36.2점」) · 혼자 연습(티어 · 순위)은 그대로', () => {
+  const raw = simulate(20, true); // 20판만 친 지표
+  const pro = createHoldemPro({});
+  const line = [];
+  for (const [id, st] of Object.entries(raw)) {
+    const pr = evaluate(st); const fr = evaluate(st, { prior: 40 });
+    assert.deepEqual(pr, evaluate(st, { prior: 300 }), '혼자 연습 점수는 예전과 같아야');
+    const dp = pr.score - 35; const df = fr.score - 35;
+    if (Math.abs(dp) >= 0.3) assert.ok(Math.sign(df) === Math.sign(dp) && Math.abs(df) > 4 * Math.abs(dp), `${id}: ${pr.score} → ${fr.score}`);
+    line.push(`${id} ${pr.score}→${fr.score}`);
+    // 서버가 내보내는 친구 방 점수(내 정보 · 친구 순위에서 누른 친구)도 덜 당긴 값
+    const ident = { user: { id: 'fr-' + id } };
+    const r = pro.profile(ident, id);
+    r.p.fst = JSON.parse(JSON.stringify(st));
+    assert.equal(pro.me(ident).friend.score, fr.score);
+    assert.equal(pro.skillOf(r.key).friend.score, fr.score);
+  }
+  console.log('  20판 점수 (혼자 연습 기준 → 친구 방 기준):', line.join(' · '));
+  assert.equal(evaluate(emptyStats(), { prior: 40 }).score, 35, '0판이면 가운데');
 });
 
 test('지갑: 기본금으로 시작 · 바이인/캐시아웃 · 기본금 아래면 하루 3번 충전', () => {

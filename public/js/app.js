@@ -295,13 +295,13 @@ const IOS_VER = (() => { const m = UA.match(/OS (\d+)[_.](\d+)/); return m ? Num
 const IOS_OTHER = IS_IOS && /CriOS|FxiOS|EdgiOS|OPiOS|Whale/i.test(UA); // 아이폰 크롬·파이어폭스 등 (16.4부터 홈 화면 추가 가능)
 // 사파리 버전: iOS 26부터 사파리는 주소에 OS 18_6 을 그대로 두고 'Version/26' 만 올린다 → 이걸로 본다
 const SAFARI_VER = (() => { const m = !IOS_OTHER && UA.match(/Version\/(\d+)/); return m ? Number(m[1]) : 0; })();
-// 삼성 인터넷 '다크 모드'는 사이트가 막을 수 없게 화면 색을 강제로 뒤집는다 (흰 카드 → 검은 카드).
-// 사이트 쪽 표시(color-scheme)를 무시해서, 사용자가 설정을 바꾸는 수밖에 없다 → 알기 쉽게 안내
+// 삼성 인터넷 '다크 모드' 같은 '강제로 어둡게'는 사이트가 막을 수도, 켜졌는지 알아낼 수도 없다 (삼성 개발자 게시판 · 12/10 확인).
+// 그래서 카드 앞면 · 딜러 칩은 늘 '반대 색으로 칠하고 다시 뒤집어' 그린다 (style.css .card-face) → 강제 어둡게여도 흰 카드.
+// 이 창은 그래도 이상할 때, 버튼 · 글씨 색까지 원래대로 보고 싶을 때 설정 바꾸는 법만 알려 준다
 function openColorHelp() {
-  const pick = fdPick();
-  const fdOn = document.documentElement.classList.contains('gw-fdark');
   openModal('카드가 검게 보이나요?', `<div class="hih">
-    <p class="hih-why">${IS_SAMSUNG ? '<b>삼성 인터넷의 「다크 모드」</b>가' : '폰 브라우저의 <b>「어두운 모드(웹페이지 어둡게)」</b>가'} 화면 색을 강제로 뒤집어서 그래요. 흰 카드가 검게, 금색 버튼이 어둡게 보여요. 사이트에서는 막을 수 없어서 설정을 한 번만 바꿔 주세요.</p>
+    <p class="hih-why">이제 폰이 화면을 강제로 어둡게 바꿔도 <b>카드는 흰색</b>으로 보이게 고쳤어요. 그래도 검게 보이면 앱을 완전히 닫았다가 다시 열어 주세요.</p>
+    <p class="hih-why">버튼 · 글씨 색까지 원래대로 보고 싶으면 ${IS_SAMSUNG ? '<b>삼성 인터넷의 「다크 모드」</b>' : '폰 브라우저의 <b>「웹페이지 어둡게」</b>'} 설정을 한 번만 바꿔 주세요.</p>
     ${IS_SAMSUNG ? `<div class="hih-way"><b class="hih-tag">방법 1 · 추천</b>
       <ol><li><b>삼성 인터넷</b> 앱을 열어요</li><li>아래 <b>≡ 메뉴 → 설정</b></li><li><b>실험실(Labs)</b> → <b>「웹사이트 다크 테마 사용」</b>을 켜요</li></ol>
       <p class="muted tiny">다크 모드는 그대로 쓰면서 이 게임은 원래 색으로 보여요</p></div>
@@ -310,52 +310,12 @@ function openColorHelp() {
     : `<div class="hih-way"><b class="hih-tag">크롬</b>
       <ol><li>크롬 오른쪽 위 <b>⋮ → 설정 → 테마</b></li><li><b>「웹사이트 어둡게」</b> 체크를 풀어요</li></ol></div>`}
     <p class="muted tiny">바꾼 뒤 이 앱을 완전히 닫았다가 다시 열어 주세요.</p>
-    <div class="hih-way"><b class="hih-tag">그래도 검으면</b>
-      <p class="muted tiny" style="margin:2px 0 8px">${fdOn ? '지금 카드 색을 바로잡는 중이에요. 오히려 검게 보이면 꺼 주세요.' : '설정을 못 바꾸겠으면 여기서 카드 색만 바로잡아요.'}</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-outline" data-fd="${fdOn ? 'off' : 'on'}" type="button">${fdOn ? '바로잡기 끄기' : '카드 색 바로잡기'}</button>${pick ? '<button class="btn btn-ghost" data-fd="auto" type="button">자동으로</button>' : ''}</div></div>
-    <button class="btn btn-gold btn-lg" data-close type="button">알겠어요</button></div>`, (body) => {
-    body.querySelectorAll('[data-fd]').forEach((b) => {
-      b.onclick = () => {
-        const v = b.dataset.fd;
-        if (v === 'auto') LS.del('gw:fdark'); else LS.set('gw:fdark', v);
-        checkForcedDark();
-        closeModal();
-        toast(v === 'on' ? '카드 색을 바로잡았어요 · 이상하면 같은 메뉴에서 꺼 주세요' : v === 'off' ? '카드 색 바로잡기를 껐어요' : '카드 색을 자동으로 맞춰요', 'ok');
-      };
-    });
-  });
+    <button class="btn btn-gold btn-lg" data-close type="button">알겠어요</button></div>`);
 }
-// 손으로 고른 값 (12/10 · 자동으로 못 알아내는 폰용): 'on' 늘 바로잡기 · 'off' 안 함 · 없으면 자동
-function fdPick() { const v = LS.get('gw:fdark', null); return v === 'on' || v === 'off' ? v : null; }
-// 삼성 인터넷이면 처음 한 번 알려 준다 (다크 모드가 켜져 있는지는 알아낼 방법이 없어서 '검게 보이면'으로 묻는다)
+// 예전 「카드 색 바로잡기」 버튼으로 고른 값(12/10 오전판)은 이제 안 쓴다 → 지움
+LS.del('gw:fdark');
 // (예전에는 삼성 인터넷이면 처음 한 번 띄웠지만, 모두에게 뜨면 번잡해서 없앰 · 메뉴의 '카드가 검게 보여요'로만)
 function maybeColorHelp() { return false; }
-// 폰·브라우저의 '강제로 어둡게'가 사이트 설정까지 무시하는지 알아낸다 (사장님 12/09 '카드가 갑자기 검정색').
-// 크롬 '웹사이트 어둡게'는 사이트가 알려 준 화면 색(dark only)을 따라 카드를 그대로 두지만,
-// 삼성 인터넷 다크 모드처럼 전부 뒤집는 경우엔 '밝게만(only light)'이라고 적은 칸까지 어둡게 칠해진다 → 그걸로 알아낸다.
-// 알아내면 html 에 gw-fdark → style.css 가 앞면 카드를 한 번 더 뒤집어 흰 카드로 돌려 놓는다 (창은 안 띄움)
-let fdProbe = null;
-function checkForcedDark() {
-  try {
-    const pick = fdPick();
-    if (pick) { document.documentElement.classList.toggle('gw-fdark', pick === 'on'); return; }
-    if (!fdProbe || !fdProbe.isConnected) {
-      fdProbe = document.createElement('i');
-      fdProbe.setAttribute('aria-hidden', 'true');
-      fdProbe.style.cssText = 'display:none;color-scheme:only light;background-color:canvas';
-      (document.head || document.documentElement).appendChild(fdProbe);
-    }
-    const c = (getComputedStyle(fdProbe).backgroundColor.match(/[\d.]+/g) || []).map(Number);
-    // 흰색이면 그대로 · 어두운 색이면 강제로 어둡게 하는 중 · 투명(옛 브라우저가 canvas 를 모름)이면 모르는 걸로 치고 안 건드림
-    const forced = c.length >= 3 && (c.length < 4 || c[3] > 0.5) && c[0] + c[1] + c[2] < 300;
-    document.documentElement.classList.toggle('gw-fdark', forced);
-  } catch { /* 무시 */ }
-}
-checkForcedDark();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForcedDark(); });
-window.addEventListener('pageshow', checkForcedDark);
-try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', checkForcedDark); } catch { /* 옛 브라우저 */ }
-setInterval(() => { if (!document.hidden) checkForcedDark(); }, 5000); // 앱을 켜 둔 채로 폰 다크 모드를 바꿀 때
 async function copySiteLink() {
   const url = location.origin + (HOLDEM_APP ? '/holdem' : '/');
   try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요. 사파리 주소창에 붙여 넣어 주세요', 'ok'); }
@@ -1069,7 +1029,8 @@ function openAnalysis(me, mode = hlMode()) {
   if (!(s.hands > 0)) {
     openModal('내 실력 분석', `<div class="ana">${sw}
       ${fr ? `<p><b>아직 친구 방에서 친 판이 없어서 분석할 게 없어요.</b></p>
-      <p class="muted small"><b>로그인하고</b> 친구 방('방 만들기')에서 사람끼리 치면 판마다 쌓여요. 친구 방 판은 티어 · 시즌 순위에는 안 들어가요.</p>`
+      <p class="muted small">친구 방 실력은 <b>12월 9일 밤부터</b>, 친구 방('방 만들기')에 <b>로그인한 사람이 2명 이상 앉아서</b> 친 판만 쌓여요. 관전만 한 판 · AI하고만 친 판 · 그 전에 친 판은 안 들어가요.</p>
+      <p class="muted small">친구 순위의 돈 기록은 따로 모아서 그 전 게임도 들어 있어요. 친구 방 판은 티어 · 시즌 순위에는 안 들어가요.</p>`
     : `<p><b>아직 혼자 연습에서 친 판이 없어서 분석할 게 없어요.</b></p>
       <p class="muted small">혼자 연습 테이블(바로 한 판 · 테이블 고르기)에서 치면 판마다 쌓여요.${me.placement ? ` <b>${me.placement}판</b>을 치면 티어가 정해져요.` : ''}</p>`}
     </div>`, mount);
@@ -2514,10 +2475,10 @@ function fiSkillHTML(r, mode) {
   let skill;
   if (r.member === false) skill = '<p class="muted small fi-none">로그인 안 하고 친 사람이라 실력 기록이 없어요.</p>';
   else if (!sk) skill = `<p class="muted small fi-none">아직 실력 기록이 없어요. 로그인하고 친구 방이나 혼자 연습에서 치면 쌓여요.</p>`;
-  else if (!src) skill = `<p class="muted small fi-none">${fr ? '아직 친구 방에서 친 판이 없어요.' : '아직 혼자 연습에서 친 판이 없어요.'}</p>`;
+  else if (!src) skill = `<p class="muted small fi-none">${fr ? '아직 친구 방에서 친 판이 없어요. 친구 방 실력은 12월 9일 밤부터, 로그인한 사람이 2명 이상 앉아서 친 판만 쌓여요.' : '아직 혼자 연습에서 친 판이 없어요.'}</p>`;
   else {
     const pr = fr ? null : sk.practice;
-    const where = fr ? '친구 방(\'방 만들기\')에서 사람끼리 친 판으로 계산해요.'
+    const where = fr ? '친구 방(\'방 만들기\')에서 사람끼리 친 판으로 계산해요. 판이 적을 땐 점수를 가운데(35점) 쪽으로 당겨요 · 판이 쌓일수록 차이가 커져요.'
       : pr.rank ? `혼자 연습 순위 <b>${fmt(pr.rank.rank)}위</b> (${fmt(pr.rank.of)}명 중)`
         : pr.placement ? `<b>${pr.placement}판</b> 더 치면 티어가 정해져요.` : '혼자 연습 테이블에서 친 판으로 계산해요.';
     skill = `<div class="ana-head">${fr ? `<span class="ana-style ana-fr">${IC('handshake', 'ic-in')}친구 방 실력</span>` : tierBadge(pr.tier)}<b>${src.score}점</b>${src.style ? `<span class="ana-style">${esc(src.style)}</span>` : ''}</div>
@@ -5447,7 +5408,7 @@ function renderTableInner(st, el) {
     return `
       <div class="${cls.join(' ')}" data-id="${p.id}" style="left:${x}%;top:${y}%">
         ${cards}
-        ${p.isDealer && h && h.game !== 'seotda' ? '<div class="dealer-chip" title="딜러 버튼 (이번 판의 선)"><b>D</b></div>' : ''}
+        ${p.isDealer && h && h.game !== 'seotda' ? '<div class="dealer-chip" title="딜러 버튼 (이번 판의 선)"><b><i>D</i></b></div>' : ''}
         <div class="seat-body">
           <div class="seat-av">${avatarHTML(p)}<div class="seat-pos">${pos2.join('')}</div>
             ${p.isTurn ? '<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" data-ring></circle></svg>' : ''}</div>
