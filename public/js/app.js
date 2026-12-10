@@ -1142,6 +1142,13 @@ async function subscribeDaily(btn) {
 function saveCosmetic(items) { if (!items) return; LS.set('chandem:cos', { back: items.back, felt: items.felt }); applyCosmetic(); }
 function applyCosmetic() { const c = LS.get('chandem:cos', {}) || {}; document.body.dataset.back = c.back || 'back-red'; document.body.dataset.felt = c.felt || 'felt-red'; }
 applyCosmetic();
+// 12월 크리스마스 장식 (눈 · 전구 · 로고 산타 모자) — 소리 설정에서 끌 수 있음 (12/10)
+function applyXmas() {
+  const on = sound.isXmas() && !LS.get('chandem:xmasOff', false);
+  document.body.classList.toggle('xmas', on);
+  if (on && !document.querySelector('.xmas-snow')) { const d = document.createElement('div'); d.className = 'xmas-snow'; d.setAttribute('aria-hidden', 'true'); document.body.appendChild(d); }
+}
+applyXmas();
 // ── 미션 · 업적 · 상점 · 명장면 · 초대 창 ──
 function openLife(kind) {
   const me = S.hl && S.hl.me;
@@ -1158,15 +1165,16 @@ function openLife(kind) {
       ${(me.titles || []).length ? `<h3 class="sub-title">칭호</h3><ul class="ana-tips">${me.titles.map((t) => `<li>${IC('crown', 'ic-in')}${esc(t)}</li>`).join('')}</ul>` : ''}`, null, { wide: true });
   } else if (kind === 'shop') {
     const it = me.items;
-    const card = (x) => `<button class="shop-it ${it.owned.includes(x.id) ? 'owned' : ''} ${it[x.kind] === x.id ? 'on' : ''} ${x.lux ? 'lux' : ''}" data-buy="${x.id}" type="button">
+    const card = (x) => `<button class="shop-it ${it.owned.includes(x.id) ? 'owned' : ''} ${it[x.kind] === x.id ? 'on' : ''} ${x.lux ? 'lux' : ''} ${x.season === 'xmas' ? 'xmas' : ''}" data-buy="${x.id}" type="button">
       <span class="shop-prev k-${x.kind}" data-v="${x.id}">${x.kind === 'back' ? '<i class="card card-md card-back"><span class="card-back-mark">찬</span></i>' : '<i></i>'}</span>
-      ${x.lux ? '<em class="shop-lux">고급</em>' : ''}<b>${esc(x.name)}</b><small>${it[x.kind] === x.id ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
+      ${x.lux ? '<em class="shop-lux">고급</em>' : ''}${x.season === 'xmas' ? '<em class="shop-xmas">🎄</em>' : ''}<b>${esc(x.name)}</b><small>${it[x.kind] === x.id ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
     // 운영자(찬) 계정: 전부 무료 (서버가 정함 — it.free)
     openModal('꾸미기 상점', `<p class="muted small">${it.free ? '운영자 계정이라 꾸미기 전부 무료예요 · 누르면 바로 끼워져요' : `칩으로 사면 바로 적용돼요 · 내 칩 <b>${fmt(me.wallet)}</b>`}</p>
+      ${it.shop.some((x) => x.season === 'xmas') ? `<h3 class="sub-title">🎄 크리스마스</h3><div class="shop-grid">${it.shop.filter((x) => x.season === 'xmas').map(card).join('')}</div>` : ''}
       <h3 class="sub-title">고급 카드 뒷면</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'back' && x.lux).map(card).join('')}</div>
       <h3 class="sub-title">고급 테이블</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'felt' && x.lux).map(card).join('')}</div>
-      <h3 class="sub-title">카드 뒷면</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'back' && !x.lux).map(card).join('')}</div>
-      <h3 class="sub-title">테이블 색</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'felt' && !x.lux).map(card).join('')}</div>`, (b) => {
+      <h3 class="sub-title">카드 뒷면</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'back' && !x.lux && !x.season).map(card).join('')}</div>
+      <h3 class="sub-title">테이블 색</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'felt' && !x.lux && !x.season).map(card).join('')}</div>`, (b) => {
       b.querySelectorAll('[data-buy]').forEach((x) => { x.onclick = async () => {
         const item = it.shop.find((y) => y.id === x.dataset.buy);
         if (!it.owned.includes(item.id) && !confirm(`${item.name}을(를) ${fmt(item.price)}칩에 살까요?`)) return;
@@ -1453,7 +1461,7 @@ function renderHoldemLobby() {
   S.hlTab = tab;
   $app.innerHTML = `
   <main class="home game-home hl-lobby hl-v2 mode-${mode}">
-    <div class="top-bar">${HOLDEM_APP ? `${hubAcctHTML()}` : '<button class="btn btn-sm btn-outline" id="to-hub">‹ 게임 선택</button>'}${SHARE_BTN}</div>
+    <div class="top-bar">${HOLDEM_APP ? `${hubAcctHTML()}` : '<button class="btn btn-sm btn-outline" id="to-hub">‹ 게임 선택</button>'}${SHARE_BTN}<i class="xmas-lights" aria-hidden="true"></i></div>
     <div class="hl-pane ${tab === 'home' ? 'on' : ''}" data-pane="home">
       <div class="hl-head"><h1 class="hl-logo"><img src="${GAME_LOGO.holdem}" alt="찬덤 홀덤" draggable="false"></h1>
         <button class="hl-mebar" id="hl-mebar" type="button" data-go-tab="me"><span class="muted small">불러오는 중…</span></button></div>
@@ -4587,6 +4595,10 @@ function openSoundModal() {
     <div class="form">
       <label class="switch"><input type="checkbox" id="snd-mute" ${p.muted ? 'checked' : ''}><span>음소거</span></label>
       <label class="switch"><input type="checkbox" id="snd-voice" ${p.voice ? 'checked' : ''}><span>콜·다이 음성 듣기</span></label>
+      <label class="field"><span>콜·다이 목소리</span>
+        <select class="input" id="snd-pack">${sound.VOICE_PACKS.map((v) => `<option value="${v.id}" ${(p.voicePack || 'basic') === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
+        ${sound.VOICE_PACKS.some((v) => v.id !== 'basic' && !v.files) ? '<small class="muted" style="word-break: keep-all">산타 · 루돌프는 아직 임시 목소리예요</small>' : ''}</label>
+      ${sound.isXmas() ? `<label class="switch"><input type="checkbox" id="snd-xmas" ${LS.get('chandem:xmasOff', false) ? '' : 'checked'}><span>🎄 크리스마스 장식 <small class="muted">(눈 · 전구)</small></span></label>` : ''}
       <label class="switch"><input type="checkbox" id="snd-radio" ${p.radio !== false ? 'checked' : ''}><span>친구 무전 듣기 <small class="muted">(홀덤 · 효과음 음소거와 따로)</small></span></label>
       <label class="switch"><input type="checkbox" id="snd-emote" ${S.emoteOff ? '' : 'checked'}><span>다른 사람 표정 보기 <small class="muted">(그림·소리)</small></span></label>
       <label class="switch"><input type="checkbox" id="snd-odds" ${S.oddsOff ? '' : 'checked'}><span>이길 확률 · 추천 보기 <small class="muted">(홀덤 연습)</small></span></label>
@@ -4597,12 +4609,15 @@ function openSoundModal() {
       <label class="field"><span>배경음악 볼륨 <b id="mvol-val">${Math.round(p.musicVolume * 100)}%</b></span>
         <input type="range" id="snd-mvol" min="0" max="100" value="${Math.round(p.musicVolume * 100)}"></label>
       ${sound.HOLDEM_SONGS.length > 1 ? `<label class="field"><span>홀덤 배경음악 <small class="muted">(돌려 듣기: 곡이 끝나면 다음 곡)</small></span>
-        <select class="input" id="snd-song"><option value="all" ${!p.holdemSong || p.holdemSong === 'all' ? 'selected' : ''}>전체 돌려 듣기</option>${sound.HOLDEM_SONGS.map(([k, t]) => `<option value="${k}" ${p.holdemSong === k ? 'selected' : ''}>${esc(t)}만</option>`).join('')}</select></label>` : ''}
+        <select class="input" id="snd-song"><option value="all" ${!p.holdemSong || p.holdemSong === 'all' ? 'selected' : ''}>전체 돌려 듣기</option>${sound.isXmas() ? `<option value="xmas" ${p.holdemSong === 'xmas' ? 'selected' : ''}>🎄 크리스마스 곡만 돌려 듣기</option>` : ''}${sound.HOLDEM_SONGS.map(([k, t]) => `<option value="${k}" ${p.holdemSong === k ? 'selected' : ''}>${esc(t)}만</option>`).join('')}</select></label>` : ''}
       <button class="btn btn-outline" id="snd-test">소리 들어보기</button>
       <p class="muted small">휴대폰 무음 모드에서는 소리가 나지 않을 수 있어요.</p>
     </div>`, (body) => {
     body.querySelector('#snd-mute').onchange = (e) => { sound.setMuted(e.target.checked); updateSoundIcon(); };
     body.querySelector('#snd-voice').onchange = (e) => sound.setVoice(e.target.checked);
+    body.querySelector('#snd-pack').onchange = (e) => { sound.unlock(); sound.setVoicePack(e.target.value); setTimeout(() => sound.play('v_call'), 120); };
+    const xm = body.querySelector('#snd-xmas');
+    if (xm) xm.onchange = (e) => { LS.set('chandem:xmasOff', !e.target.checked); applyXmas(); };
     body.querySelector('#snd-radio').onchange = (e) => sound.setRadio(e.target.checked);
     body.querySelector('#snd-emote').onchange = (e) => setEmoteOff(!e.target.checked);
     body.querySelector('#snd-odds').onchange = (e) => setOddsOff(!e.target.checked);

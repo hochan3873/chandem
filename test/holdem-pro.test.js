@@ -155,6 +155,22 @@ test('연습 테이블: 지갑에서 바이인 → 상주 플레이어 칩은 �
   } finally { await srv.close(); }
 });
 
+test('크리스마스 꾸미기: 카드 뒷면 · 테이블 둘 다 5만 칩이고 그림 · CSS 가 있다', () => {
+  const fs = require('fs'); const path = require('path');
+  const { SHOP } = require('../server/holdem-pro');
+  const css = fs.readFileSync(path.join(__dirname, '../public/css/style.css'), 'utf8');
+  const xs = SHOP.filter((x) => x.season === 'xmas');
+  assert.deepEqual(xs.map((x) => x.kind).sort(), ['back', 'felt']);
+  for (const it of xs) {
+    assert.equal(it.price, 50000);
+    const key = it.kind === 'back' ? `body[data-back="${it.id}"] .card-back` : `body[data-felt="${it.id}"] .felt::before`;
+    const rule = css.split('\n').find((l) => l.startsWith(key) && l.includes('url('));
+    assert.ok(rule, `${it.id} CSS`);
+    const img = rule.match(/url\('\/(img\/holdem\/cos\/[^']+)'\)/)[1];
+    assert.ok(fs.existsSync(path.join(__dirname, '../public', img)), img);
+  }
+});
+
 test('고급 꾸미기: 그림 파일과 CSS 가 모두 있고 값은 기본보다 비싸다', () => {
   const fs = require('fs'); const path = require('path');
   const { SHOP } = require('../server/holdem-pro');
