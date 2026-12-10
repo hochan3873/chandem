@@ -105,9 +105,10 @@ function avatarPickerHTML() {
 }
 function readAvatar(form) {
   const raw = new FormData(form).get('avatar');
-  if (raw === 'photo') { LS.set('chandem:avatar', 'photo'); return undefined; }
+  if (raw === 'photo') { LS.set('chandem:avatar', 'photo'); pushLook(); return undefined; }
   const v = Number(raw) || 0;
   LS.set('chandem:avatar', v);
+  pushLook();
   return v || undefined;
 }
 function readPhoto(form) {
@@ -296,18 +297,23 @@ const IOS_OTHER = IS_IOS && /CriOS|FxiOS|EdgiOS|OPiOS|Whale/i.test(UA); // 아�
 // 사파리 버전: iOS 26부터 사파리는 주소에 OS 18_6 을 그대로 두고 'Version/26' 만 올린다 → 이걸로 본다
 const SAFARI_VER = (() => { const m = !IOS_OTHER && UA.match(/Version\/(\d+)/); return m ? Number(m[1]) : 0; })();
 // 삼성 인터넷 '다크 모드' 같은 '강제로 어둡게'는 사이트가 막을 수도, 켜졌는지 알아낼 수도 없다 (삼성 개발자 게시판 · 12/10 확인).
-// 그래서 카드 앞면 · 딜러 칩은 늘 '반대 색으로 칠하고 다시 뒤집어' 그린다 (style.css .card-face) → 강제 어둡게여도 흰 카드.
-// 이 창은 그래도 이상할 때, 버튼 · 글씨 색까지 원래대로 보고 싶을 때 설정 바꾸는 법만 알려 준다
+// 크롬의 '웹사이트 어둡게'는 카드 앞면을 '반대 색으로 칠하고 다시 뒤집어' 그리는 방법(style.css .card-face)으로 흰 카드가 되지만,
+// 삼성 인터넷은 그 방법도 무시해서(12/10 다시 깐 앱에서 또 검정) 앞면을 그림으로 넣는다(cards.js faceURL) → 밝은 회색까지만.
+// 이 창은 원래 하얀 카드 · 원래 색으로 보고 싶을 때 설정 바꾸는 법을 알려 준다
 function openColorHelp() {
   openModal('카드가 검게 보이나요?', `<div class="hih">
-    <p class="hih-why">이제 폰이 화면을 강제로 어둡게 바꿔도 <b>카드는 흰색</b>으로 보이게 고쳤어요. 그래도 검게 보이면 앱을 완전히 닫았다가 다시 열어 주세요.</p>
-    <p class="hih-why">버튼 · 글씨 색까지 원래대로 보고 싶으면 ${IS_SAMSUNG ? '<b>삼성 인터넷의 「다크 모드」</b>' : '폰 브라우저의 <b>「웹페이지 어둡게」</b>'} 설정을 한 번만 바꿔 주세요.</p>
-    ${IS_SAMSUNG ? `<div class="hih-way"><b class="hih-tag">방법 1 · 추천</b>
+    ${IS_SAMSUNG
+      ? `<p class="hih-why"><b>삼성 인터넷의 「다크 모드」</b>는 폰이 사이트 색을 강제로 바꿔서, 사이트 쪽에서 막을 수가 없어요. 그래서 카드를 <b>그림</b>으로 넣어 다크 모드에서도 <b>밝은 회색</b>으로는 보이게 했어요.</p>
+    <p class="hih-why">원래 <b>하얀 카드</b>로 보고 싶으면 아래 중 하나만 해 주세요.</p>
+    <div class="hih-way"><b class="hih-tag">방법 1 · 추천</b>
       <ol><li><b>삼성 인터넷</b> 앱을 열어요</li><li>아래 <b>≡ 메뉴 → 설정</b></li><li><b>실험실(Labs)</b> → <b>「웹사이트 다크 테마 사용」</b>을 켜요</li></ol>
       <p class="muted tiny">다크 모드는 그대로 쓰면서 이 게임은 원래 색으로 보여요</p></div>
     <div class="hih-way"><b class="hih-tag">방법 2</b>
-      <ol><li>삼성 인터넷 아래 <b>≡ 메뉴</b>를 눌러요</li><li><b>「다크 모드」</b>를 꺼요 (해 모양 · 라이트 모드)</li></ol></div>`
-    : `<div class="hih-way"><b class="hih-tag">크롬</b>
+      <ol><li>삼성 인터넷 아래 <b>≡ 메뉴</b>를 눌러요</li><li><b>「다크 모드」</b>를 꺼요 (해 모양 · 라이트 모드)</li></ol></div>
+    <div class="hih-way"><b class="hih-tag">방법 3</b>
+      <ol><li>이 앱을 지우고 <b>크롬</b>에서 chandem.onrender.com 을 열어요</li><li>크롬에서 <b>앱 설치</b>를 다시 해요 <small class="muted">크롬은 처음부터 사이트 색을 바꾸지 않아요</small></li></ol></div>`
+      : `<p class="hih-why">폰 브라우저가 화면을 강제로 어둡게 바꾸면 카드 색이 이상해질 수 있어요. 아래 설정을 한 번만 바꿔 주세요.</p>
+    <div class="hih-way"><b class="hih-tag">크롬</b>
       <ol><li>크롬 오른쪽 위 <b>⋮ → 설정 → 테마</b></li><li><b>「웹사이트 어둡게」</b> 체크를 풀어요</li></ol></div>`}
     <p class="muted tiny">바꾼 뒤 이 앱을 완전히 닫았다가 다시 열어 주세요.</p>
     <button class="btn btn-gold btn-lg" data-close type="button">알겠어요</button></div>`);
@@ -850,7 +856,7 @@ async function api(path, body) {
 async function loadMe() {
   if (!S.auth) { S.user = null; return; }
   const r = await api('/me');
-  if (r.ok) { S.user = r.user; return; }
+  if (r.ok) { S.user = r.user; applyLook(); return; }
   if (!r.message) return;
   S.user = null; S.auth = null; LS.del('chandem:auth');
   // 이 기기 계정(자동으로 만든 계정)이면 저장된 아이디·비밀번호로 다시 로그인
@@ -859,6 +865,24 @@ async function loadMe() {
     const l = await api('/login', { username: dev.username, password: dev.password });
     if (l.ok) setAuth(l, { quiet: true });
   }
+}
+// 내 캐릭터 · 내 사진은 계정에도 둔다 — 카톡 안 · 크롬 · 설치한 앱은 폰 저장 칸이 서로 달라서, 같은 아이디여도 그림이 달랐음
+// 로그인하면 계정 것을 이 폰에 받아 쓰고, 계정에 아직 없으면 이 폰 것을 올린다
+function applyLook() {
+  if (!S.user) return;
+  const lk = S.user.stats && S.user.stats.look;
+  if (!lk || !lk.at) { pushLook(); return; }
+  if (lk.photo) LS.set('chandem:photo', lk.photo);
+  LS.set('chandem:avatar', lk.av === 'photo' && lk.photo ? 'photo' : Number(lk.av) || 0);
+}
+function pushLook() {
+  if (!S.auth || !S.user) return;
+  const av = LS.get('chandem:avatar', 0); const photo = LS.get('chandem:photo', '') || '';
+  const lk = (S.user.stats && S.user.stats.look) || null;
+  if (lk && lk.av === av && (lk.photo || '') === photo) return; // 그대로면 안 보냄
+  if (!lk && !av && !photo) return;
+  if (S.user.stats) S.user.stats.look = { av, photo, at: Date.now() };
+  fetch('/api/auth/look', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.auth }, body: JSON.stringify({ av, photo }) }).catch(() => {});
 }
 function logout() {
   // 손님 이름 칸에 이 계정 닉네임이 들어 있으면 비운다 (로그아웃한 뒤 손님 카드 · 닉네임 칸에 계정 이름이 남지 않게)
@@ -872,6 +896,7 @@ function logout() {
 function setAuth(r, { quiet = false } = {}) {
   S.auth = r.token; S.user = r.user;
   LS.set('chandem:auth', r.token);
+  applyLook();
   mergeGuest(r.token); // 손님 이름 칸(chandem:name)은 손님일 때 이름만 (계정 닉네임은 S.user 에서)
   { let nx = null; try { nx = sessionStorage.getItem('chandem:next'); sessionStorage.removeItem('chandem:next'); } catch { /* 무시 */ } if (nx === '/langbang/') { setTimeout(() => { location.href = '/langbang/'; }, 400); return; } if (nx === 'sunggu') { S.sgNext = true; setTimeout(() => { if (S.sgNext && !document.getElementById('rc-code')) goSunggu(); }, 1800); } } // 랑방에서 로그인하러 왔으면 바로 돌아간다
   bindSeatToAccount(quiet);
@@ -1345,7 +1370,9 @@ function openIconNotice() {
     acct = `<div class="icn-warn"><p>로그인하지 않고 쌓은 칩·기록은 <b>이 앱 안에만 있어서</b> 앱을 지우면 없어져요. 지우기 전에 <b>아이디·비밀번호로 가입</b>(또는 로그인)하면 계정으로 옮겨져요.</p>
       <div class="row"><button class="btn btn-gold grow" id="icn-signup" type="button">아이디로 가입</button><button class="btn btn-outline grow" id="icn-login" type="button">로그인</button></div></div>`;
   }
-  const br = IS_SAMSUNG && !ios ? '삼성 인터넷' : '크롬';
+  // 다시 깔 땐 안드로이드도 늘 크롬으로 (삼성 인터넷으로 깔면 다크 모드가 카드 색까지 바꿔서 · 12/10)
+  const br = '크롬';
+  const was = IS_SAMSUNG && !ios ? '삼성 인터넷' : '크롬'; // 손님 칩이 남아 있는 곳
   const steps = ios
     ? `<ol><li>아래 <b>「주소 복사」</b> → <b>사파리</b> 주소창에 붙여 넣어 열어요 <small class="muted">chandem.onrender.com/holdem</small></li>
       <li>사파리 <b>공유</b> 버튼(네모에 위쪽 화살표) → <b>「홈 화면에 추가」</b> → <b>「추가」</b> <small class="muted">iOS 26은 주소창 옆 ⋯ → 공유 · 「웹 앱으로 열기」는 켠 채로</small></li>
@@ -1354,9 +1381,9 @@ function openIconNotice() {
     : `<ol><li>아래 <b>「주소 복사」</b>를 먼저 눌러 두세요</li>
       <li>홈 화면의 찬덤 홀덤 아이콘을 길게 눌러 <b>앱 삭제</b>(「삭제」·「제거」) <small class="muted">「홈 화면에서 삭제」처럼 아이콘만 빼면 안 돼요 · 메뉴가 헷갈리면 설정 → 애플리케이션 → 찬덤 홀덤 → 삭제</small></li>
       <li><b>${br}</b>을 열고 주소창에 붙여 넣어요 <small class="muted">chandem.onrender.com/holdem</small></li>
-      <li>화면 아래 <b>「찬덤 홀덤 앱 설치」</b>의 <b>「설치」</b>를 눌러요 <small class="muted">${IS_SAMSUNG ? '안 되면 아래 ≡ → 「현재 페이지 추가」 → 「홈 화면」' : '안 되면 크롬 ⋮ → 「설치 및 바로가기 만들기」 → 「설치」 → 한 번 더 「설치」'}</small></li></ol>
+      <li>화면 아래 <b>「찬덤 홀덤 앱 설치」</b>의 <b>「설치」</b>를 눌러요 <small class="muted">안 되면 크롬 ⋮ → 「설치 및 바로가기 만들기」 → 「설치」 → 한 번 더 「설치」</small></li></ol>
       <p class="muted tiny">크롬 창에 <b>「앱이 이미 설치되어 있습니다」</b>가 뜨면 폰에 찬덤 홀덤 앱이 아직 남았거나 <b>찬이의 게임월드</b> 앱이 있어서예요 → 설정 → 애플리케이션에서 그 앱을 지우고, 홀덤을 먼저 깐 다음 게임월드를 다시 깔아요</p>
-      <p class="muted tiny">${S.auth ? '칩·기록은 계정에 있어서 그대로예요. 보통 로그인도 그대로고, 풀려 있으면 아이디로 다시 로그인하면 돼요.' : `로그인 안 한 손님 칩은 이 폰 ${br}에 남아서 보통 그대로예요. 걱정되면 지우기 전에 아이디로 가입해 두세요 (칩이 계정으로 옮겨져요).`}</p>`;
+      <p class="muted tiny">${S.auth ? '칩·기록은 계정에 있어서 그대로예요. 보통 로그인도 그대로고, 풀려 있으면 아이디로 다시 로그인하면 돼요.' : (was === br ? `로그인 안 한 손님 칩은 이 폰 ${br}에 남아서 보통 그대로예요. 걱정되면 지우기 전에 아이디로 가입해 두세요 (칩이 계정으로 옮겨져요).` : `로그인 안 한 손님 칩은 <b>${was}</b> 안에만 있어서 크롬으로 깔면 안 보여요. <b>지우기 전에 아이디로 가입</b>해 두세요 (칩이 계정으로 옮겨져요).`)}</p>`;
   openModal('홀덤 아이콘이 바뀌었어요', `<div class="icn">
     <div class="icn-top"><img src="/img/holdem-icon-192.png?v=2" alt="새 찬덤 홀덤 아이콘" width="72" height="72">
       <p><b>찬덤 홀덤 아이콘이 이 그림으로 바뀌었어요!</b> 홈 화면 아이콘이 아직 <b>예전 그림</b>이면 앱을 한 번 다시 설치해 주세요. 이미 이 그림이면 그대로 두면 돼요.</p></div>

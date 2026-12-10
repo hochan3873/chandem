@@ -44,6 +44,54 @@ export function cardName(code) {
  * code: "As" | "??"(뒷면) | null(빈 자리)
  * opts: { size: 'sm'|'md'|'lg', anim: bool, highlight: bool, dim: bool, delay: ms }
  */
+// 삼성 인터넷(삼성 인터넷으로 설치한 앱 포함)의 '다크 모드'는 화면을 그리는 순간 글자·바탕 색을 바꿔 버린다.
+// 사이트가 막을 수도, 켜졌는지 알아챌 수도 없고 아래 '반대 색 + 다시 뒤집기'(.card-face)도 무시해서 카드가 검게 나왔음 (사장님 12/10 '다시 깔았는데 까매졌어')
+// 그림(img)은 뒤집지 않고 조금 어둡게만 하므로 → 삼성 인터넷에서는 카드 앞면을 그림(PNG)으로 그려 넣는다 (다크 모드면 밝은 회색 카드 · 아니면 흰 카드)
+// 시험용: localStorage 'chandem:cardImg' = '1' 이면 어느 브라우저든 그림 · '0' 이면 끔
+const UA = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+let faceImg = /SamsungBrowser/i.test(UA);
+try { const f = localStorage.getItem('chandem:cardImg'); if (f === '1') faceImg = true; else if (f === '0') faceImg = false; } catch { /* 무시 */ }
+const FW = 210, FH = 294; // 큰 카드(68px)도 폰에서 또렷하게 (3배 화면)
+const FACE_FONT = '"Pretendard Variable", Pretendard, "Noto Sans KR", system-ui, sans-serif';
+const faceCache = new Map();
+try { if (typeof document !== 'undefined' && document.fonts) document.fonts.addEventListener('loadingdone', () => faceCache.clear()); } catch { /* 무시 */ }
+function faceURL(r, s, small) {
+  const key = r + s.sym + (small ? 's' : '');
+  const hit = faceCache.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas'); c.width = FW; c.height = FH;
+  const g = c.getContext('2d');
+  if (!g) return '';
+  g.fillStyle = '#fff';
+  g.beginPath();
+  if (g.roundRect) g.roundRect(1, 1, FW - 2, FH - 2, FW * 0.12); else g.rect(1, 1, FW - 2, FH - 2);
+  g.fill();
+  g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.16)'; g.stroke();
+  g.fillStyle = s.color === 'red' ? '#d0101f' : '#111';
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  // 크기 · 자리는 style.css 의 .card-corner · .card-pip 과 같게 (아주 작은 카드 card-xs 는 글씨를 더 크게)
+  const rs = small ? 0.46 : 0.38, ss = small ? 0.38 : 0.28, ps = small ? 0.54 : 0.62;
+  const sym = s.sym + '︎'; // 무늬가 그림 글자(이모지)로 바뀌지 않게
+  const ink = (t, px) => { g.font = `800 ${Math.round(px)}px ${FACE_FONT}`; const m = g.measureText(t); return { m, w: m.actualBoundingBoxLeft + m.actualBoundingBoxRight, h: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent }; };
+  try { if ('letterSpacing' in g) g.letterSpacing = `${(-0.04 * FW * rs).toFixed(1)}px`; } catch { /* 무시 */ }
+  const R = ink(r, FW * rs);
+  const top = FH * 0.07, x0 = FW * 0.09;
+  const colW = R.w;
+  g.fillText(r, x0 + R.m.actualBoundingBoxLeft, top + R.m.actualBoundingBoxAscent);
+  try { if ('letterSpacing' in g) g.letterSpacing = '0px'; } catch { /* 무시 */ }
+  const S1 = ink(sym, FW * ss);
+  const cx = x0 + colW / 2;
+  g.fillText(sym, cx - S1.w / 2 + S1.m.actualBoundingBoxLeft, top + R.h + FH * 0.035 + S1.m.actualBoundingBoxAscent);
+  const P = ink(sym, FW * ps);
+  g.fillText(sym, FW * 0.92 - P.w + P.m.actualBoundingBoxLeft, FH * 0.93 - P.m.actualBoundingBoxDescent);
+  let u = '';
+  try { u = c.toDataURL('image/png'); } catch { u = ''; }
+  // 그림 글자(약 1만 자)를 화면 그릴 때마다 넣지 않게 짧은 주소(blob:)로 바꿔 둔다
+  try { const b = atob(u.split(',')[1]); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); u = URL.createObjectURL(new Blob([a], { type: 'image/png' })); } catch { /* 긴 주소 그대로 */ }
+  if (u) faceCache.set(key, u);
+  return u;
+}
+
 export function cardHTML(code, opts = {}) {
   const size = opts.size || 'md';
   const cls = ['card', `card-${size}`];
@@ -61,6 +109,10 @@ export function cardHTML(code, opts = {}) {
   const s = SUIT[code[1]];
   const r = rankLabel(code[0]);
   cls.push(`suit-${s.color}`, `suit-${code[1]}`);
+  if (faceImg && typeof document !== 'undefined') {
+    const src = faceURL(r, s, size === 'xs');
+    if (src) return `<span class="${cls.join(' ')} card-pic"${style} role="img" aria-label="${s.name} ${r}"><img class="card-img" src="${src}" alt="" draggable="false"></span>`;
+  }
   // 앞면은 반대 색으로 칠한 판(card-face)에 담고 CSS 로 다시 뒤집는다 → 폰이 화면을 '강제로 어둡게' 해도 흰 카드 (style.css .card-face)
   return `<span class="${cls.join(' ')}"${style} role="img" aria-label="${s.name} ${r}">`
     + `<span class="card-face"><span class="card-corner"><b>${r}</b><i>${s.sym}</i></span>`
