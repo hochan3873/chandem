@@ -1355,7 +1355,6 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
   }
   function router(express) {
     const r = express.Router();
-    r.use(express.json({ limit: '4kb' }));
     const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
     const wrap = (fn) => async (req, res) => {
       try { res.json({ ok: true, ...(await fn(req)) }); }
@@ -1364,6 +1363,9 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
         else { console.error('[accounts]', e); res.status(500).json({ ok: false, message: '잠시 후 다시 해 주세요' }); }
       }
     };
+    // 내 사진(128px JPEG · 보통 5~10KB)은 4KB 를 넘어서 따로 받는다 — 12/10 i: 4KB 에 막혀 사진이 계정에 안 올라가 PC · 다른 앱에서 기본 그림이 보였음
+    r.post('/look', express.json({ limit: '96kb' }), wrap(async (req) => setLook(String(req.headers.authorization || '').replace(/^Bearer /, ''), req.body)));
+    r.use(express.json({ limit: '4kb' }));
     r.post('/signup', wrap(async (req) => { if (limited(ipOf(req))) throw new AuthError('잠시 후 다시 해 주세요'); return signup(req.body || {}); }));
     r.post('/login', wrap(async (req) => { if (limited(ipOf(req))) throw new AuthError('시도가 너무 많아요. 1분 뒤에 다시 해 주세요'); return login(req.body || {}); }));
     r.get('/me', wrap(async (req) => {
@@ -1371,7 +1373,6 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
       if (!u) throw new AuthError('다시 로그인해 주세요');
       return { user: u };
     }));
-    r.post('/look', wrap(async (req) => setLook(String(req.headers.authorization || '').replace(/^Bearer /, ''), req.body)));
     r.get('/profile/:username', wrap(async (req) => { const u = await profile(req.params.username); if (!u) throw new AuthError('없는 사용자예요'); return { user: u }; }));
     r.get('/ranking/omok', wrap(async () => ({ ranking: await ranking(50) })));
     return r;

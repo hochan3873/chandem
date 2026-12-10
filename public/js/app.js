@@ -175,8 +175,10 @@ function siteUrl() {
   return base;
 }
 
-function inviteUrl(code) {
-  return `${siteUrl()}/r/${code}`;
+// 홀덤 방은 /holdem/r/코드 — 홀덤 앱 범위라 찬덤 홀덤 앱 · 홀덤 로딩 화면으로 열림 (12/10 i: /r/ 이면 게임월드 앱으로 열렸음)
+function inviteUrl(code, g) {
+  if (g === undefined) g = S.state ? gameOf(S.state) : HOLDEM_APP ? 'holdem' : '';
+  return `${siteUrl()}${g === 'holdem' ? '/holdem' : ''}/r/${code}`;
 }
 
 // 링크 공유: 휴대폰은 공유 시트, 안 되면 복사
@@ -217,8 +219,8 @@ function shareRoomPick(code, g) {
     if (ev.target === box || (b && b.dataset.sp === 'x')) { box.remove(); return; }
     if (!b) return;
     box.remove();
-    if (b.dataset.sp === 'join') shareLink(inviteUrl(code), '찬이의 게임월드 초대', `찬이의 게임월드 ${gname} 방 ${code}에 들어와!`);
-    else if (b.dataset.sp === 'watch') shareLink(`${inviteUrl(code)}?watch=1`, '찬이의 게임월드 관전', `${gname} 방 ${code} 구경하러 와!`);
+    if (b.dataset.sp === 'join') shareLink(inviteUrl(code, g), g === 'holdem' ? '찬덤 홀덤 초대' : '찬이의 게임월드 초대', `찬이의 게임월드 ${gname} 방 ${code}에 들어와!`);
+    else if (b.dataset.sp === 'watch') shareLink(`${inviteUrl(code, g)}?watch=1`, '찬이의 게임월드 관전', `${gname} 방 ${code} 구경하러 와!`);
     else shareLink(gameLink(g), GAME_SHARE[g][0], GAME_SHARE[g][1]);
   });
   document.body.appendChild(box);
@@ -1304,6 +1306,8 @@ async function loadHoldemLobby() {
   S.hl = r;
   if (meBox) meBox.innerHTML = hlMeHTML(r.me);
   if (tb) tb.innerHTML = hlTablesHTML(r.tables, r.me);
+  const tw = document.getElementById('hl-twallet');
+  if (tw) tw.innerHTML = `<span class="chip-icon"></span><b>${fmt(r.me.wallet)}</b><small>내 칩</small>${r.me.canRefill ? `<button class="btn btn-sm btn-gold" id="hl-refill2" type="button">충전 ${r.me.refillsLeft}/3</button>` : ''}`;
   if (rb) rb.innerHTML = hlRankHTML(rk);
   const pd = document.getElementById('hl-podium'); if (pd) pd.innerHTML = hlPodiumHTML(rk, r.me);
   const pds = document.getElementById('pd-sub'); if (pds && rk && rk.ok && rk.season && rk.season.top && rk.season.top.length) { const [, mo] = rk.season.id.split('-'); pds.innerHTML = `${seasonDday(rk.season.endsAt)}${Number(mo)}월 시즌 · ${left(rk.season.endsAt - Date.now())} 남음`; }
@@ -1323,8 +1327,7 @@ async function loadHoldemLobby() {
   bindRankTabs(rk);
   // 다시보기 링크로 들어왔으면 바로 열기
   try { const rp = new URLSearchParams(location.search).get('replay'); if (rp && !S.replayOpened) { S.replayOpened = true; openReplay(rp); } } catch { /* 무시 */ }
-  const rf = document.getElementById('hl-refill');
-  if (rf) rf.onclick = async () => { rf.disabled = true; const x = await hApi('/refill'); if (x.ok) { toast(`기본금으로 충전했어요 (+${fmt(x.me.added)})`, 'ok'); sound.play('collect'); } else toast(x.message, 'error'); loadHoldemLobby(); };
+  document.querySelectorAll('#hl-refill, #hl-refill2').forEach((rf) => { rf.onclick = async () => { rf.disabled = true; const x = await hApi('/refill'); if (x.ok) { toast(`기본금으로 충전했어요 (+${fmt(x.me.added)})`, 'ok'); sound.play('collect'); } else toast(x.message, 'error'); loadHoldemLobby(); }; });
   const an = document.getElementById('hl-ana');
   if (an) an.onclick = () => openAnalysis(r.me);
   const lg = document.getElementById('hl-login');
@@ -1485,7 +1488,7 @@ function renderHoldemLobby() {
       <p class="hl-tip1">${IC('bulb', 'ic-in')}<span>${esc(todayTip())}</span></p>
     </div>
     <div class="hl-pane ${tab === 'tables' ? 'on' : ''}" data-pane="tables">
-      <section class="panel"><div class="sec-head"><h2 class="sec-title">혼자 연습 테이블</h2></div><p class="muted small hl-tsub">귀여운 상주 플레이어(AI)들과 · 내 칩으로</p><div class="hl-tables" id="hl-tables"><p class="muted small">불러오는 중…</p></div></section>
+      <section class="panel"><div class="sec-head"><h2 class="sec-title">혼자 연습 테이블</h2></div><div class="hl-wallet hl-twallet" id="hl-twallet"><span class="chip-icon"></span><b>-</b><small>내 칩</small></div><p class="muted small hl-tsub">귀여운 상주 플레이어(AI)들과 · 내 칩으로</p><div class="hl-tables" id="hl-tables"><p class="muted small">불러오는 중…</p></div></section>
       <section class="panel"><div class="sec-head"><h2 class="sec-title">상주 플레이어</h2><small class="muted">옆으로 밀어 보기</small></div>${residentsHTML()}</section>
       <button class="btn btn-outline hl-wide" data-practice type="button">${IC('medal', 'ic-in')}토너먼트 연습 (혼자)</button>
     </div>
@@ -3250,6 +3253,8 @@ function animateIn(soft) {
   animateIn.t = setTimeout(() => $app.classList.remove(cls), 400);
 }
 function render() {
+  // 찬덤 홀덤 앱엔 게임월드 첫 화면이 없음 — 방에서 나오기 · 처음 화면으로 · 뒤로가 모두 홀덤 로비로 (12/10 i)
+  if (HOLDEM_APP && S.view === 'home') { S.view = 'gamehome'; S.game = 'holdem'; }
   const vkey = S.view === 'room' ? 'room:' + (S.state ? S.state.room.phase : '-') : S.view;
   if (vkey !== S.lastVKey) { const first = !S.lastVKey || S.lastVKey === 'boot'; S.lastVKey = vkey; if (!first || vkey !== 'home') animateIn(S.view === 'room'); }
   if (S.view !== 'room') S.gameMounted = false;
@@ -5303,9 +5308,23 @@ function toggleBBView() {
   if (!st || !document.getElementById('g-table')) return;
   renderBanner(st); renderTable(st); S.actionSig = ''; renderActions(st); tickTimers();
 }
+// PC(넓은 화면 + 마우스) 홀덤: 테이블 크기에 맞춰 자리 · 카드 · 베팅 금액 크기 배율(--ts) — CSS 의 같은 조건 블록이 씀 (12/10 i)
+const PC_TABLE_MQ = matchMedia('(min-width: 1100px) and (min-height: 600px) and (pointer: fine)');
+function fitTableScale() {
+  const t = document.getElementById('g-table');
+  const g = t && t.closest('.game');
+  if (!g) return;
+  if (!PC_TABLE_MQ.matches || g.dataset.orient !== 'land') { g.style.removeProperty('--ts'); return; }
+  const w = t.clientWidth, h = t.clientHeight;
+  if (!w || !h) return;
+  const ts = Math.max(1, Math.min(2.2, Math.min(w / 720, h / 440)));
+  g.style.setProperty('--ts', ts.toFixed(3));
+}
 function renderTable(st) {
   holdActionsHeight(st);
   const el = document.getElementById('g-table');
+  if (el && !el._tsRo && window.ResizeObserver) { el._tsRo = new ResizeObserver(fitTableScale); el._tsRo.observe(el); }
+  fitTableScale();
   const betsBefore = snapBets();
   try { renderTableInner(st, el); } finally { requestAnimationFrame(() => tableMotion(st, betsBefore)); }
 }
@@ -5588,32 +5607,46 @@ function placeBets(el) {
   }
 }
 
-// 세로·가로 모두: 양옆 윗자리(이름·칩·카드)나 그 베팅 칩이 바닥 카드를 덮으면 → 가운데(바닥 카드·팟)를 그만큼 아래로 내린다 (내 자리는 안 덮게)
+// 세로·가로 모두: 양옆 윗자리(이름·칩·카드)나 그 베팅 칩이 바닥 카드를 덮으면 → 가운데(바닥 카드·팟)를 그만큼 아래로 내린다
+//  (12/10 폰 토너먼트 6명: 아래 양옆 자리까지 '막힌다'고 쳐서 못 내리고 왼쪽 위 이름표가 첫 카드를 가리던 것 →
+//   아래 자리는 가운데 내용(카드·팟·안내 글씨)과 실제로 가로로 겹칠 때만 막는 것으로 침 · 그래도 다 못 내리면 카드를 이름표 위로)
 function fitBoard(el) {
   const tc = el.querySelector('.table-center');
   const bd = tc && tc.querySelector('.board');
   if (!bd) return;
-  tc.style.marginTop = '';
-  const B = bd.getBoundingClientRect(); const C = tc.getBoundingClientRect();
+  tc.style.marginTop = ''; tc.classList.remove('tc-over');
+  const B = bd.getBoundingClientRect();
   const seats = [...el.querySelectorAll('.seat:not(.seat-empty)')];
   if (!seats.length) return;
   const mid = (B.top + B.bottom) / 2;
-  let need = 0; let floor = Infinity;
+  const across = (a, b) => a.right > b.left + 2 && a.left < b.right - 2; // 가로로 겹치나
+  let need = 0; const below = [];
   for (const s of seats) {
     const sb = s.querySelector('.seat-body'); if (!sb) continue;
     const r0 = sb.getBoundingClientRect();
-    if (r0.top > mid) { const cx = (r0.left + r0.right) / 2; if (cx > B.left && cx < B.right) floor = Math.min(floor, r0.top); continue; } // 가운데 아래 자리(나): 여기까지 내려갈 수 있음 (양옆 자리는 상관없음)
     const parts = [...s.children, el.querySelector(`.bet[data-id="${s.dataset.id}"]`)].filter(Boolean);
+    if (r0.top > mid) { parts.forEach((c) => { const r = c.getBoundingClientRect(); if (r.width) below.push(r); }); continue; } // 가운데보다 아래 자리: 여기까지는 내려갈 수 있음
+    // 이름표 밑 꼬리표 줄('차례 19초' · '폴드' 등)이 비어 있으면 한 줄 있다고 치고 잰다 → 차례가 돌 때마다 바닥 카드가 오르내리지 않게
+    const tg = sb.querySelector('.seat-tags');
+    const extra = tg && !tg.children.length ? 16 * (r0.height / (sb.offsetHeight || r0.height || 1)) : 0;
     for (const c of parts) {
       const r = c.getBoundingClientRect();
-      if (!r.width || r.right <= B.left + 2 || r.left >= B.right - 2) continue;
-      if (r.bottom > B.top) need = Math.max(need, r.bottom - B.top + 6);
+      if (!r.width || !across(r, B)) continue;
+      const bot = r.bottom + (c === sb ? extra : 0);
+      if (bot > B.top) need = Math.max(need, bot - B.top + 6);
     }
   }
   if (!need) return;
-  const room = (Number.isFinite(floor) ? floor : el.getBoundingClientRect().bottom) - 6 - C.bottom;
+  const C = tc.getBoundingClientRect();
+  let room = el.getBoundingClientRect().bottom - 6 - C.bottom;
+  for (const c of tc.children) { // 카드 · 팟 · 안내 글씨 줄마다: 바로 밑에서 가로로 겹치는 자리까지
+    if (c.classList.contains('result')) continue; // 판 결과 상자는 잠깐 떠 있는 것이라 빼고 잼 (결과 때 카드가 튀어 오르지 않게)
+    const r = c.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    for (const q of below) if (q.top > r.top && across(q, r)) room = Math.min(room, q.top - 4 - r.bottom);
+  }
   const dy = Math.max(0, Math.min(need, room));
   if (dy) tc.style.marginTop = Math.round(dy) + 'px';
+  if (dy < need - 3) tc.classList.add('tc-over'); // 끝까지 못 내리면 바닥 카드를 이름표보다 앞에 (카드가 먼저 보이게)
 }
 
 // 펠트 위 안내: 'NL 홀덤 · 블라인드 10/20 (앤티 20)' + 토너먼트면 '다음 20/40 · 4:31 후'
@@ -6853,6 +6886,11 @@ function handleBack() {
   }
   const raise = document.getElementById('raise-cancel');
   if (raise) { raise.click(); stay(); return; }
+  // 홀덤 로비: 테이블 · 순위 · 내 정보 탭에서 뒤로 → 홈 탭 (바로 게임월드나 종료로 가지 않게)
+  if ((S.view === 'gamehome' || S.view === 'home') && S.hlTab && S.hlTab !== 'home') {
+    const t = $app.querySelector('#hl-tabs [data-tab="home"]');
+    if (t) { t.click(); stay(); return; }
+  }
   switch (S.view) {
     case 'room':
       if (S.state) openExitMenu(); else toHome();
@@ -6866,6 +6904,7 @@ function handleBack() {
       break;
     }
     case 'home': askExit(); break; // 확인 창이 떠 있는 동안에도 보호 (또 뒤로 → 종료)
+    case 'gamehome': if (HOLDEM_APP) askExit(); else toHome(); break; // 홀덤 앱: 로비가 첫 화면 → 종료 확인
     case 'boot': break;
     default: toHome(); // gamehome · admin · join · message
   }
