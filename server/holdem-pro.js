@@ -107,6 +107,9 @@ const SHOP = [
   { id: 'felt-cloud', kind: 'felt', name: '주홍 구름 비단', price: 220000, lux: true },
   { id: 'felt-galaxy', kind: 'felt', name: '은하수', price: 250000, lux: true },
   { id: 'felt-marble', kind: 'felt', name: '카라라 대리석', price: 300000, lux: true },
+  // 크리스마스 (12/10) — 5만 칩
+  { id: 'back-xmas', kind: 'back', name: '크리스마스 트리', price: 50000, season: 'xmas' },
+  { id: 'felt-xmas', kind: 'felt', name: '크리스마스 체크', price: 50000, season: 'xmas' },
 ];
 const REFER_REWARD = 5000; const REFER_MAX = 20;
 // 정기 토너먼트: 매일 밤 9시(한국 시간) · 10분 전부터 등록 · 상금은 지갑으로

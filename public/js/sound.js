@@ -9,7 +9,7 @@ const buffers = {};
 let manifest = null;
 
 const prefs = (() => {
-  const base = { muted: false, volume: 0.7, voice: true, music: true, musicVolume: 0.35, friendLoud: false, holdemSong: 'all', radio: true };
+  const base = { muted: false, volume: 0.7, voice: true, voicePack: 'basic', music: true, musicVolume: 0.35, friendLoud: false, holdemSong: 'all', radio: true };
   try { return { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
   catch { return base; }
 })();
@@ -128,7 +128,15 @@ class Song {
 function release(a) { if (!a) return; try { a.pause(); } catch {} if (a.destroy) a.destroy(); }
 
 // 홀덤은 여러 곡을 돌려 튼다 (곡이 끝나면 다음 곡) · 소리 설정에서 한 곡만 고를 수도 있다
+// 12월(한국 시간)엔 크리스마스 캐럴 느낌 연주곡 3곡이 맨 앞에 붙는다 — 저작권 끝난 옛 캐럴 멜로디를 새로 편곡한 연주만 (가사 없음)
+export const isXmas = () => new Date(Date.now() + 9 * 3600e3).getUTCMonth() === 11;
+const XMAS_SONGS = [
+  ['bgm_xmas1', '🎄 Jingle Swing · 크리스마스 스윙'],
+  ['bgm_xmas2', '🎄 Deck the Felt · 캐럴 메들리'],
+  ['bgm_xmas3', '🎄 Silent Table · 조용한 캐럴 라운지'],
+];
 export const HOLDEM_SONGS = [
+  ...(isXmas() ? XMAS_SONGS : []),
   ['bgm_holdem2', 'Velvet Ante · 딥하우스'],
   ['bgm_holdem3', 'Sunset High Stakes · 아프로 하우스'],
   ['bgm_holdem4', 'Aces on the Felt · 누디스코'],
@@ -136,7 +144,19 @@ export const HOLDEM_SONGS = [
   ['bgm_holdem', '카지노 재즈 (원래 곡)'],
 ];
 const PLAYLIST = { bgm_holdem: HOLDEM_SONGS.map((x) => x[0]) };
-let songIdx = Math.floor(Math.random() * 3); // 들어올 때마다 새 곡 중 하나부터
+const XMAS_KEYS = isXmas() ? XMAS_SONGS.map((x) => x[0]) : [];
+let songIdx = Math.floor(Math.random() * 3); // 들어올 때마다 맨 앞 세 곡 중 하나부터 (12월엔 캐럴부터)
+// ── 목소리 고르기 (12/10): 기본 · 산타 할아버지 · 산타 걸 · 루돌프 ──
+// 진짜 녹음(ElevenLabs)을 /sounds/voice/<팩>/<이름>.mp3 로 넣고 files: true 로 바꾸면 그 파일을 쓴다.
+// 그전까지는 기본 목소리의 높낮이(재생 빠르기)만 바꿔 흉내 낸다.
+export const VOICE_PACKS = [
+  { id: 'basic', name: '기본 목소리', rate: 1 },
+  { id: 'santa', name: '🎅 산타 할아버지', rate: 0.8, files: false },
+  { id: 'santagirl', name: '🤶 산타 걸', rate: 1.16, files: false },
+  { id: 'rudolph', name: '🦌 루돌프', rate: 1.38, files: false, bell: true },
+];
+const curPack = () => VOICE_PACKS.find((x) => x.id === prefs.voicePack) || VOICE_PACKS[0];
+export function setVoicePack(id) { prefs.voicePack = VOICE_PACKS.some((x) => x.id === id) ? id : 'basic'; save(); }
 export function setSong(k) { prefs.holdemSong = k || 'all'; save(); if (track === 'bgm_holdem') restartTrack(); }
 export function currentSong() { return bgm && bgmTrack === 'bgm_holdem' ? curSong : null; }
 let curSong = null;
@@ -144,6 +164,7 @@ function pickSong(name) {
   const list = PLAYLIST[name];
   if (!list || list.length < 2) return { file: name, loop: true };
   const want = prefs.holdemSong;
+  if (want === 'xmas' && XMAS_KEYS.length) return { file: XMAS_KEYS[songIdx % XMAS_KEYS.length], loop: false }; // 캐럴만 돌려 듣기
   if (want && want !== 'all' && list.includes(want)) return { file: want, loop: true };
   return { file: list[songIdx % list.length], loop: false };
 }
@@ -596,11 +617,29 @@ export async function play(name, gain = 1) {
   if ((name.startsWith('v_') || name.startsWith('e_')) && !voiceOK()) return;
   if (COMBO[name]) { COMBO[name](gain); return; }
   if (SFX[name] && await playSfx(name, gain)) return;
+  if (name.startsWith('v_') && await playPack(name, gain)) return;
   if (!manifest) await loadManifest();
   const buf = await loadBuffer(name);
   if (buf) { playBuffer(buf, gain); return; }
   if (SYNTH[name]) SYNTH[name]();
   else if (TTS[name]) speak(TTS[name]);
+}
+
+// 고른 목소리로 콜·다이 등을 말한다 (기본이면 false → 원래 파일)
+async function playPack(name, gain) {
+  const pk = curPack();
+  if (pk.id === 'basic') return false;
+  if (pk.files) { const b = await fileBuffer(`voice/${pk.id}/${name}.mp3`); if (b) { playSample(b, gain, 1); return true; } }
+  if (!manifest) await loadManifest();
+  const b = await loadBuffer(name);
+  if (!b) return false;
+  playSample(b, gain, pk.rate);
+  if (pk.bell) sleighBell(b.duration / pk.rate);
+  return true;
+}
+// 루돌프: 말끝에 작은 썰매 방울 '찰랑'
+function sleighBell(at = 0) {
+  [0, 0.07, 0.13, 0.2].forEach((d, i) => { tone(2350 + (i % 2) * 380, 0.22, { type: 'triangle', gain: 0.05, at: at + d }); tone(3520 + (i % 2) * 300, 0.12, { type: 'sine', gain: 0.025, at: at + d }); });
 }
 
 /** 게임 기록 한 줄 → 소리 */
