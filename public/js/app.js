@@ -848,6 +848,12 @@ if (!LS.get('chandem:nameV2', false)) {
   if (g0 && g0.id && LS.get('chandem:guestMerged:' + g0.id, false)) LS.del('chandem:name');
   LS.set('chandem:nameV2', true);
 }
+// 12/10 h: 그 전엔 로그아웃해도 계정 사진 · 캐릭터가 이 기기에 남았다 — 로그아웃한 채로 열었고 이 기기에서 로그인한 적이 있으면 한 번 기본 캐릭터로
+if (!LS.get('chandem:lookV2', false)) {
+  let was = false; try { for (let i = 0; i < localStorage.length; i++) if (String(localStorage.key(i)).startsWith('chandem:guestMerged:')) { was = true; break; } } catch { /* 무시 */ }
+  if (!S.auth && was) { LS.del('chandem:photo'); LS.set('chandem:avatar', 0); }
+  LS.set('chandem:lookV2', true);
+}
 S.user = null;
 async function api(path, body) {
   const opt = body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { headers: S.auth ? { authorization: 'Bearer ' + S.auth } : {} };
@@ -888,12 +894,20 @@ function logout() {
   // 손님 이름 칸에 이 계정 닉네임이 들어 있으면 비운다 (로그아웃한 뒤 손님 카드 · 닉네임 칸에 계정 이름이 남지 않게)
   const nick = S.user && S.user.nickname; const ln = LS.get('chandem:name', '');
   if (nick && ln && String(ln).replace(/ \(\d+\)$/, '') === nick) LS.del('chandem:name');
+  // 12/10 h: 캐릭터 · 사진은 계정 것(stats.look) — 로그아웃하면 손님 때 그림으로 되돌린다 (사장님 "사진은 그대로네 로그아웃을 해도")
+  if (S.user) {
+    const g = LS.get('chandem:guestLook', null); LS.del('chandem:guestLook');
+    if (g && g.photo) LS.set('chandem:photo', g.photo); else LS.del('chandem:photo');
+    LS.set('chandem:avatar', g && g.av === 'photo' && g.photo ? 'photo' : Number(g && g.av) || 0);
+  }
   S.auth = null; S.user = null; S.checkin = null; S.hl = null;
   LS.del('chandem:auth');
   closeModal();
   render();
 }
 function setAuth(r, { quiet = false } = {}) {
+  // 손님으로 있다가 로그인하면 손님 때 그림을 따로 둔다 (로그아웃하면 되돌림 · 계정 그림이 손님 카드에 남지 않게)
+  if (!quiet && !S.user && !LS.get('chandem:auth', null)) LS.set('chandem:guestLook', { av: LS.get('chandem:avatar', 0), photo: LS.get('chandem:photo', '') || '' });
   S.auth = r.token; S.user = r.user;
   LS.set('chandem:auth', r.token);
   applyLook();
@@ -1001,12 +1015,14 @@ function hlMeHTML(me) {
   // 친구 방 실력 (12/09 밤): 로그인하고 '방 만들기'에서 사람끼리 친 판 — 티어 · 시즌 순위와 따로 쌓인다 (me.friend)
   const fs = me.friend && me.friend.stats;
   const frTxt = !S.auth ? '로그인하면 친구 방 실력이 쌓여요' : fs && fs.hands > 0 ? `친구 방 ${fmt(fs.hands)}판 · 판 승률 ${fs.winRate}%${me.friend.style ? ` · ${esc(me.friend.style)}` : ''}` : '친구 방에서 친 판이 아직 없어요';
+  // 12/10 h: 계정이 둘이면(크롬 · 설치한 앱이 서로 다른 아이디로 로그인) 닉네임만 봐선 헷갈려서 — 내 로그인 아이디를 작게 (나만 보는 화면)
+  const uid = S.user && S.user.username ? `<small class="hl-uid">아이디 ${esc(S.user.username)}</small>` : '';
   return `<div class="hl-me-top">
       <button class="hl-av-edit" type="button" data-av-edit aria-label="캐릭터 · 사진 바꾸기"><img class="hl-av" src="${myAvatarSrc()}" alt=""><i>바꾸기</i></button>
-      <div class="hl-who" data-only="fr"><b>${name}</b><span class="hl-fr-tag">${IC('handshake', 'ic-in')}친구 방</span>
+      <div class="hl-who" data-only="fr"><b>${name}</b><span class="hl-fr-tag">${IC('handshake', 'ic-in')}친구 방</span>${uid}
         <span class="hl-sub">${frTxt}</span></div>
       <div class="hl-who" data-only="ai"><b>${name}</b>${tierBadge(ev.tier)}${ev.tier ? `<small class="hl-score">${ev.score}점</small>` : ''}
-        ${(me.titles || []).length ? `<span class="hl-title">${IC('crown', 'ic-in')}${esc(me.titles[me.titles.length - 1])}</span>` : ''}
+        ${(me.titles || []).length ? `<span class="hl-title">${IC('crown', 'ic-in')}${esc(me.titles[me.titles.length - 1])}</span>` : ''}${uid}
         <span class="hl-sub">${ev.placement ? `배치까지 ${ev.placement}판` : `${ev.rank ? `전체 ${fmt(ev.rank.rank)}위 · ` : ''}${fmt(ev.stats.hands)}판 · 승률 ${ev.stats.winRate}%`}${ev.style ? ` · ${esc(ev.style)}` : ''}</span>${recentDots(me.recent)}</div>
       <button class="hl-ana" id="hl-ana" type="button">실력<br>분석</button>
     </div>

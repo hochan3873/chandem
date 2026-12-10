@@ -1845,6 +1845,7 @@ body[data-theme="holdem"] .game-home .gh-shade, body[data-theme="holdem"] .game-
 .hl-who > b { font-size: 1.15rem; color: #fff; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-score { color: #ffe8a8; font-weight: 800; }
 .hl-sub { flex-basis: 100%; font-size: .76rem; color: rgba(255, 230, 200, .75); }
+.hl-uid { flex-basis: 100%; font-size: .72rem; color: rgba(255, 230, 200, .6); letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-ana { flex: none; width: 54px; height: 54px; border-radius: 14px; border: 1px solid rgba(255, 220, 150, .4); background: linear-gradient(180deg, rgba(80, 30, 20, .9), rgba(30, 10, 8, .95)); color: #ffe8a8; font: 800 .74rem/1.15 var(--font); cursor: pointer; }
 .hl-wallet { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; background: rgba(0, 0, 0, .38); border: 1px solid rgba(255, 220, 150, .22); }
 .hl-wallet b { font-size: 1.5rem; color: #ffe08a; font-variant-numeric: tabular-nums; }
