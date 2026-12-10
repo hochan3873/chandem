@@ -857,6 +857,11 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   });
   app.get(['/r/:code', '/holdem/r/:code'], (req, res) => {
     const r = rooms.get(String(req.params.code).toUpperCase());
+    // 예전에 보낸 /r/코드 홀덤 방 링크 → /holdem/r/코드 (홀덤 앱 · 홀덤 로딩 화면으로 열리게, 12/10 i)
+    if (r && r.host && !req.path.startsWith('/holdem/') && (r.settings.game || 'holdem') === 'holdem') {
+      const q = req.originalUrl.indexOf('?');
+      return res.redirect(302, `/holdem/r/${r.code}${q >= 0 ? req.originalUrl.slice(q) : ''}`);
+    }
     let html = req.path.startsWith('/holdem/') ? holdemHtml(indexHtml) : indexHtml;
     if (r && r.host) {
       const s = r.settings;
@@ -868,7 +873,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         .replace(/(<meta property="og:title" content=")[^"]*/, `$1${escHtml(title)}`)
         .replace(/(<meta property="og:description" content=")[^"]*/, `$1${escHtml(desc)}`)
         // 카카오톡은 og:url 을 기준으로 미리보기를 저장하므로 방마다 자기 주소를, 사진은 그 게임 그림을 (홀덤은 토너먼트 · 일반 따로)
-        .replace(/(<meta property="og:url" content=")[^"]*/, `$1${escHtml(`${base}/r/${r.code}`)}`)
+        .replace(/(<meta property="og:url" content=")[^"]*/, `$1${escHtml(`${base}${game === 'holdem' ? '/holdem' : ''}/r/${r.code}`)}`)
         .replace(/(<meta property="og:image" content=")[^"]*/, `$1${escHtml(`${base}/img/${img}`)}`);
     }
     res.type('html').send(html);

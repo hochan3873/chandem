@@ -388,6 +388,8 @@ body.has-install-bar #app { padding-bottom: 80px; }
 /* 바닥 카드(플랍·턴·리버)는 1.5배 크게: 폰에서도 한눈에 (친구 피드백) */
 .board .card-md { --w: min(58px, 14.6vw); }
 .table-center:has(.board .card-md) { top: 45.5%; }
+/* 양옆 윗자리 이름표 때문에 바닥 카드를 끝까지 못 내렸을 때: 카드를 이름표보다 앞에 (12/10 폰 토너먼트) */
+.table-center.tc-over { z-index: 4; }
 .board .card-md .card-corner b { font-size: calc(var(--w) * .4); }
 @media (min-width: 700px) { .board .card-md { --w: 80px; } }
 .pot { display: inline-flex; align-items: center; gap: 6px; background: rgba(0, 0, 0, .45); padding: 4px 12px; border-radius: 99px; font-size: .85rem; border: 1px solid rgba(201, 164, 92, .35); }
@@ -2958,3 +2960,59 @@ body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .act2-odds { p
 .my-hand-lbl .my-odds { font-style: normal; color: #ffe9a8; font-variant-numeric: tabular-nums; }
 .tut-odds { display: flex; flex-direction: column; gap: 6px; }
 .tx-good { color: #4cd07d; } .tx-meh { color: #ffd166; } .tx-bad { color: #ff7a6b; }
+/* 12/10 i: 테이블 탭에도 내 칩 */
+.hl-twallet { margin: 2px 0 8px; }
+.hl-twallet b { font-size: 1.25rem; }
+/* ═══ 12/10 i: PC(넓은 화면 + 마우스) 홀덤 — 사장님 「채팅 안 내리고 할 수 있게 콜·다이·베팅 버튼을 왼쪽 게임 쪽에」 「화면 크기에 맞춰 카드·블라인드·베팅 금액」
+   왼쪽: 테이블 + 그 아래 가로로 넓은 버튼 줄 / 오른쪽: 위에서 아래까지 채팅 · 자리·카드·베팅 크기는 테이블 크기 배율(--ts, app.js fitTableScale) ═══ */
+@media (min-width: 1100px) and (min-height: 600px) and (pointer: fine) {
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .g-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 22vw, 400px); grid-template-rows: minmax(0, 1fr) auto; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .g-side { display: contents; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .table-wrap { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .g-me.me-tools { grid-column: 2; grid-row: 1 / 3; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr) auto; gap: 0 6px; align-content: stretch; min-height: 0 !important; padding: 8px 10px max(10px, env(safe-area-inset-bottom)) 8px; border-left: 1px solid rgba(255, 220, 150, .1); background: rgba(0, 0, 0, .18); }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .g-me.me-tools > * { grid-row: 3; margin-top: 8px; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .g-me.me-tools > .me-spec2 { grid-row: 1; grid-column: 1 / -1; margin: 0 0 8px; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .g-me.me-tools > .chat-mini { grid-row: 2; grid-column: 1 / -1; margin: 0; min-height: 0; max-height: none; height: auto; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .g-actions { grid-column: 1; grid-row: 2; width: min(100%, 1100px); justify-self: center; box-sizing: border-box; padding: 2px 20px 12px; }
+  /* 내 차례: 왼쪽(시간 · 확률 · 금액) | 오른쪽(폴드 · 콜 · 레이즈 큰 버튼) */
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: repeat(4, auto); column-gap: 20px; row-gap: 0; align-items: center; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2 > * { grid-column: 1; margin-bottom: 6px; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2 > .act2-row { grid-column: 2; grid-row: 1 / 5; align-self: stretch; margin: 0; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2 .ab { height: auto; min-height: 84px; border-radius: 16px; font-size: 1.55rem; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2 .ab small { font-size: 1.05rem; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .pre-row { max-width: 760px; margin-left: auto; margin-right: auto; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .wait-line { font-size: 1rem; text-align: center; }
+  /* 자리 · 카드 · 베팅 금액 · 팟 · 블라인드 표시: 테이블 크기에 맞춰 */
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat { transform: translate(-50%, -50%) scale(var(--ts, 1.45)); }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat-me { transform: translate(-50%, -50%) scale(calc(var(--ts, 1.45) * 1.08)); }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .board .card-md { --w: calc(58px * var(--ts, 1.45)); }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .table-center { gap: calc(6px * var(--ts, 1.45)); }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .stage-lbl { font-size: calc(.7rem * var(--ts, 1.45)); }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .pot { font-size: calc(.85rem * var(--ts, 1.45)); padding: .3em .95em; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .pot b { font-size: 1.18em; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .pot b small { font-size: .72em; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .pot .pot-chip { width: 1.6em; height: 1.6em; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .pot-note { font-size: .73em; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .side-pots { font-size: calc(.7rem * var(--ts, 1.45)); }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .felt-info { font-size: calc(.72rem * var(--ts, 1.45)); }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .felt-info small, body.in-room[data-theme="holdem"] .game[data-orient="land"] .felt-info .fi-next { font-size: .89em; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .felt-info .fi-stage { font-size: 1.32em; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .table-blinds { font-size: calc(1.05rem * var(--ts, 1.45)); }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .bet { font-size: calc(.7rem * var(--ts, 1.45)); padding: .14em .7em .14em .28em; gap: .3em; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .bet small { font-size: .8em; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .bet .chip-icon { width: 1.4em; height: 1.4em; }
+  /* 오른쪽 칸: 채팅이 위에서 아래까지 · 도구 버튼은 아래 한 줄로 넓게 */
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .g-me.me-tools { align-items: stretch; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .g-me.me-tools > .tool-btn { width: auto; height: 50px; }
+  /* 버튼 줄 왼쪽(시간 · 확률 · 금액)도 PC 글씨 크기로 */
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2-turn { font-size: 1.1rem; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2-left { font-size: .95rem; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2-odds { font-size: .98rem; padding: 6px 12px; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2 .sz { font-size: 1rem; padding: 8px 2px; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2 .sz small { font-size: .82rem; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2-sizes-lite .sl-step { font-size: 1.4rem; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2-slide { font-size: .85rem; }
+}
+@media (min-width: 1100px) and (min-height: 600px) and (pointer: fine) {
+  body.in-room[data-theme="holdem"]:has(.game[data-orient="land"]) .chat-sheet { width: clamp(300px, 22vw, 400px); }
+}
