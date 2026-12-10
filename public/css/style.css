@@ -225,6 +225,9 @@ input[type=range] { width: 100%; accent-color: var(--gold); height: 32px; }
 }
 .suit-black > .card-face { color: #eee; }
 .suit-red > .card-face { color: #2fefe0; }
+/* 삼성 인터넷은 위 방법도 무시해서(12/10 다시 깐 앱에서 또 검정) 앞면을 그림으로 넣는다 (cards.js faceURL) */
+.card-pic { background: transparent; }
+.card-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: inherit; pointer-events: none; -webkit-user-drag: none; user-select: none; }
 .card-deal { animation: deal .42s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes deal {
   from { transform: translateY(-40px) rotate(-12deg) scale(.6); opacity: 0; }

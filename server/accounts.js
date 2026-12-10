@@ -436,6 +436,20 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     return stats;
   }
 
+  // 내 캐릭터 · 내 사진: 계정에 같이 둔다 (카톡 안 · 크롬 · 설치한 앱은 폰 저장 칸이 서로 달라서, 같은 아이디여도 그림이 달랐음)
+  const LOOK_PHOTO_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+  async function setLook(token, body) {
+    const id = verifyToken(token);
+    if (!id) throw new AuthError('다시 로그인해 주세요');
+    await ready;
+    const b = body || {};
+    const av = b.av === 'photo' ? 'photo' : Math.max(0, Math.min(99, Math.floor(Number(b.av) || 0)));
+    const photo = typeof b.photo === 'string' && b.photo.length <= 60000 && LOOK_PHOTO_RE.test(b.photo) ? b.photo : '';
+    const look = { av: av === 'photo' && !photo ? 0 : av, photo, at: Date.now() };
+    await serial(() => update(id, (st) => { st.look = look; }));
+    return { look };
+  }
+
   /** 홀덤·섯다 한 판: players [{userId, delta, won, handName, handRank}] */
   function recordHand(game, players, pot, { practice = false } = {}) {
     return serial(async () => {
@@ -1357,6 +1371,7 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
       if (!u) throw new AuthError('다시 로그인해 주세요');
       return { user: u };
     }));
+    r.post('/look', wrap(async (req) => setLook(String(req.headers.authorization || '').replace(/^Bearer /, ''), req.body)));
     r.get('/profile/:username', wrap(async (req) => { const u = await profile(req.params.username); if (!u) throw new AuthError('없는 사용자예요'); return { user: u }; }));
     r.get('/ranking/omok', wrap(async () => ({ ranking: await ranking(50) })));
     return r;
