@@ -2905,7 +2905,87 @@ document.addEventListener('click', (e) => {
   const pid = el.dataset.id || el.dataset.pid;
   const p = S.state.players.find((x) => x.id === pid);
   const canKick = p && S.state.me && S.state.room.hostId === S.state.me.id && p.id !== S.state.me.id;
-  RK.openPlayerCard({ game: gameOf(S.state), code: S.state.room.code, pid, name: p && p.name, extra: (hostCrown(p, S.state) ? `<div class="pc-host">${hostCrown(p, S.state, 'in')}이 방의 방장이에요</div>` : '') + (p ? roomStatsHTML(p, S.state) : '') + (canKick ? `<div class="pc-kick"><button class="btn btn-sm btn-outline danger" type="button" data-kick="${esc(p.id)}">방에서 내보내기${p.isBot || p.connected ? '' : ' · 연결 끊김'}</button></div>` : '') });
+  RK.openPlayerCard({ game: gameOf(S.state), code: S.state.room.code, pid, name: p && p.name, extra: (hostCrown(p, S.state) ? `<div class="pc-host">${hostCrown(p, S.state, 'in')}이 방의 방장이에요</div>` : '') + noteBoxHTML(p, S.state) + (p ? roomStatsHTML(p, S.state) : '') + (canKick ? `<div class="pc-kick"><button class="btn btn-sm btn-outline danger" type="button" data-kick="${esc(p.id)}">방에서 내보내기${p.isBot || p.connected ? '' : ' · 연결 끊김'}</button></div>` : '')  }).then(syncNoteBox);
+});
+
+// ── 상대 메모 · 색깔 표시 (12/11 e — 「상대 누르고 메모하는 거랑 색깔 표시하는 거」, 포커 사이트의 플레이어 노트처럼) ──
+// 나만 본다 · 로그인하면 계정에 저장(폰 · PC 같음, server/player-notes.js) · 로그인 안 했으면 이 기기에만
+// 계정이 있는 상대는 서버가 주는 열쇠(nk · 닉네임을 바꿔도 따라감), 손님 · 봇은 이름으로 기억
+const NOTE_COLORS = [['r', '빨강', '#ef4444'], ['o', '주황', '#f97316'], ['y', '노랑', '#facc15'], ['g', '초록', '#22c55e'], ['s', '하늘', '#38bdf8'], ['b', '파랑', '#3b82f6'], ['p', '보라', '#a855f7'], ['k', '분홍', '#ec4899']];
+const noteHex = (c) => (NOTE_COLORS.find((x) => x[0] === c) || [])[2] || '';
+const noteKeyOf = (p) => (p ? p.nk || 'n:' + String(p.name || '').slice(0, 24) : '');
+const NOTE_PEN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 12.8l.7-3 6.6-6.6 2.3 2.3-6.6 6.6z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+// S.notesMode: 'local' (이 기기) · 'server' (계정) · 'loading' (계정 메모를 불러오는 중 — 그 사이 고친 것은 S.notesDirty 에 모았다가 합침)
+function ensureNotes() {
+  const who = S.auth || '';
+  if (S.notesFor === who || (S.notesWho === who && S.notesRetryAt && Date.now() < S.notesRetryAt)) return;
+  if (S.notesWho !== who) { S.notes = {}; S.notesDirty = null; S.notesWho = who; } // 처음 · 다른 계정 · 로그아웃: 앞사람 메모를 지움
+  S.notesFor = who; S.notesRetryAt = 0;
+  const local = () => { S.notesMode = 'local'; S.notes = { ...(LS.get('chandem:pnotes', {}) || {}), ...(S.notesDirty || {}) }; if (S.notesDirty) LS.set('chandem:pnotes', S.notes); S.notesDirty = null; };
+  if (!who) { local(); return; }
+  S.notesMode = 'loading';
+  hApi('/notes', null).then((r) => {
+    if (S.notesFor !== who) return;
+    if (r && r.ok && r.login) {
+      const dirty = S.notesDirty || {};
+      S.notesMode = 'server'; S.notes = { ...(r.notes || {}), ...dirty }; S.notesDirty = null;
+      for (const [k, v] of Object.entries(dirty)) hApi('/note', { k, c: v.c, m: v.m, n: v.n });
+      for (const k of Object.keys(dirty)) if (!dirty[k].c && !String(dirty[k].m || '').trim()) delete S.notes[k];
+    } else if (r && r.ok) local();
+    else { S.notesFor = '\u0000'; S.notesRetryAt = Date.now() + 30000; return; } // 서버에 못 닿음 → 30초 뒤 다시 (그 사이 고친 것은 모아 둠)
+    if (S.view === 'room' && S.state) render();
+  });
+}
+function noteOf(p) { ensureNotes(); return (S.notes && S.notes[noteKeyOf(p)]) || null; }
+function noteBoxHTML(p, st) {
+  if (!p || gameOf(st) === 'omok' || (st.me && p.id === st.me.id)) return '';
+  const k = noteKeyOf(p); const n = noteOf(p) || {};
+  return `<div class="pnote" data-pnote="${esc(k)}" data-pname="${esc(p.name)}">
+    <div class="pnote-head"><b>내 메모</b><small>나만 보여요${S.notesMode === 'local' ? ' · 이 기기에만 저장' : ''}</small></div>
+    <div class="pnote-colors" role="group" aria-label="색깔 표시">${NOTE_COLORS.map(([id, nm, hex]) => `<button type="button" class="pnote-c ${n.c === id ? 'on' : ''}" data-pnote-c="${id}" style="--nc:${hex}" title="${nm}" aria-label="${nm}" aria-pressed="${n.c === id}"></button>`).join('')}<button type="button" class="pnote-c pnote-none ${n.c ? '' : 'on'}" data-pnote-c="" aria-pressed="${!n.c}">없음</button></div>
+    <textarea class="pnote-memo" maxlength="200" rows="2" placeholder="예: 블러핑 자주 함 · 큰 패만 레이즈">${esc(n.m || '')}</textarea>
+    <small class="pnote-hint">색 뜻은 마음대로 정하면 돼요 (예: 빨강 = 조심, 초록 = 쉬운 상대) · 저절로 저장${p.nk || p.isBot ? '' : ' · 손님은 이름으로 기억해요'}</small>
+  </div>`;
+}
+/** 선수 카드가 기록을 불러와 다시 그려진 뒤: 그 사이 쓴 메모 · 고른 색을 다시 채움 */
+function syncNoteBox() {
+  const box = document.querySelector('#modal-root [data-pnote]');
+  if (!box || !S.notes) return;
+  const n = S.notes[box.dataset.pnote] || {};
+  box.querySelectorAll('[data-pnote-c]').forEach((x) => { const on = x.dataset.pnoteC === (n.c || ''); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+  const ta = box.querySelector('.pnote-memo');
+  if (ta && document.activeElement !== ta) ta.value = n.m || '';
+}
+let noteTimer = null;
+function saveNote(box, now) {
+  ensureNotes();
+  if (!S.notes) S.notes = {};
+  const k = box.dataset.pnote; const name = box.dataset.pname || '';
+  const on = box.querySelector('.pnote-c.on'); const ta = box.querySelector('.pnote-memo');
+  const c = on ? on.dataset.pnoteC || '' : ''; const m = ta ? ta.value.slice(0, 200) : '';
+  const v = { c, m, n: name, at: Date.now() };
+  if (!c && !m.trim()) delete S.notes[k]; else S.notes[k] = v;
+  if (S.notesMode === 'loading') (S.notesDirty = S.notesDirty || {})[k] = v; // 계정 메모를 아직 못 불러왔으면 불러온 뒤에 합쳐 저장
+  clearTimeout(noteTimer);
+  const send = () => {
+    noteTimer = null;
+    if (S.view === 'room' && S.state) render(); // 자리 색 · 메모 표시
+    if (S.notesMode === 'server') hApi('/note', { k, c, m, n: name }).then((r) => { if (!r || !r.ok) toast((r && r.message) || '메모를 저장하지 못했어요', 'error'); });
+    else if (S.notesMode === 'local') LS.set('chandem:pnotes', S.notes);
+  };
+  if (now) send(); else noteTimer = setTimeout(send, 700);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-pnote-c]');
+  const box = b && b.closest('[data-pnote]');
+  if (!box) return;
+  box.querySelectorAll('[data-pnote-c]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+  saveNote(box, true);
+});
+document.addEventListener('input', (e) => {
+  const ta = e.target.closest && e.target.closest('.pnote-memo');
+  const box = ta && ta.closest('[data-pnote]');
+  if (box) saveNote(box, false);
 });
 
 function roomStatsHTML(p, st) {
@@ -5553,6 +5633,8 @@ function renderTableInner(st, el) {
     if (!p.connected) cls.push('seat-offline');
     if (y < 30) cls.push('seat-top');
     if (x > 60) cls.push('seat-right'); // 오른쪽 자리는 카드를 안쪽(왼쪽)에
+    const nt = isMe ? null : noteOf(p); // 내 메모 · 색깔 표시 (나만 보임)
+    if (nt && nt.c) cls.push('has-pnote');
     let cards = '';
     if (isMe && h && h.game !== 'seotda' && p.cards && p.cards[0] !== '??') {
       const mine = result && result.hands && result.hands[p.id];
@@ -5597,13 +5679,13 @@ function renderTableInner(st, el) {
       return `<div class="bet" data-id="${p.id}" data-amt="${p.bet}" style="left:${bx2}%;top:${by}%" title="${esc(p.name)} 이번 라운드 베팅"><span class="chip-icon sm"></span><small>${(p.lastAction && p.lastAction !== 'check' && p.lastAction !== 'fold' && ACTION_TEXT[p.lastAction]) || (p.isBB ? 'BB' : p.isSB ? 'SB' : '베팅')}</small><b>${amtOf(st, p.bet)}</b></div>`;
     })() : '';
     return `
-      <div class="${cls.join(' ')}" data-id="${p.id}" style="left:${x}%;top:${y}%">
+      <div class="${cls.join(' ')}" data-id="${p.id}" style="left:${x}%;top:${y}%${nt && nt.c ? `;--nc:${noteHex(nt.c)}` : ''}">
         ${cards}
         ${p.isDealer && h && h.game !== 'seotda' ? '<div class="dealer-chip" title="딜러 버튼 (이번 판의 선)"><b><i>D</i></b></div>' : ''}
-        <div class="seat-body">
+        <div class="seat-body"${nt && nt.m ? ` title="${esc('내 메모: ' + nt.m)}"` : ''}>
           <div class="seat-av">${avatarHTML(p)}${hostCrown(p, st)}<div class="seat-pos">${pos2.join('')}</div>
             ${p.isTurn ? '<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" data-ring></circle></svg>' : ''}</div>
-          <div class="seat-name">${P.masterBadge(p.master, true)}${esc(p.name)}</div>
+          <div class="seat-name">${nt && nt.m ? `<i class="pnote-mark" style="--nc:${noteHex(nt.c) || '#64748b'}">${NOTE_PEN}</i>` : ''}${P.masterBadge(p.master, true)}${esc(p.name)}</div>
           <div class="seat-stack"><span class="chip-icon sm"></span>${amtOf(st, p.stack)}</div>
           <div class="seat-tags">${tags.join('')}</div>
         </div>

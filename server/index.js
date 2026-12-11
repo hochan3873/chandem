@@ -14,6 +14,7 @@ const { createWonDaily } = require('./won-daily');
 const { createWonHistory } = require('./won-history');
 const { createTourneyHistory } = require('./tourney-history');
 const { createCashHistory, friendBoard } = require('./cash-history');
+const { createPlayerNotes } = require('./player-notes');
 const { createAdmin } = require('./admin');
 const { createRankings } = require('./rankings');
 const { createSunggu } = require('./sunggu');
@@ -55,6 +56,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   const tourneyHistory = createTourneyHistory({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // 친구 일반 게임 기록: '방 만들기'로 만든 일반 게임이 끝날 때마다 정산표(넣은 칩 · 가지고 나간 칩 · 리바인) → 친구 순위 · 승률 (server/cash-history.js)
   const cashHistory = createCashHistory({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
+  // 상대 메모 · 색깔 표시: 쓴 사람만 봄 · 로그인한 사람은 계정마다 저장 (server/player-notes.js)
+  const playerNotes = createPlayerNotes({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // ── 찬덤 홀덤 정기 토너먼트: 매일 밤 9시(한국 시간) · 10분 전에 방이 열리고 알림 · 9시에 자동 시작 ──
   const KST = 9 * 3600e3;
   function dailyTimes(t = now()) {
@@ -693,6 +696,18 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       const seated = []; // 아직 칩을 들고 앉아 있는 방 (나가면 돌려 적힘)
       for (const x of rooms.values()) { const c = x.seatedChips ? x.seatedChips(id.user.id) : null; if (c) seated.push(c); }
       return { login: true, cap: WON_DAILY, used, left: Math.max(0, WON_DAILY - used), seated };
+    }));
+    // 상대 메모 · 색깔 표시 (나만 보는 것 · 로그인한 사람만 서버에 저장 · 손님은 그 기기에만)
+    r.get('/notes', wrap(async (req) => {
+      const id = await who(req);
+      if (!id.user) return { login: false };
+      return { login: true, notes: await playerNotes.list(id.user.id) };
+    }));
+    r.post('/note', wrap(async (req) => {
+      const id = await who(req);
+      if (!id.user) throw new Error('로그인한 다음에 저장할 수 있어요');
+      const b = req.body || {};
+      return { note: await playerNotes.save(id.user.id, { k: b.k, c: b.c, m: b.m, n: b.n }) };
     }));
     app.use('/api/holdem', r);
   }
