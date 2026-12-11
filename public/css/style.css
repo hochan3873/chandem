@@ -3114,3 +3114,46 @@ body.xmas .hl-head .hl-logo::after { content: ''; position: absolute; left: -8%;
 .chat-mini .cm-feed.cm-street { color: rgba(170, 220, 255, .62); }
 .chat-mini .cm-feed.cm-allin { color: rgba(255, 150, 130, .75); }
 .chat-mini .cm-sep { display: block; height: 1px; margin: 4px 0 2px; background: rgba(255, 220, 150, .14); flex: none; }
+
+/* ═══ 12/11 e: 아이폰 설치 앱 — 사장님 친구 「세로면 밑에가 잘리고 돌리면 위에가 잘린데」
+   세로: 위 막대(☰ · 방 정보 · 버튼)가 상태 막대(시계 · 배터리) 밑에 숨던 것 (.top2 의 위 여백이 안전 영역 여백을 덮어씀)
+   가로: 다이내믹 아일랜드 · 둥근 모서리에 테이블 끝 · 자리가 가리던 것, 홈 막대 쪽 내 카드가 잘리던 것,
+         「마지막 N판」 띠가 있으면 내 차례 버튼(폴드 · 체크 · 베팅)이 화면 아래로 밀려 안 보이던 것 ═══ */
+.game:not([data-orient="land"]) .g-top.top2 { padding-top: max(6px, calc(var(--sat) + 2px)); }
+.game[data-orient="land"] { box-sizing: border-box; padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+/* 가로 아이폰: 테이블 아래 끝(내 카드)이 홈 막대에 덮이지 않게 */
+body.in-room[data-theme="holdem"] .game[data-orient="land"] .table { bottom: max(2px, calc(env(safe-area-inset-bottom, 0px) - 6px)); }
+/* 차례 줄: 「남은 시 / 간 15초」처럼 낱말 가운데서 줄이 바뀌던 것 */
+.pre-btn { word-break: keep-all; }
+.wait-line { word-break: keep-all; }
+.wait-line [data-deadline-text] { white-space: nowrap; }
+/* 가로 폰(키 작은 화면): 아래 칸은 버튼 영역이 먼저 — 채팅 칸이 줄어들고, 내 차례엔 도구 줄 · 채팅을 숨겨 버튼이 늘 보이게 (세로와 같게) */
+@media (max-height: 560px) {
+  .game[data-orient="land"] .g-banner .banner { padding: 3px 10px; font-size: .76rem; border-radius: 8px; }
+  .game[data-orient="land"] .g-banner { gap: 3px; }
+  .game[data-orient="land"] .g-side { width: clamp(250px, 31vw, 400px); }
+  .game[data-orient="land"] .g-actions { flex: none; }
+  .game[data-orient="land"] .g-me.me-tools { flex: 1 1 0; overflow: hidden; }
+  .game[data-orient="land"] .chat-mini { min-height: 0; }
+  .game[data-orient="land"].act-mine #g-me { display: none; }
+  .game[data-orient="land"].act-mine .g-side { justify-content: flex-end; }
+  .game[data-orient="land"] .wait-line { padding: 6px 6px; font-size: .84rem; }
+  .game[data-orient="land"] .pre-btn { font-size: .82rem; padding-left: 4px; padding-right: 4px; }
+}
+/* ═══ 12/11 e: 상대 메모 · 색깔 표시 (상대를 누르면 나오는 선수 카드 · 나만 보임) ═══ */
+.pnote { margin: 8px 0 10px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); text-align: left; }
+.pnote-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 8px; }
+.pnote-head b { font-size: .92rem; }
+.pnote-head small { color: var(--muted); font-size: .74rem; word-break: keep-all; }
+.pnote-colors { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-bottom: 8px; }
+.pnote-c { width: 28px; height: 28px; border-radius: 50%; background: var(--nc); border: 2px solid rgba(255,255,255,.25); padding: 0; cursor: pointer; flex: none; transition: transform .12s; }
+.pnote-c.on { border-color: #fff; box-shadow: 0 0 0 2px var(--nc), 0 0 10px var(--nc); transform: scale(1.1); }
+.pnote-c.pnote-none { width: auto; border-radius: 14px; padding: 0 10px; background: transparent; color: inherit; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.pnote-c.pnote-none.on { background: rgba(255,255,255,.16); box-shadow: none; transform: none; }
+.pnote-memo { display: block; width: 100%; box-sizing: border-box; min-height: 58px; resize: vertical; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 16px; line-height: 1.4; background: rgba(0,0,0,.28); color: inherit; border: 1px solid rgba(255,255,255,.16); }
+.pnote-memo::placeholder { color: rgba(255,255,255,.35); }
+.pnote-hint { display: block; margin-top: 6px; color: var(--muted); font-size: .72rem; line-height: 1.4; word-break: keep-all; }
+/* 자리: 내가 고른 색 테두리 · 메모가 있으면 이름 앞에 작은 연필 (얼굴 둘레엔 딜러 칩 · SB/BB · 왕관이 있어 겹침) */
+.seat.has-pnote .seat-av .avatar { outline: 3px solid var(--nc); outline-offset: 1px; }
+.seat-name .pnote-mark { display: inline-grid; place-items: center; width: 13px; height: 13px; margin-right: 3px; border-radius: 50%; background: var(--nc); vertical-align: -2px; box-shadow: 0 0 0 1px rgba(255,255,255,.7); }
+.seat-name .pnote-mark svg { width: 8px; height: 8px; display: block; }

@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const { Hand, IllegalAction } = require('./engine/hand');
 const bot = require('./bot');
+const { noteKey } = require('./player-notes');
 const { SeotdaHand, bestPair } = require('./games/seotda');
 const { OmokGame, omokAI } = require('./games/omok');
 
@@ -2374,6 +2375,7 @@ class Room {
         isBot: !!p.isBot,
         photo: p.photo ? p.photoV : 0,
         member: !!p.userId,
+        nk: p.userId ? noteKey(p.userId) : null, // 상대 메모 열쇠 (계정 번호를 섞은 글자 · 닉네임을 바꿔도 메모가 따라감)
         memberNext: !!p.pendingUserId, // 방 안에서 로그인 → 다음 판부터 기록
         master: !!p.isMaster,
         seatRequest: !!p.seatRequest,
