@@ -198,6 +198,10 @@ export function openSettings() {
       <label class="set-slider"><span>배경음악 크기 <b id="st-mv">${Math.round(p.musicVolume * 100)}%</b></span><input type="range" id="st-mvol" min="0" max="100" value="${Math.round(p.musicVolume * 100)}"></label>
       ${sw('st-sfx', !p.muted, '효과음 · 음성')}
       <label class="set-slider"><span>효과음 크기 <b id="st-sv">${Math.round(p.volume * 100)}%</b></span><input type="range" id="st-svol" min="0" max="100" value="${Math.round(p.volume * 100)}"></label>
+      <label class="set-slider set-pick"><span>콜 · 다이 목소리 <small>고르면 한 번 들려줘요</small></span>
+        <select class="input" id="st-pack">${C.sound.VOICE_PACKS.map((v) => `<option value="${v.id}" ${(p.voicePack || 'basic') === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+      <label class="set-slider set-pick"><span>배경음악 곡 <small>${C.sound.isXmas() ? '12월엔 캐럴만 나와요 · 평소 곡도 고를 수 있어요' : '홀덤 화면'}</small></span>
+        <select class="input" id="st-song">${C.sound.songChoices().map(([k, t]) => `<option value="${k}" ${C.sound.songChoice() === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
     </section>
     <section class="set-group"><h3>화면 · 알림</h3>
       ${sw('st-vib', s.vibrate, '진동', '내 차례가 오면 살짝 진동')}
@@ -220,6 +224,8 @@ export function openSettings() {
     $('st-sfx').onchange = (e) => { C.sound.setMuted(!e.target.checked); if (e.target.checked) { C.sound.unlock(); C.sound.play('chips'); } };
     $('st-svol').oninput = (e) => { C.sound.setVolume(e.target.value / 100); $('st-sv').textContent = e.target.value + '%'; };
     $('st-svol').onchange = () => { C.sound.unlock(); C.sound.play('chips'); };
+    $('st-pack').onchange = (e) => { C.sound.unlock(); C.sound.setVoicePack(e.target.value); if (!C.sound.getPrefs().voice) C.sound.setVoice(true); setTimeout(() => C.sound.play('v_call'), 150); };
+    $('st-song').onchange = (e) => { C.sound.unlock(); C.sound.setSong(e.target.value); };
     $('st-vib').onchange = (e) => { settings.set('vibrate', e.target.checked); if (e.target.checked) settings.vibrate(40); };
     $('st-pop').onchange = (e) => settings.set('popups', e.target.checked);
     $('st-rm').onchange = (e) => settings.set('reduceMotion', e.target.checked);
@@ -681,7 +687,7 @@ async function adFeedback() {
         <small class="muted">${f.nickname ? `${esc(f.nickname)} @${esc(f.username)}` : '손님'} · ${fmtDate(f.createdAt)}</small></div>
       <p>${para(f.text)}</p>
       <div class="row">${f.category === 'pwreset' && f.username && !f.done ? `<button class="btn btn-sm btn-gold" data-temppw="${esc(f.username)}" data-fid="${esc(f.id)}" data-nick="${esc(f.nickname || '')}">임시 비밀번호 발급</button>` : ''}
-        <button class="btn btn-sm btn-outline" data-done="${esc(f.id)}" data-v="${f.done ? '0' : '1'}">${f.done ? '↩ 다시 열기' : '처리 완료'}</button>
+        <button class="btn btn-sm btn-outline" data-done="${esc(f.id)}" data-v="${f.done ? '0' : '1'}">${f.done ? '다시 열기' : '처리 완료'}</button>
         ${f.username ? `<button class="btn btn-sm btn-ghost" data-user="${esc(f.username)}">유저 보기</button>` : ''}
         <button class="btn btn-sm btn-ghost danger" data-del="${esc(f.id)}">삭제</button></div></div>`).join('') || '<div class="empty-note"><p>아직 받은 건의가 없어요</p></div>'}</div>`;
   body.querySelectorAll('[data-done]').forEach((b) => { b.onclick = async () => { if (!failed(await admin.post(`/feedback/${encodeURIComponent(b.dataset.done)}/done`, { done: b.dataset.v === '1' }))) { adFeedback(); loadOverview(); } }; });

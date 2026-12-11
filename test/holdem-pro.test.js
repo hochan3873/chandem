@@ -63,6 +63,19 @@ test('친구 방 실력: 판이 적어도 사람마다 점수가 벌어진다 (1
   assert.equal(evaluate(emptyStats(), { prior: 40 }).score, 35, '0판이면 가운데');
 });
 
+test('운영자(찬) 계정도 티어 순위 · 시즌 순위에 나온다 (12/11 사장님 「운영자도 순위에 넣어줘」)', () => {
+  let t = Date.now();
+  const pro = createHoldemPro({ now: () => t });
+  pro.me({ user: { id: 'M1', nickname: '찬', isMaster: true } });
+  const p = pro.profileOf('u:M1');
+  assert.equal(p.master, true);
+  p.st.hands = 40; p.season.st.hands = 40; p.season.id = pro.seasonTop(1).id; // 배치(30판) 끝 · 이번 시즌 기록
+  t += 61000; // 순위는 60초 기억해 둠
+  assert.deepEqual(pro.top(5).top.map((x) => x.name), ['찬']);
+  assert.deepEqual(pro.seasonTop(5).top.map((x) => x.name), ['찬']);
+  assert.equal(pro.me({ user: { id: 'M1', nickname: '찬', isMaster: true } }).rank.rank, 1);
+});
+
 test('지갑: 기본금으로 시작 · 바이인/캐시아웃 · 기본금 아래면 하루 3번 충전', () => {
   let T = Date.UTC(2026, 9, 15, 3);
   const pro = createHoldemPro({ now: () => T });

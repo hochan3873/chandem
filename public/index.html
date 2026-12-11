@@ -35,8 +35,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@700;900&family=Black+Han+Sans&family=Jua&family=Gowun+Batang:wght@700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="/css/style.css?v=20261210j">
-  <link rel="modulepreload" href="/js/app.js?v=20261210j">
+  <link rel="stylesheet" href="/css/style.css?v=20261211a">
+  <link rel="modulepreload" href="/js/app.js?v=20261211a">
   <link rel="preload" as="image" href="/img/splash2.webp">
   <link rel="preload" as="image" href="/img/hub/logo_title.webp">
   <script>
@@ -111,7 +111,7 @@
   <script type="module">
     // 크롬 · 사파리로 옮겨 왔으면(?ho=) 맡겨 둔 로그인 · 칩 · 기록부터 받아 놓고 게임을 연다 (public/js/handoff.js)
     //  아이폰 홈 화면 아이콘을 처음 열었으면(?pair=) 사파리가 올려 둔 로그인 · 칩부터 받는다 (홀덤 아이콘은 /holdem 으로 열린다)
-    const go = () => import('/js/app.js?v=20261210j');
+    const go = () => import('/js/app.js?v=20261211a');
     if (/[?&](ho|pair)=/.test(location.search)) import('/js/handoff.js').then(async (HO) => { await HO.claim(); await HO.pairClaim(location.pathname.startsWith('/holdem') ? 'holdem' : 'hub'); }).catch(() => {}).then(go); else go();
   </script>
 </body>
