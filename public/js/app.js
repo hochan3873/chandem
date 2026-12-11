@@ -1619,7 +1619,7 @@ function renderHoldemLobby() {
         <button class="hl-ico" data-hl="replays" type="button">${IC('clapper')}명장면</button>
         <button class="hl-ico" data-hl="shop" type="button">${IC('bag')}꾸미기</button>
       </div>
-      <div class="hl-more"><button class="btn btn-ghost hl-set" id="hl-sound" type="button">🔊 소리 · 목소리 · 배경음악 설정</button><button class="btn btn-ghost" data-learn="tut" type="button">처음이에요</button><button class="btn btn-ghost" data-learn="gloss" type="button">홀덤 용어집</button><button class="btn btn-ghost" data-av-edit type="button">캐릭터·사진</button><button class="btn btn-ghost" id="go-rules">게임 방법</button><button class="btn btn-ghost" id="go-chart">족보표</button><button class="btn btn-ghost" data-hl="invite" type="button">친구 초대</button></div>
+      <div class="hl-more"><button class="btn btn-ghost hl-set" id="hl-sound" type="button">${TI.setgear}설정 <small>소리 · 목소리 · 배경음악 · 화면</small></button><button class="btn btn-ghost" data-learn="tut" type="button">처음이에요</button><button class="btn btn-ghost" data-learn="gloss" type="button">홀덤 용어집</button><button class="btn btn-ghost" data-av-edit type="button">캐릭터·사진</button><button class="btn btn-ghost" id="go-rules">게임 방법</button><button class="btn btn-ghost" id="go-chart">족보표</button><button class="btn btn-ghost" data-hl="invite" type="button">친구 초대</button></div>
       <p class="fine">칩은 현금 가치가 없는 친목용 점수예요. 입금·출금·환전 기능은 없어요.</p>
     </div>
   </main>
@@ -4409,7 +4409,7 @@ function renderLobby() {
   <main class="page lobby">
     <header class="page-head">${logoHTML(true)}<div class="spacer"></div>
       ${SHARE_BTN}
-      <button class="icon-btn txt-btn snd-btn" id="sound-btn" aria-label="소리 설정">${sound.getPrefs().muted ? '음소거' : '소리'}</button>
+      <button class="icon-btn txt-btn snd-btn" id="sound-btn" aria-label="설정">설정</button>
       <button class="btn btn-sm btn-ghost" id="chart-btn">족보표</button>
     </header>
     ${guestNudgeHTML(st)}
@@ -4779,26 +4779,33 @@ function bindCommon() {
 
 function openSoundModal() {
   const p = sound.getPrefs();
-  openModal('소리 설정', `
-    <div class="form">
+  // 12/11 g: 제목 「소리 설정」 → 「설정」 (확률 · BB · 표정도 여기서 바꿔서) · 소리 / 배경음악 / 게임 화면으로 묶음
+  openModal('설정', `
+    <div class="form set-modal">
+      <section class="set-group"><h3>소리</h3>
       <label class="switch"><input type="checkbox" id="snd-mute" ${p.muted ? 'checked' : ''}><span>음소거</span></label>
       <label class="switch"><input type="checkbox" id="snd-voice" ${p.voice ? 'checked' : ''}><span>콜·다이 음성 듣기</span></label>
+      <label class="switch"><input type="checkbox" id="snd-friend" ${p.friendLoud ? 'checked' : ''}><span>친구 방에서도 콜·다이 음성 <small class="muted">(큰 연출 소리도 · 기본 꺼짐)</small></span></label>
       <label class="field"><span>콜·다이 목소리</span>
         <select class="input" id="snd-pack">${sound.VOICE_PACKS.map((v) => `<option value="${v.id}" ${(p.voicePack || 'basic') === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
-      ${sound.isXmas() ? `<label class="switch"><input type="checkbox" id="snd-xmas" ${LS.get('chandem:xmasOff', false) ? '' : 'checked'}><span>🎄 크리스마스 장식 <small class="muted">(눈 · 전구)</small></span></label>` : ''}
       <label class="switch"><input type="checkbox" id="snd-radio" ${p.radio !== false ? 'checked' : ''}><span>친구 무전 듣기 <small class="muted">(홀덤 · 효과음 음소거와 따로)</small></span></label>
-      <label class="switch"><input type="checkbox" id="snd-emote" ${S.emoteOff ? '' : 'checked'}><span>다른 사람 표정 보기 <small class="muted">(그림·소리)</small></span></label>
-      <label class="switch"><input type="checkbox" id="snd-odds" ${S.oddsOff ? '' : 'checked'}><span>이길 확률 · 추천 보기 <small class="muted">(AI하고만 치는 연습 방 · 친구랑 칠 땐 안 떠요)</small></span></label>
-      <label class="switch"><input type="checkbox" id="snd-bb" ${S.bbView ? 'checked' : ''}><span>칩 숫자를 BB로 보기 <small class="muted">(홀덤 · 빅블라인드 몇 배)</small></span></label>
       <label class="field"><span>효과음·음성 볼륨 <b id="vol-val">${Math.round(p.volume * 100)}%</b></span>
         <input type="range" id="snd-vol" min="0" max="100" value="${Math.round(p.volume * 100)}"></label>
-      <label class="switch"><input type="checkbox" id="snd-music" ${p.music ? 'checked' : ''}><span>배경음악 듣기</span></label>
-      <label class="switch"><input type="checkbox" id="snd-friend" ${p.friendLoud ? 'checked' : ''}><span>친구 방에서도 음성·큰 연출 소리 <small class="muted">(기본 꺼짐 · 배경음악은 작게 나와요)</small></span></label>
+      <button class="btn btn-outline" id="snd-test">소리 들어보기</button>
+      </section>
+      <section class="set-group"><h3>배경음악</h3>
+      <label class="switch"><input type="checkbox" id="snd-music" ${p.music ? 'checked' : ''}><span>배경음악 듣기 <small class="muted">(친구 방에선 작게)</small></span></label>
       <label class="field"><span>배경음악 볼륨 <b id="mvol-val">${Math.round(p.musicVolume * 100)}%</b></span>
         <input type="range" id="snd-mvol" min="0" max="100" value="${Math.round(p.musicVolume * 100)}"></label>
-      ${sound.HOLDEM_SONGS.length > 1 ? `<label class="field"><span>홀덤 배경음악 <small class="muted">(돌려 듣기: 곡이 끝나면 다음 곡)</small></span>
+      ${sound.HOLDEM_SONGS.length > 1 ? `<label class="field"><span>홀덤 배경음악 <small class="muted">(돌려 듣기: 곡이 끝나면 무작위로 다른 곡)</small></span>
         <select class="input" id="snd-song">${sound.songChoices().map(([k, t]) => `<option value="${k}" ${sound.songChoice() === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
-      <button class="btn btn-outline" id="snd-test">소리 들어보기</button>
+      </section>
+      <section class="set-group"><h3>게임 화면</h3>
+      <label class="switch"><input type="checkbox" id="snd-odds" ${S.oddsOff ? '' : 'checked'}><span>이길 확률 · 추천 보기 <small class="muted">(AI하고만 치는 연습 방 · 친구랑 칠 땐 안 떠요)</small></span></label>
+      <label class="switch"><input type="checkbox" id="snd-bb" ${S.bbView ? 'checked' : ''}><span>칩 숫자를 BB로 보기 <small class="muted">(홀덤 · 빅블라인드 몇 배)</small></span></label>
+      <label class="switch"><input type="checkbox" id="snd-emote" ${S.emoteOff ? '' : 'checked'}><span>다른 사람 표정 보기 <small class="muted">(그림·소리)</small></span></label>
+      ${sound.isXmas() ? `<label class="switch"><input type="checkbox" id="snd-xmas" ${LS.get('chandem:xmasOff', false) ? '' : 'checked'}><span>🎄 크리스마스 장식 <small class="muted">(눈 · 전구)</small></span></label>` : ''}
+      </section>
       <p class="muted small">휴대폰 무음 모드에서는 소리가 나지 않을 수 있어요.</p>
     </div>`, (body) => {
     body.querySelector('#snd-mute').onchange = (e) => { sound.setMuted(e.target.checked); updateSoundIcon(); };
@@ -4819,10 +4826,11 @@ function openSoundModal() {
     body.querySelector('#snd-test').onclick = () => { sound.unlock(); sound.play('chips'); setTimeout(() => sound.play('v_call'), 200); };
   });
 }
+// 설정 버튼 그림: 톱니 (12/11 g — 소리만 있는 창이 아니라서 · 사장님 「그냥 설정 이미지여야」) · 음소거면 모서리에 작은 음소거 표시
+function setIcoHTML() { return TI.setgear + (sound.getPrefs().muted ? `<i class="tb-mute" aria-hidden="true">${TI.mute}</i>` : ''); }
 function updateSoundIcon() {
   const b = document.getElementById('sound-btn');
-  if (b && b.classList.contains('tb-ico')) b.innerHTML = sound.getPrefs().muted ? TI.mute : TI.sound;
-  else if (b) b.textContent = sound.getPrefs().muted ? '음소거' : '소리';
+  if (b && b.classList.contains('tb-ico')) b.innerHTML = setIcoHTML();
 }
 
 // ── 게임 테이블 ───────────────────────────────────────
@@ -4981,6 +4989,8 @@ const TI = {
   chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 10h8"/></svg>',
   full: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>',
   unfull: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>',
+  // 설정 창 버튼: 홈 화면 설정과 같은 은색 톱니 그림 (12/11 g)
+  setgear: '<i class="hic hic-gear" aria-hidden="true"></i>',
   gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v8M8 12h8"/></svg>',
   chip: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3"/></svg>',
@@ -5037,7 +5047,7 @@ function renderTop(st) {
       <button class="tb-ico" id="log-btn" aria-label="기록 · 칩 장부">${TI.list}</button>
       <button class="tb-ico" id="orient-btn" aria-label="가로 세로 바꾸기">${TI.rotate}</button>
       ${isStandalone() && IS_IOS ? '' : `<button class="tb-ico" id="fs-btn" aria-label="${fsEl() ? '전체 화면 끄기' : '전체 화면'}">${fsEl() ? TI.unfull : TI.full}</button>`}
-      <button class="tb-ico" id="sound-btn" aria-label="소리 설정">${sound.getPrefs().muted ? TI.mute : TI.sound}</button>`;
+      <button class="tb-ico" id="sound-btn" aria-label="설정">${setIcoHTML()}</button>`;
     bindCommon();
     const fsb = el.querySelector('#fs-btn');
     if (fsb) fsb.onclick = toggleFullscreen;
@@ -5058,7 +5068,7 @@ function renderTop(st) {
     <button class="icon-btn share-icon" id="share-top" aria-label="초대 링크 공유">${P.hubIcon('link')}</button>
     <button class="btn btn-sm btn-ghost" id="chart-btn">족보표</button>
     <button class="icon-btn txt-btn" id="log-btn" aria-label="베팅 내역">기록</button>
-    <button class="icon-btn txt-btn snd-btn" id="sound-btn" aria-label="소리 설정">${sound.getPrefs().muted ? '음소거' : '소리'}</button>
+    <button class="icon-btn txt-btn snd-btn" id="sound-btn" aria-label="설정">설정</button>
     <button class="icon-btn" id="menu-btn" aria-label="메뉴"><i class="burger" aria-hidden="true"><i></i></i>${pendingCount ? `<span class="dot">${pendingCount}</span>` : ''}</button>`;
   bindCommon();
   el.querySelector('#log-btn').onclick = openLogModal;
@@ -6458,7 +6468,7 @@ function openMenuModal() {
   const view = [
     isStandalone() && IS_IOS ? '' : tile('fullscreen', fsEl() ? 'unfull' : 'full', fsEl() ? '전체 화면 끄기' : '전체 화면'),
     g === 'holdem' ? tile('orient', 'rotate', '가로 · 세로') : '',
-    tile('sound', 'sound', '소리'),
+    tile('sound', 'setgear', '설정', '소리 · 화면'),
     tile('emote', 'smile', S.emoteOff ? '표정 켜기' : '표정 끄기', S.emoteOff ? '지금 꺼 둠' : '남의 표정 안 보기'),
     g === 'holdem' && oddsRoom(st) ? tile('odds', 'pct', S.oddsOff ? '확률 켜기' : '확률 끄기', S.oddsOff ? '지금 꺼 둠' : '이길 확률 · 추천') : '',
     g === 'holdem' ? tile('bb', 'chip', S.bbView ? '칩으로 보기' : 'BB로 보기', S.bbView ? '지금 BB로 보는 중' : '빅블라인드 몇 배로') : '',

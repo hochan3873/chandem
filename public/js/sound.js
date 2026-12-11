@@ -127,7 +127,7 @@ class Song {
 /** 다 쓴 곡 정리 (Web Audio 곡은 연결까지 끊어 메모리를 돌려준다) */
 function release(a) { if (!a) return; try { a.pause(); } catch {} if (a.destroy) a.destroy(); }
 
-// 홀덤은 여러 곡을 돌려 튼다 (곡이 끝나면 다음 곡) · 소리 설정에서 한 곡만 고를 수도 있다
+// 홀덤은 여러 곡을 돌려 튼다 (곡이 끝나면 무작위로 다른 곡 · 12/11 g) · 소리 설정에서 한 곡만 고를 수도 있다
 // 12월(한국 시간)엔 크리스마스 캐럴 연주곡 5곡이 맨 앞에 붙는다 (12/11 — 징글벨 · 덱 더 홀 · 고요한 밤 · 기쁘다 구주 · 캐럴 오브 더 벨) — 저작권 끝난 옛 캐럴 멜로디를 새로 편곡한 연주만 (가사 없음)
 export const isXmas = () => new Date(Date.now() + 9 * 3600e3).getUTCMonth() === 11;
 const XMAS_SONGS = [
@@ -147,7 +147,22 @@ export const HOLDEM_SONGS = [
 ];
 const PLAYLIST = { bgm_holdem: HOLDEM_SONGS.map((x) => x[0]) };
 const XMAS_KEYS = isXmas() ? XMAS_SONGS.map((x) => x[0]) : [];
-let songIdx = Math.floor(Math.random() * (isXmas() ? 5 : 3)); // 들어올 때마다 맨 앞 곡 중 하나부터 (12월엔 캐럴 다섯 곡 중 하나)
+let songIdx = 0; // 몇 번째 곡인지 (곡이 끝날 때마다 +1)
+// 돌려 듣기는 무작위 (12/11 g — 사장님 「크리스마스 곡 들려주기하면 랜덤으로」)
+// 한 바퀴씩 섞어서 다 듣기 전엔 같은 곡이 다시 안 나오고, 바퀴가 바뀔 때도 방금 곡이 바로 또 나오지 않게 한다
+// 화면을 옮겨도(첫 화면 ↔ 홀덤) 같은 순서를 이어 간다
+const shuffled = new Map();
+function shuffledAt(list) {
+  let s = shuffled.get(list);
+  if (!s) shuffled.set(list, (s = []));
+  while (s.length <= songIdx) {
+    const p = list.map((_, i) => i);
+    for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
+    if (s.length && p.length > 1 && p[0] === s[s.length - 1]) [p[0], p[p.length - 1]] = [p[p.length - 1], p[0]];
+    s.push(...p);
+  }
+  return list[s[songIdx]];
+}
 // ── 목소리 고르기 (12/10 → 12/11 진짜 녹음) ──
 // ElevenLabs 로 만든 녹음을 /sounds/voice/<팩>/<이름>.mp3 에서 쓴다 (팩마다 17개: 콜 · 다이 · 체크 · 베팅 · 레이즈 · 올인 · 이김 · 족보 10개).
 // 파일을 못 받으면 기본 목소리로 대신한다.
@@ -166,7 +181,7 @@ export function setSong(k) { prefs.holdemSong = k || 'all'; save(); if (track ==
 // 설정 화면의 「배경음악」 고르기 목록: [값, 이름]
 export function songChoices() {
   return [
-    ...(isXmas() ? [['all', '크리스마스 곡 돌려 듣기'], ['mix', '평소 곡까지 전체 돌려 듣기']] : [['all', '전체 돌려 듣기']]),
+    ...(isXmas() ? [['all', '크리스마스 곡 무작위로 듣기'], ['mix', '평소 곡까지 전체 무작위로']] : [['all', '전체 곡 무작위로 듣기']]),
     ...HOLDEM_SONGS.map(([k, t]) => [k, t + '만']),
   ];
 }
@@ -177,15 +192,15 @@ function pickSong(name) {
   if (name === 'bgm_hub' && XMAS_KEYS.length) { // 12월: 게임월드 첫 화면도 캐럴 (캐럴 한 곡을 골랐으면 그 곡 · 평소 곡을 골랐으면 원래 첫 화면 곡)
     const w = prefs.holdemSong;
     if (XMAS_KEYS.includes(w)) return { file: w, loop: true };
-    if (!w || w === 'all' || w === 'xmas') return { file: XMAS_KEYS[songIdx % XMAS_KEYS.length], loop: false };
+    if (!w || w === 'all' || w === 'xmas') return { file: shuffledAt(XMAS_KEYS), loop: false };
   }
   const list = PLAYLIST[name];
   if (!list || list.length < 2) return { file: name, loop: true };
   const want = prefs.holdemSong;
   // 12월: 기본(전체)도 캐럴만 돌려 듣기 (12/11 — 전엔 캐럴 한 곡 뒤 평소 곡으로 넘어가 '안 바뀌었다'고 느낌) · 'mix' 를 고르면 평소 곡까지
-  if (XMAS_KEYS.length && (!want || want === 'all' || want === 'xmas')) return { file: XMAS_KEYS[songIdx % XMAS_KEYS.length], loop: false };
+  if (XMAS_KEYS.length && (!want || want === 'all' || want === 'xmas')) return { file: shuffledAt(XMAS_KEYS), loop: false };
   if (want && want !== 'all' && list.includes(want)) return { file: want, loop: true };
-  return { file: list[songIdx % list.length], loop: false };
+  return { file: shuffledAt(list), loop: false };
 }
 function restartTrack() { if (bgm) { const old = bgm; bgm = null; release(old); } applyMusic(); }
 let bgm = null;
