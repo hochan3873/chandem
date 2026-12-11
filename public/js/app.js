@@ -2863,7 +2863,7 @@ document.addEventListener('click', (e) => {
   const pid = el.dataset.id || el.dataset.pid;
   const p = S.state.players.find((x) => x.id === pid);
   const canKick = p && S.state.me && S.state.room.hostId === S.state.me.id && p.id !== S.state.me.id;
-  RK.openPlayerCard({ game: gameOf(S.state), code: S.state.room.code, pid, name: p && p.name, extra: (p ? roomStatsHTML(p, S.state) : '') + (canKick ? `<div class="pc-kick"><button class="btn btn-sm btn-outline danger" type="button" data-kick="${esc(p.id)}">방에서 내보내기${p.isBot || p.connected ? '' : ' · 연결 끊김'}</button></div>` : '') });
+  RK.openPlayerCard({ game: gameOf(S.state), code: S.state.room.code, pid, name: p && p.name, extra: (hostCrown(p, S.state) ? `<div class="pc-host">${hostCrown(p, S.state, 'in')}이 방의 방장이에요</div>` : '') + (p ? roomStatsHTML(p, S.state) : '') + (canKick ? `<div class="pc-kick"><button class="btn btn-sm btn-outline danger" type="button" data-kick="${esc(p.id)}">방에서 내보내기${p.isBot || p.connected ? '' : ' · 연결 끊김'}</button></div>` : '') });
 });
 
 function roomStatsHTML(p, st) {
@@ -4191,6 +4191,8 @@ function renderMessage() {
 }
 
 // ── 대기실 ───────────────────────────────────────────
+/** 방장 왕관 (카톡 오픈채팅처럼) — 게임 중 자리 · 오목 이름표 · 내 정보 줄에. 혼자 연습 방은 빼요 */
+const hostCrown = (p, st, kind = '') => (p && p.isHost && !(st && st.room && st.room.practice) ? `<i class="host-crown ${kind === 'in' ? 'hc-in' : ''}" title="방장"><img src="/img/icons/crown.webp" alt="방장" draggable="false"></i>` : '');
 function statusBadges(p, st) {
   const b = [];
   if (p.isHost) b.push('<span class="badge badge-gold">방장</span>');
@@ -5163,7 +5165,7 @@ function omokPlayerHTML(p, color, st, label) {
   const turn = st.hand && !st.hand.finished && st.hand.toActId === p.id;
   return `<div class="omok-player ${turn ? 'is-turn' : ''}" data-id="${esc(p.id)}">
     ${avatarHTML(p, 'avatar-sm')}<span class="omok-stone-icon stone-${color}"></span>
-    <b>${esc(p.name)}</b>${RK.badgeHTML(p.id)}${P.masterBadge(p.master, true)}${p.member && !p.master ? ' <span class="member-mark">✓</span>' : ''}${p.rating ? `<span class="tier-chip" style="color:${tierOf(p.rating).color}" title="${tierOf(p.rating).name} ${p.rating}점">${tierIco(tierOf(p.rating).icon)}${fmt(p.rating)}</span>` : ''}${label ? `<span class="muted small">${label}</span>` : ''}
+    <b>${esc(p.name)}</b>${hostCrown(p, st, 'in')}${RK.badgeHTML(p.id)}${P.masterBadge(p.master, true)}${p.member && !p.master ? ' <span class="member-mark">✓</span>' : ''}${p.rating ? `<span class="tier-chip" style="color:${tierOf(p.rating).color}" title="${tierOf(p.rating).name} ${p.rating}점">${tierIco(tierOf(p.rating).icon)}${fmt(p.rating)}</span>` : ''}${label ? `<span class="muted small">${label}</span>` : ''}
     ${turn ? '<span class="tag tag-turn" data-deadline>차례</span>' : ''}</div>`;
 }
 function renderOmok(st) {
@@ -5553,7 +5555,7 @@ function renderTableInner(st, el) {
         ${cards}
         ${p.isDealer && h && h.game !== 'seotda' ? '<div class="dealer-chip" title="딜러 버튼 (이번 판의 선)"><b><i>D</i></b></div>' : ''}
         <div class="seat-body">
-          <div class="seat-av">${avatarHTML(p)}<div class="seat-pos">${pos2.join('')}</div>
+          <div class="seat-av">${avatarHTML(p)}${hostCrown(p, st)}<div class="seat-pos">${pos2.join('')}</div>
             ${p.isTurn ? '<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" data-ring></circle></svg>' : ''}</div>
           <div class="seat-name">${P.masterBadge(p.master, true)}${esc(p.name)}</div>
           <div class="seat-stack"><span class="chip-icon sm"></span>${amtOf(st, p.stack)}</div>
@@ -5841,7 +5843,7 @@ function renderMe(st) {
       ${onTable ? '' : cards ? cards.map((c, k) => cardHTML(c, { size: 'lg', anim: markCard(`${h.no}:me:${k}`), delay: k * 120, cls: h && h.myOpen === k ? 'card-opened' : '', highlight: result && result.hands && result.hands[me.id] && result.hands[me.id].best.includes(c) })).join('') : `<span class="muted">${st.room.phase === 'playing' ? '이번 판은 쉬는 중이에요' : ''}</span>`}
     </div>
     <div class="me-info">
-      <div class="me-name">${avatarHTML(mp, 'avatar-sm')}<b>${esc(me.name)}</b>${P.masterBadge(mp.master, true)}${mp.isDealer ? '<span class="dealer-btn">D</span>' : ''}</div>
+      <div class="me-name">${avatarHTML(mp, 'avatar-sm')}<b>${esc(me.name)}</b>${hostCrown(mp, st, 'in')}${P.masterBadge(mp.master, true)}${mp.isDealer ? '<span class="dealer-btn">D</span>' : ''}</div>
       <div class="me-stack"><span class="chip-icon"></span><b>${fmt(me.stack)}</b><span class="muted small">내 칩</span>${me.canAddon ? '<button type="button" class="addon-btn" id="addon-btn" aria-label="칩 추가">+ 칩 추가</button>' : ''}</div>
       ${mp.bet ? `<div class="muted small">이번 베팅 ${fmt(mp.bet)}</div>` : ''}
       ${handName ? `<div class="me-hand">${esc(handName)}</div>` : ''}
