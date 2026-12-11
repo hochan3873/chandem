@@ -1945,6 +1945,16 @@ body[data-theme="holdem"] .game-home .gh-shade, body[data-theme="holdem"] .game-
 .hl-recent i.l { background: rgba(255, 255, 255, .2); }
 .hl-more { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .hl-more .hl-set { grid-column: 1 / -1; }
+.hl-set .hic { width: 20px; height: 20px; vertical-align: -5px; margin-right: 6px; }
+.hl-set small { opacity: .7; margin-left: 4px; font-size: .78em; }
+/* 설정 창 (12/11 g): 묶음 안도 같은 간격 · 음소거면 톱니 모서리에 작은 표시 */
+.set-modal { word-break: keep-all; }
+.mtile .hic-gear { width: 26px; height: 26px; }
+.set-modal .set-group { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.set-modal .set-group + .set-group { border-top: 1px solid rgba(255, 220, 150, .14); padding-top: 12px; }
+.set-modal .set-group h3 { margin: 0 0 -4px; }
+.tb-ico .tb-mute { position: absolute; right: 1px; bottom: 1px; width: 15px; height: 15px; border-radius: 99px; background: var(--red); display: grid; place-items: center; }
+.tb-ico .tb-mute svg { width: 11px; height: 11px; stroke: #fff; stroke-width: 2.4; }
 .hl-more .btn { font-size: .84rem; padding-left: 4px; padding-right: 4px; word-break: keep-all; } /* 글자 중간에서 끊겨 두 줄 되지 않게 (낱말 단위로만 줄바꿈) */
 .hl-more .btn { border: 1px solid rgba(255, 220, 150, .35) !important; background: rgba(0, 0, 0, .25) !important; color: #ffe8a8 !important; }
 
