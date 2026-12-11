@@ -31,7 +31,7 @@ function cleanNickname(raw) { return String(raw || '').replace(/\s+/g, ' ').trim
 /** 닉네임 규칙 검사 → 문제 있으면 메시지, 괜찮으면 null */
 function nicknameProblem(nick, { master = false } = {}) {
   if (!nick) return '닉네임을 입력해 주세요';
-  if (nick.length > 10) return '닉네임은 10자까지예요';
+  if (nick.length > 11) return '닉네임은 11자까지예요';
   if (/[<>]/.test(nick) || /[\u0000-\u001f]/.test(nick)) return '쓸 수 없는 글자가 들어 있어요';
   const sq = squash(nick);
   if (!sq) return '글자나 숫자를 넣어 주세요';
@@ -322,14 +322,14 @@ function createSite({ acct, file = null, now = Date.now } = {}) {
   async function createDeviceAccount({ nickname, ip }) {
     await ready;
     if (hitLimit(deviceHits, ip || '?', 3, HOUR, now())) throw new AuthError('이 기기 계정은 한 시간에 3개까지 만들 수 있어요');
-    let nick = cleanNickname(nickname).slice(0, 10);
+    let nick = cleanNickname(nickname).slice(0, 11);
     if (!nick) throw new AuthError('닉네임을 입력해 주세요');
     const bad = nicknameProblem(nick);
     if (bad) throw new AuthError(bad);
     // 닉네임이 겹치면 뒤에 숫자를 붙인다 (닉네임2, 닉네임3 …)
     if (await store.nicknameTaken(nick, '')) {
       let ok = null;
-      for (let i = 2; i < 100 && !ok; i++) { const c = nick.slice(0, 10 - String(i).length) + i; if (!(await store.nicknameTaken(c, ''))) ok = c; }
+      for (let i = 2; i < 100 && !ok; i++) { const c = nick.slice(0, 11 - String(i).length) + i; if (!(await store.nicknameTaken(c, ''))) ok = c; }
       if (!ok) throw new AuthError('비슷한 닉네임이 너무 많아요. 다른 닉네임으로 해 주세요');
       nick = ok;
     }

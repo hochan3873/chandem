@@ -423,7 +423,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     }
     if (ident.user) p.name = ident.user.nickname;
     // 손님 이름은 이 기기에 적힌 이름 그대로 · 빈 이름이 오면 비운다 (로그아웃한 계정 닉네임이 손님 카드에 남지 않게)
-    else if (typeof name === 'string') p.name = name.trim().slice(0, 10);
+    else if (typeof name === 'string') p.name = name.trim().slice(0, 11);
     if (ident.user && ident.user.isMaster) p.master = true;
     return { key: k, p };
   }
@@ -595,7 +595,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     if (!userId) return null;
     const k = 'u:' + userId;
     let p = data.profiles[k];
-    if (!p) { p = data.profiles[k] = fresh(String(name || '').slice(0, 10)); p.userId = userId; }
+    if (!p) { p = data.profiles[k] = fresh(String(name || '').slice(0, 11)); p.userId = userId; }
     up(p);
     let f = null;
     try { f = handFeatures(hand, id); } catch (e) { console.error('[holdem-pro] 지표 계산 실패', e.message); }

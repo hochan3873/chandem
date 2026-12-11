@@ -369,7 +369,7 @@ test('이상한 요청이 와도 서버가 죽지 않는다', async () => {
   const big = await a.call('room:create', { name: 'x'.repeat(5000), settings: { startChips: -5, sb: 'abc', maxPlayers: 999 } });
   assert.equal(big.ok, true);
   await until(() => a.last);
-  assert.ok(a.last.players[0].name.length <= 10);
+  assert.equal(a.last.players[0].name.length, 11); // 닉네임은 11자까지
   a.close();
 });
 
@@ -446,9 +446,9 @@ test('프로필 사진: 작은 이미지만 받고 주소로 내려준다', asyn
   a.close(); b.close();
 });
 
-test('자리 비움이면 판에는 들어가고 차례가 오면 자동으로 체크/다이한다', async () => {
+test('토너먼트: 자리 비움이면 판에는 들어가고 차례가 오면 바로 다이한다', async () => {
   const a = client(); const b = client();
-  const ra = await a.call('room:create', { name: '방장', settings: { turnSeconds: 60 } });
+  const ra = await a.call('room:create', { name: '방장', settings: { mode: 'tournament', turnSeconds: 60 } });
   const rb = await b.call('room:join', { code: ra.code, name: '잠수' });
   await b.call('lobby:ready', { ready: true });
   await a.call('lobby:start');
@@ -462,6 +462,38 @@ test('자리 비움이면 판에는 들어가고 차례가 오면 자동으로 �
   const away = a.last.players.find((p) => p.id === rb.playerId);
   assert.equal(away.sittingOut, true);
   a.close(); b.close();
+});
+
+test('자리 비움: 화면이 켜져 있어도 8초 기다리지 않고, 체크할 수 있어도 바로 다이 (토너먼트 홀덤 · 섯다)', async () => {
+  const { Room, sanitizeSettings } = require('../server/room');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (const game of ['holdem', 'seotda']) {
+    // pace 0.01: 예전 대기 8초 → 80ms, 바로 다이 0.7초 → 7ms
+    const room = new Room({ code: game === 'holdem' ? 'AWAYHH' : 'AWAYSS', settings: sanitizeSettings({ game, mode: 'tournament', turnSeconds: 60 }), pace: 0.01 });
+    const { player: A } = room.join({ name: 'A' }); room.connect(A.id); room.hostId = A.id;
+    const { player: B } = room.join({ name: 'B' }); room.connect(B.id); B.ready = true;
+    room.start(A.id);
+    room.sitOut(B.id);
+    let sawCheckable = false; let folds = 0;
+    for (let k = 0; k < 4 && !(sawCheckable && folds >= 2); k++) {
+      const h = room.hand;
+      assert.ok(h && h.seatOf(B.id), game + ': 토너먼트는 자리 비움이어도 판에는 들어감');
+      if (h.currentId === A.id) { const la = h.legalActions(A.id); room.act(A.id, { type: la.canCheck ? 'check' : 'call' }); }
+      if (h.currentId === B.id) {
+        if (h.legalActions(B.id).canCheck) sawCheckable = true;
+        await sleep(40);
+        assert.equal(h.seatOf(B.id).folded, true, game + ': 차례가 오자마자 다이');
+        folds += 1;
+      }
+      room.clearAllTimers();
+      if (!room.hand.finished) room.hand.finished = true;
+      room.startHand();
+    }
+    assert.ok(folds >= 2, game + ': 여러 판 확인');
+    if (game === 'holdem') assert.ok(sawCheckable, '체크할 수 있는 차례도 확인');
+    assert.ok(room.feed.some((f) => String(f.text || f).includes('차례가 오면 바로 다이')), game + ': 안내 문구');
+    room.clearAllTimers();
+  }
 });
 
 test('토너먼트: 시간이 지나면 블라인드가 오르고, 한 명 남으면 순위를 정한다', () => {

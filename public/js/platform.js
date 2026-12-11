@@ -247,8 +247,8 @@ export function openAccount() {
     <div class="acct-head"><b>${esc(u.nickname)}</b>${masterBadge(u.isMaster)}<span class="muted small">@${esc(u.username)} · ${fmtDay(u.createdAt)} 가입</span></div>
     <form class="acct-sec" id="f-nick">
       <h3>닉네임 바꾸기</h3>
-      <div class="row"><input class="input grow" name="nickname" maxlength="10" required value="${esc(u.nickname)}" autocomplete="off"><button class="btn btn-gold">바꾸기</button></div>
-      <p class="muted tiny">최대 10자 · 다른 사람과 겹치면 안 돼요 · 하루에 한 번 바꿀 수 있어요</p>
+      <div class="row"><input class="input grow" name="nickname" maxlength="11" required value="${esc(u.nickname)}" autocomplete="off"><button class="btn btn-gold">바꾸기</button></div>
+      <p class="muted tiny">최대 11자 · 다른 사람과 겹치면 안 돼요 · 하루에 한 번 바꿀 수 있어요</p>
     </form>
     <form class="acct-sec" id="f-pw">
       <h3>${isDev ? '비밀번호 정하기' : '비밀번호 바꾸기'}</h3>
@@ -530,7 +530,7 @@ async function adUserDetail(username) {
     <div id="ad-won"><p class="muted small">💸 오늘 실제 돈 한도 불러오는 중…</p></div>
     <div class="ad-actions">
       <form class="row" id="ad-coin"><input class="input grow" name="delta" type="number" inputmode="numeric" placeholder="코인 (+지급 / −회수)" required><button class="btn btn-gold">적용</button></form>
-      <form class="row" id="ad-nick"><input class="input grow" name="nickname" maxlength="10" placeholder="새 닉네임" required><button class="btn btn-outline">닉네임 변경</button></form>
+      <form class="row" id="ad-nick"><input class="input grow" name="nickname" maxlength="11" placeholder="새 닉네임" required><button class="btn btn-outline">닉네임 변경</button></form>
       ${u.isMaster ? '' : u.banned ? '<button class="btn btn-outline" id="ad-unban">정지 풀기</button>'
         : '<form class="row" id="ad-ban"><input class="input grow" name="reason" maxlength="100" placeholder="정지 사유 (보이는 문구)"><button class="btn btn-danger">정지</button></form>'}
       <div class="row"><button class="btn btn-outline grow" id="ad-pw">비밀번호 초기화</button><button class="btn btn-outline grow danger" id="ad-reset">전적 초기화</button></div>

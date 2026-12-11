@@ -402,7 +402,7 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     const name = String(username || '').trim().toLowerCase();
     if (!/^[a-z0-9_]{3,16}$/.test(name)) throw new AuthError('아이디는 영어 소문자·숫자·_ 로 3~16자예요');
     if (String(password || '').length < 6 || String(password).length > 64) throw new AuthError('비밀번호는 6~64자로 정해 주세요');
-    const nick = String(nickname || '').replace(/\s+/g, ' ').trim().slice(0, 10);
+    const nick = String(nickname || '').replace(/\s+/g, ' ').trim().slice(0, 11);
     if (!nick) throw new AuthError('닉네임을 입력해 주세요');
     const u = await store.create({ id: crypto.randomBytes(9).toString('base64url'), username: name, pass: hashPassword(String(password)), nickname: nick, createdAt: Date.now(), stats: emptyStats() });
     if (!u) throw new AuthError('이미 있는 아이디예요');
