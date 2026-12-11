@@ -44,13 +44,15 @@ const LS = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
-// 토너먼트 BB 보기: 스위치를 켜면 칩 숫자를 이번 판 빅블라인드로 나눠 보여 줘요 (10,000칩 · BB 1,000 → 10BB). 캐시 게임은 언제나 칩
+// BB 보기: 켜면 홀덤 칩 숫자를 이번 판 빅블라인드로 나눠 보여 줘요 (10,000칩 · BB 100 → 100BB)
+//  토너먼트 막대의 칩|BB 스위치 · 게임 메뉴 · 소리 설정 · 홈 설정에서 바꿈 (12/11 f: 일반 게임에도 — 사장님 「BB도 껐다 켰다」)
 S.bbView = LS.get('chandem:bbView', false) === true;
 const bbText = (n, bb) => { const v = Number(n || 0) / bb; const d = Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 2; return Number(v.toFixed(d)).toLocaleString('ko-KR', { maximumFractionDigits: d }) + 'BB'; };
 function bbUnit(st) { // 0 = 칩 그대로
-  const tn = st && st.room && st.room.tournament;
-  if (!S.bbView || !tn || !tn.running || gameOf(st) !== 'holdem') return 0;
-  return (st.hand && st.hand.bb) || tn.bb || 0;
+  if (!S.bbView || !st || !st.room || gameOf(st) !== 'holdem') return 0;
+  const tn = st.room.tournament;
+  if (tn) return tn.running ? (st.hand && st.hand.bb) || tn.bb || 0 : 0;
+  return (st.hand && st.hand.bb) || (st.room.settings && st.room.settings.bb) || 0;
 }
 const amtOf = (st, n) => { const u = bbUnit(st); return u ? bbText(n, u) : fmt(n); };
 const signedOf = (st, n) => { const u = bbUnit(st); return u ? (n > 0 ? '+' : n < 0 ? '−' : '±') + bbText(Math.abs(n), u) : signed(n); };
@@ -1781,7 +1783,7 @@ function openHoldemTutorial(i = 0) {
       <ul class="tut-list"><li><b class="tx-good">초록</b> 들어가요 · <b class="tx-meh">노랑</b> 애매해요 · <b class="tx-bad">빨강</b> 접어요</li>
         <li>상대가 많을수록 확률은 낮게 나와요. <b>숫자보다 색과 추천</b>을 먼저 보세요</li>
         <li>콜에 드는 돈이 클수록 더 센 패에만 초록이 떠요</li></ul>
-      <p class="muted small"><b>친구랑</b> 칠 땐 안 떠요. 익숙해지면 메뉴 → <b>확률 끄기</b>로 끄고 혼자 판단해 보세요.</p>`],
+      <p class="muted small"><b>친구랑</b> 칠 땐 안 떠요. 익숙해지면 메뉴 → <b>확률 끄기</b>나 <b>설정</b>에서 끄고 혼자 판단해 보세요.</p>`],
     ['이제 한 판 해 봐요!', `<p>맨 위 스위치로 <b>「친구랑」</b>(방 만들기 · 친구들과)과 <b>「혼자 연습」</b>(AI 상대 · 내 칩)을 바꿔요. 순위 · 돈 · 실력 분석도 따로 보여요.</p><p><b>「혼자 연습」 → 바로 한 판</b>을 누르면 귀여운 상주 플레이어들과 바로 연습할 수 있어요. 잃어도 칩은 매일 충전돼요.</p>
       <ul class="tut-list"><li>처음엔 <b>좋은 패만</b> 들어가 보세요 (A·K·Q 같은 높은 카드, 페어)</li><li>모르는 말은 내 정보 → <b>홀덤 용어집</b></li><li>이 설명은 내 정보 → <b>처음이에요</b>에서 다시 볼 수 있어요</li></ul>`],
   ];
@@ -4786,7 +4788,8 @@ function openSoundModal() {
       ${sound.isXmas() ? `<label class="switch"><input type="checkbox" id="snd-xmas" ${LS.get('chandem:xmasOff', false) ? '' : 'checked'}><span>🎄 크리스마스 장식 <small class="muted">(눈 · 전구)</small></span></label>` : ''}
       <label class="switch"><input type="checkbox" id="snd-radio" ${p.radio !== false ? 'checked' : ''}><span>친구 무전 듣기 <small class="muted">(홀덤 · 효과음 음소거와 따로)</small></span></label>
       <label class="switch"><input type="checkbox" id="snd-emote" ${S.emoteOff ? '' : 'checked'}><span>다른 사람 표정 보기 <small class="muted">(그림·소리)</small></span></label>
-      <label class="switch"><input type="checkbox" id="snd-odds" ${S.oddsOff ? '' : 'checked'}><span>이길 확률 · 추천 보기 <small class="muted">(홀덤 연습)</small></span></label>
+      <label class="switch"><input type="checkbox" id="snd-odds" ${S.oddsOff ? '' : 'checked'}><span>이길 확률 · 추천 보기 <small class="muted">(AI하고만 치는 연습 방 · 친구랑 칠 땐 안 떠요)</small></span></label>
+      <label class="switch"><input type="checkbox" id="snd-bb" ${S.bbView ? 'checked' : ''}><span>칩 숫자를 BB로 보기 <small class="muted">(홀덤 · 빅블라인드 몇 배)</small></span></label>
       <label class="field"><span>효과음·음성 볼륨 <b id="vol-val">${Math.round(p.volume * 100)}%</b></span>
         <input type="range" id="snd-vol" min="0" max="100" value="${Math.round(p.volume * 100)}"></label>
       <label class="switch"><input type="checkbox" id="snd-music" ${p.music ? 'checked' : ''}><span>배경음악 듣기</span></label>
@@ -4806,6 +4809,7 @@ function openSoundModal() {
     body.querySelector('#snd-radio').onchange = (e) => sound.setRadio(e.target.checked);
     body.querySelector('#snd-emote').onchange = (e) => setEmoteOff(!e.target.checked);
     body.querySelector('#snd-odds').onchange = (e) => setOddsOff(!e.target.checked);
+    body.querySelector('#snd-bb').onchange = (e) => setBBView(e.target.checked);
     body.querySelector('#snd-vol').oninput = (e) => { sound.setVolume(e.target.value / 100); body.querySelector('#vol-val').textContent = e.target.value + '%'; };
     body.querySelector('#snd-music').onchange = (e) => { sound.unlock(); sound.setMusic(e.target.checked); };
     body.querySelector('#snd-friend').onchange = (e) => { sound.unlock(); sound.setFriendLoud(e.target.checked); };
@@ -5500,10 +5504,13 @@ function holdActionsHeight(st) {
 }
 // 칩 | BB 스위치: 바꾸면 테이블 · 버튼 숫자만 다시 그림 (효과 · 소리는 다시 안 냄)
 function toggleBBView() {
-  S.bbView = !S.bbView;
-  LS.set('chandem:bbView', S.bbView);
+  setBBView(!S.bbView);
   sound.play('tap');
   toast(S.bbView ? '칩 숫자를 BB(빅블라인드 몇 배)로 보여 줘요' : '칩 숫자를 그대로 보여 줘요');
+}
+function setBBView(on) {
+  S.bbView = !!on;
+  LS.set('chandem:bbView', S.bbView);
   const st = S.state;
   if (!st || !document.getElementById('g-table')) return;
   renderBanner(st); renderTable(st); S.actionSig = ''; renderActions(st); tickTimers();
@@ -6454,6 +6461,7 @@ function openMenuModal() {
     tile('sound', 'sound', '소리'),
     tile('emote', 'smile', S.emoteOff ? '표정 켜기' : '표정 끄기', S.emoteOff ? '지금 꺼 둠' : '남의 표정 안 보기'),
     g === 'holdem' && oddsRoom(st) ? tile('odds', 'pct', S.oddsOff ? '확률 켜기' : '확률 끄기', S.oddsOff ? '지금 꺼 둠' : '이길 확률 · 추천') : '',
+    g === 'holdem' ? tile('bb', 'chip', S.bbView ? '칩으로 보기' : 'BB로 보기', S.bbView ? '지금 BB로 보는 중' : '빅블라인드 몇 배로') : '',
     tile('color', 'palette', '카드가 검게 보여요'),
     isStandalone() || IS_PC ? '' : tile('install', 'phone', '앱 설치', '전체 화면으로'),
     S.muted.size ? tile('unmute', 'chat', '가린 채팅', `${S.muted.size}명 다시 보기`) : '',
@@ -6496,6 +6504,7 @@ function openMenuModal() {
         if (m === 'sound') { openSoundModal(); return; }
         if (m === 'color') { openColorHelp(); return; }
         if (m === 'emote') { setEmoteOff(!S.emoteOff); toast(S.emoteOff ? '표정을 껐어요 · 다른 사람 표정이 안 보이고 소리도 안 나요' : '표정을 다시 켰어요', 'ok'); }
+        if (m === 'bb') toggleBBView();
         if (m === 'odds') { setOddsOff(!S.oddsOff); toast(S.oddsOff ? '이길 확률 · 추천을 껐어요 · 메뉴에서 다시 켤 수 있어요' : '이길 확률 · 추천을 다시 보여 줘요', 'ok'); }
         if (m === 'unmute') { S.muted.clear(); LS.set('chandem:muted', []); syncChatMini(); toast('가린 채팅을 다시 보여 줘요', 'ok'); }
         if (m === 'sitin') await emit('game:sitin');
@@ -7176,7 +7185,7 @@ RK.init({ S, esc, fmt, signed, openModal, closeModal, render: () => render(), op
 P.init({
   S, openModal, closeModal, toast, esc, fmt, signed, render, loadMe, openLogin, setAuth, logout, sound, LS, app: $app,
   watchRoom: (code) => { S.wantSpectate = true; nav('/r/' + code); boot(); },
-  showRecoveryCode, nav,
+  showRecoveryCode, nav, setOddsOff, setBBView,
 });
 // ── 카톡 · 인스타 · 라인 같은 앱 안 화면이나 삼성 인터넷 등에서 열면: 크롬(안드로이드) · 사파리(아이폰)로 자동으로 옮긴다 ──
 // 앱 안 화면은 앱 설치가 안 되고, 화면이 꺼지면 방이 자주 끊긴다. 로그인 · 칩 · 기록은 서버에 10분만 맡겨서 같이 가져간다 (public/js/handoff.js)

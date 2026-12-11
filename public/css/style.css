@@ -2337,11 +2337,10 @@ body.in-room[data-theme="holdem"] .fx-win .fx-title, body.in-room[data-theme="ho
 body.in-room[data-theme="holdem"] .fx-win .fx-sub, body.in-room[data-theme="holdem"] .fx-mywin .fx-sub { flex-direction: row; justify-content: center; align-items: baseline; gap: 8px; margin-top: 0; }
 body.in-room[data-theme="holdem"] .fx-win .fx-hand, body.in-room[data-theme="holdem"] .fx-mywin .fx-hand { font-size: .8rem; }
 body.in-room[data-theme="holdem"] .fx-win .fx-amt, body.in-room[data-theme="holdem"] .fx-mywin .fx-amt { font-size: 1.3rem; }
-/* 딜러 칩: 자리 안에, 카드 바로 아래 (다른 자리와 안 겹치게) */
-.seat > .dealer-chip { position: absolute; transform: none; left: calc(50% + 25px); top: 30px; z-index: 4; transition: none; }
-.seat-right > .dealer-chip { left: auto; right: calc(50% + 25px); }
-.seat-me > .dealer-chip { left: auto; right: calc(50% + 26px); top: 4px; }
-.seat > .dealer-chip b { width: 24px; height: 24px; font-size: .82rem; }
+/* 딜러 칩: 얼굴 아래 모서리(카드 쪽)에 붙은 작은 배지 — 이름 · 카드 · 왕관 · SB/BB 를 안 덮게 (12/11 f · 예전엔 얼굴 옆이라 긴 이름 끝 · 연필 표시를 덮음) */
+.seat > .dealer-chip { position: absolute; transform: none; left: calc(50% + 9px); top: 26px; z-index: 4; transition: none; }
+.seat-right > .dealer-chip { left: auto; right: calc(50% + 9px); }
+.seat > .dealer-chip b { width: 22px; height: 22px; font-size: .76rem; }
 /* 가로 화면: 높이가 낮아서 자리를 조금 작게 (위아래 자리끼리 겹치지 않게) */
 body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat-av .avatar { width: 38px; height: 38px; }
 body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat-name { font-size: .64rem; padding: 0 6px; }
@@ -2352,8 +2351,9 @@ body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat-tags .tag { fo
 body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat-cards { left: calc(50% + 18px); top: -2px; }
 body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat-right .seat-cards { left: auto; right: calc(50% + 18px); }
 body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat-cards .card-xs { --w: 19px; }
-body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat > .dealer-chip { left: calc(50% + 20px); top: 26px; }
-body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat-right > .dealer-chip { left: auto; right: calc(50% + 20px); }
+body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat > .dealer-chip { left: calc(50% + 6px); top: 20px; }
+body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat-right > .dealer-chip { left: auto; right: calc(50% + 6px); }
+body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat > .dealer-chip b { width: 20px; height: 20px; font-size: .7rem; }
 
 /* ═══ 홀덤 피드백 정리 (2026-10-15): 상대 베팅 금액을 크게 · 단계(프리플랍·플랍…)를 한눈에 ═══ */
 body.in-room[data-theme="holdem"] .bet { z-index: 4; padding: 2px 9px 2px 4px; background: rgba(0, 0, 0, .82); border: 1.5px solid #ffd36b; box-shadow: 0 2px 8px rgba(0, 0, 0, .6); font-size: .86rem; }
@@ -3127,7 +3127,8 @@ body.in-room[data-theme="holdem"] .game[data-orient="land"] .table { bottom: max
 .pre-btn { word-break: keep-all; }
 .wait-line { word-break: keep-all; }
 .wait-line [data-deadline-text] { white-space: nowrap; }
-/* 가로 폰(키 작은 화면): 아래 칸은 버튼 영역이 먼저 — 채팅 칸이 줄어들고, 내 차례엔 도구 줄 · 채팅을 숨겨 버튼이 늘 보이게 (세로와 같게) */
+/* 가로 폰(키 작은 화면): 아래 칸은 버튼 영역이 먼저 — 채팅 칸이 줄어들고, 내 차례엔 도구 줄을 숨겨 버튼이 늘 보이게
+   (12/11 f: 내 차례에도 버튼 위 빈 곳엔 채팅 · 진행 기록을 보여 줌 — 「PC처럼 버튼을 테이블 아래로」는 폰 가로에선 테이블 높이가 절반 아래로 줄어 안 씀) */
 @media (max-height: 560px) {
   .game[data-orient="land"] .g-banner .banner { padding: 3px 10px; font-size: .76rem; border-radius: 8px; }
   .game[data-orient="land"] .g-banner { gap: 3px; }
@@ -3135,7 +3136,10 @@ body.in-room[data-theme="holdem"] .game[data-orient="land"] .table { bottom: max
   .game[data-orient="land"] .g-actions { flex: none; }
   .game[data-orient="land"] .g-me.me-tools { flex: 1 1 0; overflow: hidden; }
   .game[data-orient="land"] .chat-mini { min-height: 0; }
-  .game[data-orient="land"].act-mine #g-me { display: none; }
+  .game[data-orient="land"] .chat-mini > * { flex-shrink: 0; }
+  .game[data-orient="land"].act-mine #g-me { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; flex: 1 1 0; min-height: 0; overflow: hidden; margin-bottom: 4px; }
+  .game[data-orient="land"].act-mine #g-me > :not(.chat-mini) { display: none; }
+  .game[data-orient="land"].act-mine #g-me > .chat-mini { flex: 1 1 0; min-height: 0; margin: 0; }
   .game[data-orient="land"].act-mine .g-side { justify-content: flex-end; }
   .game[data-orient="land"] .wait-line { padding: 6px 6px; font-size: .84rem; }
   .game[data-orient="land"] .pre-btn { font-size: .82rem; padding-left: 4px; padding-right: 4px; }
@@ -3157,3 +3161,8 @@ body.in-room[data-theme="holdem"] .game[data-orient="land"] .table { bottom: max
 .seat.has-pnote .seat-av .avatar { outline: 3px solid var(--nc); outline-offset: 1px; }
 .seat-name .pnote-mark { display: inline-grid; place-items: center; width: 13px; height: 13px; margin-right: 3px; border-radius: 50%; background: var(--nc); vertical-align: -2px; box-shadow: 0 0 0 1px rgba(255,255,255,.7); }
 .seat-name .pnote-mark svg { width: 8px; height: 8px; display: block; }
+
+/* ═══ 12/11 f: 화면 점검 — 폭 좁은 폰(아이폰 SE · 작은 안드로이드) 세로: 상대 자리를 조금 작게 (위 모서리 자리끼리 · 내 큰 카드와 오른쪽 아래 자리가 안 겹치게) ═══ */
+@media (orientation: portrait) and (max-width: 400px) {
+  body.in-room[data-theme="holdem"] .game[data-orient="port"] .seat:not(.seat-me) { transform: translate(-50%, -50%) scale(.88); }
+}
