@@ -1222,7 +1222,7 @@ function openLife(kind) {
     const it = me.items;
     const card = (x) => `<button class="shop-it ${it.owned.includes(x.id) ? 'owned' : ''} ${it[x.kind] === x.id ? 'on' : ''} ${x.lux ? 'lux' : ''} ${x.season === 'xmas' ? 'xmas' : ''}" data-buy="${x.id}" type="button">
       <span class="shop-prev k-${x.kind}" data-v="${x.id}">${x.kind === 'back' ? '<i class="card card-md card-back"><span class="card-back-mark">찬</span></i>' : '<i></i>'}</span>
-      ${x.lux ? '<em class="shop-lux">고급</em>' : ''}${x.season === 'xmas' ? '<em class="shop-xmas">🎄</em>' : ''}<b>${esc(x.name)}</b><small>${it[x.kind] === x.id ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
+      ${it[x.kind] === x.id ? '<em class="shop-on" aria-hidden="true"></em>' : ''}${x.lux ? '<em class="shop-lux">고급</em>' : ''}${x.season === 'xmas' ? '<em class="shop-xmas">🎄</em>' : ''}<b>${esc(x.name)}</b><small>${it[x.kind] === x.id ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
     // 운영자(찬) 계정: 전부 무료 (서버가 정함 — it.free)
     openModal('꾸미기 상점', `<p class="muted small">${it.free ? '운영자 계정이라 꾸미기 전부 무료예요 · 누르면 바로 끼워져요' : `칩으로 사면 바로 적용돼요 · 내 칩 <b>${fmt(me.wallet)}</b>`}</p>
       ${it.shop.some((x) => x.season === 'xmas') ? `<h3 class="sub-title">🎄 크리스마스</h3><div class="shop-grid">${it.shop.filter((x) => x.season === 'xmas').map(card).join('')}</div>` : ''}

@@ -179,7 +179,7 @@ test('크리스마스 꾸미기: 카드 뒷면 · 테이블 둘 다 5만 칩이�
     const key = it.kind === 'back' ? `body[data-back="${it.id}"] .card-back` : `body[data-felt="${it.id}"] .felt::before`;
     const rule = css.split('\n').find((l) => l.startsWith(key) && l.includes('url('));
     assert.ok(rule, `${it.id} CSS`);
-    const img = rule.match(/url\('\/(img\/holdem\/cos\/[^']+)'\)/)[1];
+    const img = rule.match(/url\('\/(img\/holdem\/cos\/[^'?]+)(?:\?[^']*)?'\)/)[1]; // ?v= 는 빼고 파일 확인
     assert.ok(fs.existsSync(path.join(__dirname, '../public', img)), img);
   }
 });

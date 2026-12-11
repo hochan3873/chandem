@@ -2659,18 +2659,25 @@ body[data-felt="felt-galaxy"] .felt::before, .shop-prev[data-v="felt-galaxy"] i 
 body[data-felt="felt-marble"] .felt::before, .shop-prev[data-v="felt-marble"] i { background-image: url('/img/holdem/cos/felt-marble.webp'); }
 .shop-prev.k-felt i { background-position: center; background-size: cover; }
 /* 크리스마스 카드 뒷면 · 테이블 (12/10) */
-body[data-back="back-xmas"] .card-back, .shop-prev[data-v="back-xmas"] .card-back { background: url('/img/holdem/cos/back-xmas.webp') center / 100% 100% no-repeat, #8e0f1c; box-shadow: 0 2px 6px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 220, 150, .45); }
+body[data-back="back-xmas"] .card-back, .shop-prev[data-v="back-xmas"] .card-back { background: url('/img/holdem/cos/back-xmas.webp?v=2') center / 100% 100% no-repeat, #123a26; box-shadow: 0 2px 6px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 220, 150, .45); }
 body[data-back="back-xmas"] .card-back .card-back-mark, .shop-prev[data-v="back-xmas"] .card-back .card-back-mark { display: none; }
 body[data-felt="felt-xmas"] .felt::before { mix-blend-mode: normal !important; background-position: center; background-size: cover; box-shadow: inset 0 0 28px 6px rgba(0, 0, 0, .55), inset 0 0 0 2px rgba(0, 0, 0, .35); }
-body[data-felt="felt-xmas"] .felt::before, .shop-prev[data-v="felt-xmas"] i { background-image: url('/img/holdem/cos/felt-xmas.webp'); }
+body[data-felt="felt-xmas"] .felt::before, .shop-prev[data-v="felt-xmas"] i { background-image: url('/img/holdem/cos/felt-xmas.webp?v=2'); } /* 12/11 c 빨강·초록 큰 체크(기본 초록 다마스크와 헷갈리지 않게) · ?v= 로 폰에 남은 옛 그림 대신 새 그림 */
 .shop-it.xmas { position: relative; border-color: rgba(224, 40, 58, .55); background: linear-gradient(160deg, rgba(224, 40, 58, .16), rgba(31, 122, 69, .14)); }
 .shop-it .shop-xmas { position: absolute; top: 6px; left: 6px; font-style: normal; font-size: 14px; line-height: 1; }
+/* 12/11 c 상점: 넓은 화면(700px~)에선 카드가 56px로 커져 이름을 덮던 것 → 상점 미리보기는 늘 같은 크기 */
+.shop-prev .card-md { --w: 42px; }
+/* 12/11 c 지금 끼운 것 한눈에: 크리스마스 빨간 테두리에 덮이지 않는 금색 테두리 + 오른쪽 위 체크 + 금색 '사용 중' 띠 */
+.shop-it.on, .shop-it.xmas.on, .shop-it.lux.on { position: relative; border: 2px solid #ffd36b; padding: 9px 3px; background: linear-gradient(160deg, rgba(255, 211, 107, .24), rgba(255, 211, 107, .06)); box-shadow: 0 0 0 1px rgba(0, 0, 0, .4), 0 0 14px rgba(255, 211, 107, .55); }
+.shop-it .shop-on { position: absolute; top: -7px; right: -7px; width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(160deg, #ffe7a0, #d6a24a); box-shadow: 0 2px 5px rgba(0, 0, 0, .5), 0 0 0 2px #1a1206; }
+.shop-it .shop-on::after { content: ''; position: absolute; left: 8px; top: 4px; width: 6px; height: 11px; border: solid #1a1206; border-width: 0 3px 3px 0; transform: rotate(45deg); }
+.shop-it.on small { color: #1a1206; background: linear-gradient(90deg, #ffe7a0, #ffd36b); border-radius: 8px; padding: 1px 8px; font-weight: 800; }
 /* 12월 크리스마스 꾸미기 — 홈 광고 띠 · 알림 창 (12/11) */
 .hl-xshop { display: flex; align-items: center; gap: 12px; width: 100%; margin: 12px 0 2px; padding: 10px 12px 10px 10px; border-radius: 16px; border: 1px solid rgba(240, 200, 110, .6); background: linear-gradient(115deg, rgba(150, 18, 34, .92), rgba(96, 14, 28, .92) 55%, rgba(18, 78, 48, .92)); color: #fff; text-align: left; cursor: pointer; box-shadow: 0 6px 16px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .14); font: inherit; }
 .hl-xshop:active { transform: scale(.98); }
 .xs-back, .xs-felt { display: block; box-shadow: 0 3px 8px rgba(0, 0, 0, .55); }
-.xs-back { background: url('/img/holdem/cos/back-xmas.webp') center / 100% 100% no-repeat, #8e0f1c; border-radius: 5px; }
-.xs-felt { background: url('/img/holdem/cos/felt-xmas.webp') center / cover no-repeat, #0f3a28; border-radius: 50%; border: 2px solid #c99a3e; }
+.xs-back { background: url('/img/holdem/cos/back-xmas.webp?v=2') center / 100% 100% no-repeat, #123a26; border-radius: 5px; }
+.xs-felt { background: url('/img/holdem/cos/felt-xmas.webp?v=2') center / cover no-repeat, #5a0d16; border-radius: 50%; border: 2px solid #c99a3e; }
 .hl-xshop .xs-prev { position: relative; flex: 0 0 76px; height: 56px; }
 .hl-xshop .xs-felt { position: absolute; left: 3px; top: 10px; width: 56px; height: 40px; }
 .hl-xshop .xs-back { position: absolute; right: 2px; top: 0; width: 36px; height: 54px; transform: rotate(9deg); }
