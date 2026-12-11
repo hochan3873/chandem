@@ -1205,7 +1205,7 @@ function renderXmasShop(me) {
   }, 1400);
 }
 // ── 미션 · 업적 · 상점 · 명장면 · 초대 창 ──
-function openLife(kind) {
+function openLife(kind, keep = false) {
   const me = S.hl && S.hl.me;
   if (!me) return;
   if (kind === 'missions') {
@@ -1220,23 +1220,65 @@ function openLife(kind) {
       ${(me.titles || []).length ? `<h3 class="sub-title">칭호</h3><ul class="ana-tips">${me.titles.map((t) => `<li>${IC('crown', 'ic-in')}${esc(t)}</li>`).join('')}</ul>` : ''}`, null, { wide: true });
   } else if (kind === 'shop') {
     const it = me.items;
-    const card = (x) => `<button class="shop-it ${it.owned.includes(x.id) ? 'owned' : ''} ${it[x.kind] === x.id ? 'on' : ''} ${x.lux ? 'lux' : ''} ${x.season === 'xmas' ? 'xmas' : ''}" data-buy="${x.id}" type="button">
+    // 미리 끼워 보기 (12/11 e): 상품을 누르면 위 작은 테이블에 바로 끼워 보고, 마음에 들면 「사기」 — 창을 다시 그려도 보던 것은 그대로
+    if (!keep) S.shopTry = null; // 다른 곳에서 새로 열면 처음부터 (산 뒤 다시 그릴 때만 보던 것 유지)
+    const pv = S.shopTry || (S.shopTry = { back: it.back || 'back-red', felt: it.felt || 'felt-red', pick: null });
+    const card = (x) => `<button class="shop-it ${it.owned.includes(x.id) ? 'owned' : ''} ${it[x.kind] === x.id ? 'on' : ''} ${pv.pick === x.id ? 'trying' : ''} ${x.lux ? 'lux' : ''} ${x.season === 'xmas' ? 'xmas' : ''}" data-buy="${x.id}" type="button">
       <span class="shop-prev k-${x.kind}" data-v="${x.id}">${x.kind === 'back' ? '<i class="card card-md card-back"><span class="card-back-mark">찬</span></i>' : '<i></i>'}</span>
       ${it[x.kind] === x.id ? '<em class="shop-on" aria-hidden="true"></em>' : ''}${x.lux ? '<em class="shop-lux">고급</em>' : ''}${x.season === 'xmas' ? '<em class="shop-xmas">🎄</em>' : ''}<b>${esc(x.name)}</b><small>${it[x.kind] === x.id ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
+    const back = '<i class="card card-sm card-back"><span class="card-back-mark">찬</span></i>';
+    const stage = () => {
+      const f = it.shop.find((y) => y.id === pv.felt) || {};
+      const mode = pv.felt === 'felt-red' ? 'none' : (f.lux || f.season) ? 'img' : pv.felt === 'felt-black' ? 'sat' : 'color';
+      return `<i class="st-table"></i><span class="shop-prev st-over" data-v="${pv.felt}" data-mode="${mode}"><i></i></span>
+        <span class="st-board">${['Ah', 'Kd', 'Qs'].map((c) => cardHTML(c, { size: 'xs' })).join('')}</span><span class="shop-prev st-hole" data-v="${pv.back}">${back}${back}</span>`;
+    };
+    const bar = () => {
+      const x = pv.pick && it.shop.find((y) => y.id === pv.pick);
+      if (!x) return '<b>미리 보기</b><small class="muted">상품을 누르면 이 테이블에 끼워 볼 수 있어요</small>';
+      const head = `<b>${esc(x.name)}</b>`;
+      if (it[x.kind] === x.id) return `${head}<small class="muted">지금 쓰는 중이에요</small>`;
+      const short = Math.max(0, (x.price || 0) - (me.wallet || 0));
+      return `${head}<button class="btn btn-sm btn-gold" data-try-buy type="button" ${short ? 'disabled' : ''}>${fmt(x.price)}칩에 사기</button>${short ? `<small class="st-short">칩이 ${fmt(short)} 모자라요</small>` : ''}<button class="btn btn-sm btn-ghost" data-try-reset type="button">원래대로</button>`;
+    };
     // 운영자(찬) 계정: 전부 무료 (서버가 정함 — it.free)
-    openModal('꾸미기 상점', `<p class="muted small">${it.free ? '운영자 계정이라 꾸미기 전부 무료예요 · 누르면 바로 끼워져요' : `칩으로 사면 바로 적용돼요 · 내 칩 <b>${fmt(me.wallet)}</b>`}</p>
+    openModal('꾸미기 상점', `<div class="shop-try-wrap"><div class="shop-try" aria-hidden="true">${stage()}</div><div class="shop-try-bar">${bar()}</div></div>
+      <p class="muted small">${it.free ? '운영자 계정이라 꾸미기 전부 무료예요 · 누르면 바로 끼워져요' : `누르면 위 테이블에 미리 끼워 봐요 · 내 칩 <b>${fmt(me.wallet)}</b>`}</p>
       ${it.shop.some((x) => x.season === 'xmas') ? `<h3 class="sub-title">🎄 크리스마스</h3><div class="shop-grid">${it.shop.filter((x) => x.season === 'xmas').map(card).join('')}</div>` : ''}
       <h3 class="sub-title">고급 카드 뒷면</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'back' && x.lux).map(card).join('')}</div>
       <h3 class="sub-title">고급 테이블</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'felt' && x.lux).map(card).join('')}</div>
       <h3 class="sub-title">카드 뒷면</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'back' && !x.lux && !x.season).map(card).join('')}</div>
       <h3 class="sub-title">테이블 색</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'felt' && !x.lux && !x.season).map(card).join('')}</div>`, (b) => {
-      b.querySelectorAll('[data-buy]').forEach((x) => { x.onclick = async () => {
-        const item = it.shop.find((y) => y.id === x.dataset.buy);
-        if (!it.owned.includes(item.id) && !confirm(`${item.name}을(를) ${fmt(item.price)}칩에 살까요?`)) return;
+      const send = async (item) => {
+        const top = b.scrollTop;
         const r = await hApi('/shop', { item: item.id });
-        if (r.ok) { if (r.bought) { toast(`${r.bought} 샀어요!`, 'ok'); sound.play('collect'); } S.hl.me = r.me; saveCosmetic(r.me.items); openLife('shop'); loadHoldemLobby(); } else toast(r.message, 'error');
+        if (r.ok) {
+          if (r.bought) { toast(`${r.bought} 샀어요!`, 'ok'); sound.play('collect'); }
+          S.hl.me = r.me; saveCosmetic(r.me.items);
+          if (r.me.items) { pv.back = r.me.items.back || pv.back; pv.felt = r.me.items.felt || pv.felt; }
+          openLife('shop', true); loadHoldemLobby();
+          const nb = document.querySelector('#modal-root .modal-body'); if (nb) nb.scrollTop = top;
+        } else toast(r.message, 'error');
+      };
+      const redraw = () => {
+        b.querySelector('.shop-try').innerHTML = stage();
+        b.querySelector('.shop-try-bar').innerHTML = bar();
+        b.querySelectorAll('.shop-it').forEach((y) => y.classList.toggle('trying', y.dataset.buy === pv.pick));
+        const buy = b.querySelector('[data-try-buy]');
+        if (buy) buy.onclick = () => { const x = it.shop.find((y) => y.id === pv.pick); if (x) { buy.disabled = true; send(x); } };
+        const reset = b.querySelector('[data-try-reset]');
+        if (reset) reset.onclick = () => { pv.back = it.back || 'back-red'; pv.felt = it.felt || 'felt-red'; pv.pick = null; redraw(); };
+      };
+      redraw();
+      b.querySelectorAll('[data-buy]').forEach((x) => { x.onclick = () => {
+        const item = it.shop.find((y) => y.id === x.dataset.buy);
+        if (!item) return;
+        pv[item.kind] = item.id; pv.pick = item.id;
+        // 가지고 있거나 무료(운영자)면 예전처럼 바로 끼운다 · 안 산 것은 미리 보기만 (위 「사기」로 산다)
+        if (it.owned.includes(item.id) || it.free || !item.price) { if (it[item.kind] !== item.id) send(item); else redraw(); return; }
+        redraw();
       }; });
-    }, { wide: true });
+    }, { wide: true, onClose: () => { S.shopTry = null; } });
   } else if (kind === 'replays') {
     openModal('명장면 다시보기', me.replays.length ? `<p class="muted small">큰 팟 · 올인 승부 · 스트레이트 이상 판이 자동으로 남아요 (최근 20개)</p><div class="rp-list">${me.replays.map((r) => `<button class="rp-it ${r.won ? 'won' : ''}" data-rp="${r.id}" type="button"><span>${IC(r.won ? 'trophy' : 'fire')}</span><b>${esc(r.title)}</b><small>${hhmm(r.at)} · 팟 ${fmt(r.pot)}</small></button>`).join('')}</div>`
       : '<p class="muted">아직 명장면이 없어요. 연습 테이블이나 친구 방에서 큰 판을 쳐 보세요!</p>', (b) => {
@@ -1331,7 +1373,7 @@ async function enterTable(t, me) {
   const needName = !S.user && !LS.get('chandem:name', '');
   openModal(`${t.name} 입장`, `<form class="form" id="buyin-form">
     <p class="muted small">블라인드 ${fmt(t.sb)}/${fmt(t.bb)} · ${t.seats}인 테이블 · 상주 플레이어들이 저마다 다른 칩을 들고 있어요</p>
-    ${needName ? '<label class="field"><span>닉네임 <small class="req">필수</small></span><input class="input" name="name" maxlength="10" required placeholder="닉네임을 입력해 주세요"></label>' : ''}
+    ${needName ? '<label class="field"><span>닉네임 <small class="req">필수</small></span><input class="input" name="name" maxlength="11" required placeholder="닉네임을 입력해 주세요"></label>' : ''}
     <label class="field"><span>가져갈 칩 <b id="bi-val">${fmt(def)}</b> <small class="muted">(지갑 ${fmt(me.wallet)})</small></span>
       <input type="range" name="buy" min="${t.buy[0]}" max="${max}" step="${t.bb}" value="${def}"></label>
     <div class="row"><small class="muted">최소 ${fmt(t.buy[0])}</small><div class="spacer"></div><small class="muted">최대 ${fmt(max)}</small></div>
@@ -1801,7 +1843,7 @@ function openQuickAccount() {
   openModal('이 기기로 바로 시작', `
     <form class="form" id="quick-form">
       <p class="small">가입 없이 <b>닉네임만</b> 정하면 끝! 이 휴대폰에 계정이 저장되고, 오늘부터 <b>전적·순위</b>가 쌓여요.</p>
-      <label class="field"><span>닉네임</span><input class="input" name="nickname" maxlength="10" required value="${esc(String(name).replace(/ \(\d+\)$/, ''))}" placeholder="게임에서 보일 이름" autocomplete="nickname"></label>
+      <label class="field"><span>닉네임</span><input class="input" name="nickname" maxlength="11" required value="${esc(String(name).replace(/ \(\d+\)$/, ''))}" placeholder="게임에서 보일 이름" autocomplete="nickname"></label>
       <button class="btn btn-gold btn-lg">이 기기로 계속하기</button>
       <p class="muted tiny">다른 휴대폰에서도 쓰려면 나중에 설정 → 계정 관리에서 비밀번호만 정하면 돼요. 휴대폰을 바꾸거나 기록을 지우면 복구 코드가 필요해요 (처음 한 번 보여 줘요).</p>
     </form>`, (b) => {
@@ -1840,7 +1882,7 @@ function openLogin(tab = 'login') {
       <label class="field"><span>비밀번호</span><input class="input" type="password" name="password" maxlength="64" required autocomplete="${tab === 'login' ? 'current-password' : 'new-password'}" placeholder="6자 이상"></label>
       ${tab === 'signup' ? `
       <label class="field"><span>비밀번호 확인</span><input class="input" type="password" name="password2" maxlength="64" required autocomplete="new-password"></label>
-      <label class="field"><span>닉네임</span><input class="input" name="nickname" maxlength="10" required value="${esc(LS.get('chandem:name', ''))}" placeholder="게임에서 보일 이름"></label>` : ''}
+      <label class="field"><span>닉네임</span><input class="input" name="nickname" maxlength="11" required value="${esc(LS.get('chandem:name', ''))}" placeholder="게임에서 보일 이름"></label>` : ''}
       <button class="btn btn-gold btn-lg" type="submit">${tab === 'login' ? '로그인' : '가입하고 시작'}</button>
       ${tab === 'login' ? '<div class="auth-links"><button type="button" id="find-id">아이디 찾기</button><span>·</span><button type="button" id="find-pw">비밀번호 찾기</button></div>' : ''}
       <p class="muted small">로그인 없이도 그대로 게임할 수 있어요. 로그인하면 전적·승률과 <b>오목 티어</b>가 쌓여요.</p>
@@ -1898,7 +1940,7 @@ function openFindId() {
   openModal('아이디 찾기', `
     <form class="form" id="fid-form">
       <p class="muted small">가입할 때 정한(또는 지금 쓰는) <b>닉네임</b>을 적으면 아이디 일부를 알려 줘요.</p>
-      <label class="field"><span>닉네임</span><input class="input" name="nickname" maxlength="10" required autocomplete="off" placeholder="게임에서 보이는 이름"></label>
+      <label class="field"><span>닉네임</span><input class="input" name="nickname" maxlength="11" required autocomplete="off" placeholder="게임에서 보이는 이름"></label>
       <button class="btn btn-gold btn-lg">아이디 찾기</button>
       <div id="fid-out"></div>
       <div class="auth-links"><button type="button" data-go="login">로그인하기</button><span>·</span><button type="button" data-go="pw">비밀번호 찾기</button></div>
@@ -3005,10 +3047,14 @@ function chatListHTML(st) {
 }
 // 게임 화면 아래 왼쪽: 최근 채팅 두 줄 (누르면 채팅 창)
 function chatMiniHTML(st) {
-  if (S.chatOff) return '<span class="cm-empty">채팅 꺼 둠 · 눌러서 다시 켤 수 있어요</span>';
-  const list = ((st && st.chat) || []).filter((m) => !S.muted.has(m.id)).slice(orientOf() === 'land' ? -12 : -2);
-  if (!list.length) return '<span class="cm-empty">채팅을 눌러 한마디 해 보세요</span>';
-  return list.map((m) => `<span class="cm-line"><b style="--h:${nameHue(m.name)}">${esc(m.name)}</b> ${esc(m.text)}<i class="cm-time">${hhmm(m.at)}</i></span>`).join('');
+  const land = orientOf() === 'land';
+  const list = S.chatOff ? [] : ((st && st.chat) || []).filter((m) => !S.muted.has(m.id)).slice(land ? -12 : -2);
+  // 가로(PC) 넓은 칸: 채팅이 적으면 빈 검은 칸 대신 위쪽에 이번 판 진행(콜 · 레이즈 · 승리…)을 흐리게 채움
+  const feed = land && list.length < 10 ? ((st && st.feed) || []).slice(-(16 - list.length)) : []; // 칸이 작으면(폰 가로) 오래된 줄은 위로 잘려 안 보임
+  const fl = feed.length ? `<span class="cm-feed-head">진행 기록</span>${feed.map((e) => `<span class="cm-line cm-feed cm-${e.type}">${esc(e.text)}</span>`).join('')}${list.length || S.chatOff ? '<span class="cm-sep" aria-hidden="true"></span>' : ''}` : '';
+  if (S.chatOff) return fl + '<span class="cm-empty">채팅 꺼 둠 · 눌러서 다시 켤 수 있어요</span>';
+  if (!list.length) return fl + '<span class="cm-empty">채팅을 눌러 한마디 해 보세요</span>';
+  return fl + list.map((m) => `<span class="cm-line"><b style="--h:${nameHue(m.name)}">${esc(m.name)}</b> ${esc(m.text)}<i class="cm-time">${hhmm(m.at)}</i></span>`).join('');
 }
 function syncChatMini() { const el = document.getElementById('chat-mini'); if (el && S.state) el.innerHTML = chatMiniHTML(S.state); }
 function closeChat() {
@@ -4018,7 +4064,7 @@ function renderPractice() {
     <header class="page-head"><button class="icon-btn" id="back" aria-label="뒤로">←</button><h1>${S.game === 'holdem' ? '토너먼트 연습' : `${S.game ? GAME_INFO[S.game].name + ' · ' : ''}혼자 연습`}</h1></header>
     <form id="practice-form" class="panel form">
       <p class="muted small">친구가 없어도 봇들과 바로 칠 수 있어요. 일반 방식에선 봇 칩이 떨어지면 알아서 다시 채워요.</p>
-      <label class="field"><span>닉네임</span><input class="input" name="name" maxlength="10" required value="${esc(LS.get('chandem:name', ''))}" placeholder="최대 10자"></label>
+      <label class="field"><span>닉네임</span><input class="input" name="name" maxlength="11" required value="${esc(LS.get('chandem:name', ''))}" placeholder="최대 11자"></label>
       ${avatarPickerHTML()}
       <fieldset class="fieldset ${S.game ? 'hidden-pick' : ''}"><legend>게임</legend>${gamePickHTML(S.game || LS.get('chandem:pgame', 'holdem'), 'pgame')}</fieldset>
       <fieldset class="fieldset seotda-only"><legend>섯다 방식</legend>
@@ -4087,7 +4133,7 @@ function renderPractice() {
 function nickFieldHTML(label = '닉네임') {
   if (S.user) return `<input type="hidden" name="name" value="${esc(S.user.nickname)}"><p class="nick-member">${esc(S.user.nickname)}님으로 참가해요</p>`;
   const last = LS.get('chandem:name', '');
-  return `<label class="field"><span>${label} <small class="req">필수 · 친구들이 알아볼 이름</small></span><input class="input" name="name" maxlength="10" required value="" placeholder="닉네임을 입력해 주세요" autocomplete="nickname"></label>
+  return `<label class="field"><span>${label} <small class="req">필수 · 친구들이 알아볼 이름</small></span><input class="input" name="name" maxlength="11" required value="" placeholder="닉네임을 입력해 주세요" autocomplete="nickname"></label>
     ${last ? `<button type="button" class="nick-last" onclick="this.previousElementSibling.querySelector('input').value=this.dataset.n;this.remove()" data-n="${esc(last)}">지난번 이름 <b>${esc(last)}</b> 쓰기</button>` : ''}`;
 }
 const BAD_NICK = /^(손님|게스트|guest|player|플레이어|익명|이름|닉네임|nickname|name|[ㅇ?.\-_~!]+)$/i;
@@ -4614,7 +4660,7 @@ function openExitMenu() {
   openModal('게임을 나가시겠습니까?', `
     <p class="muted small">${inHand ? '진행 중인 판은 다이(폴드) 처리돼요. ' : ''}${st.room.practice ? '연습 방은 나가면 사라져요.' : inTourney ? '<b style="color:#ff8a7a">토너먼트 중에 방을 나가면 기권이에요.</b> 칩이 사라지고 지금 순위로 기록돼요. 잠깐 자리를 뜨는 거면 ‘자리 비우기’를 눌러 주세요.' : '방을 나가도 초대 링크로 다시 들어올 수 있어요.'}</p>
     <div class="stack">
-      ${canWatch ? (inTourney ? '<button class="btn btn-gold" data-act="watch">자리 비우기 <small class="muted">(칩 그대로 · 차례엔 자동 체크/다이)</small></button>' : '<button class="btn btn-outline" data-act="watch">관전으로 남기 <small class="muted">(자리만 비우고 구경)</small></button>') : ''}
+      ${canWatch ? (inTourney ? '<button class="btn btn-gold" data-act="watch">자리 비우기 <small class="muted">(칩 그대로 · 차례엔 바로 다이)</small></button>' : '<button class="btn btn-outline" data-act="watch">관전으로 남기 <small class="muted">(자리만 비우고 구경)</small></button>') : ''}
       ${heirHTML}
       <button class="btn btn-gold" data-act="lobby">방 나가기 → ${GAME_INFO[g].name} 대기 화면</button>
       <button class="btn btn-ghost" data-act="home">메인으로</button>
@@ -5051,7 +5097,7 @@ function renderBanner(st) {
     } else if (me.stack === 0 && !(st.hand && !st.hand.result && st.players.find((p) => p.id === me.id)?.status === 'allin')) {
       msgs.push(['info', `칩이 모두 떨어졌어요${me.rebuyWhy ? ` · ${me.rebuyWhy}` : ''}. 이제 관전하며 응원해 주세요`]);
     }
-    if (me.sittingOut) msgs.push(['away', '자리 비움 중 · 내 차례엔 자동으로 체크/다이해요 (화면을 누르면 돌아와요)', '<button class="btn btn-sm btn-gold" id="sitin-btn">자리로 돌아가기</button>']);
+    if (me.sittingOut) msgs.push(['away', gameOf(st) !== 'omok' && !st.room.tournament ? '자리 비움 중 · 돌아올 때까지 카드를 안 받아요 (화면을 누르면 돌아와요)' : `자리 비움 중 · 내 차례엔 ${gameOf(st) === 'omok' ? '자동으로 한 수 둬요' : '바로 다이해요'} (화면을 누르면 돌아와요)`, '<button class="btn btn-sm btn-gold" id="sitin-btn">자리로 돌아가기</button>']);
     const myRow = st.players.find((p) => p.id === me.id);
     if (st.room.phase === 'playing' && myRow && myRow.status === 'waiting' && !me.sittingOut) msgs.push(['info', '다음 판부터 참여해요 · 이번 판은 구경 중']);
   }

@@ -41,8 +41,10 @@ const HOST_GRACE_MS = 30 * 1000;      // 방장 연결이 이만큼 끊기면 �
 const AWAY_SKIP_MS = 60 * 1000;       // 이만큼 끊긴 사람은 다음 판에서 제외(자리 비움)
 const AWAY_KICK_MS = 5 * 60 * 1000;   // 친구 방: 자리 비움·연결 끊김이 이만큼 이어지면 판이 끝날 때 방에서 내보냄
 const LOBBY_DROP_MS = 2 * 60 * 1000;  // 대기실: 연결이 이만큼 끊긴 사람은 방에서 뺀다 (다른 사람이 접속해 있을 때만 · 다시 들어오면 됨)
-const AWAY_ACT_MS = 8 * 1000;
-const PHASE_MS = 10 * 1000;           // 세 장 섯다: 공개할 카드 · 두 장 고르기 시간         // 자리 비움인데 화면은 켜져 있으면: 차례에 8초 동안 직접 할 수 있게 기다린다
+const AWAY_ACT_MS = 8 * 1000;        // 오목만: 자리 비움인데 화면은 켜져 있으면 차례에 8초 동안 직접 둘 수 있게 기다린다
+const AWAY_KICK_CHECK_MS = 30 * 1000; // 판을 못 열고 기다리는 동안에도 자리 오래 비운 사람을 내보낼지 살피는 간격
+const AWAY_FOLD_MS = 700;            // 홀덤·섯다: 자리 비움이면 차례가 오자마자(이만큼 뒤) 바로 다이
+const PHASE_MS = 10 * 1000;           // 세 장 섯다: 공개할 카드 · 두 장 고르기 시간
 const RESULT_DELAY = { fold: 4500, showdown: 8000 };   // (기본값) 결과를 보여준 뒤 다음 판까지 — 방 설정 resultSeconds 가 우선
 // 쇼다운 연출(ms). 올인 승부는 패 공개 → 남은 카드를 한 장씩 → 리버는 뜸을 들여 '쪼기'
 const REVEAL = { first: 900, perHand: 1500, allinHands: 2000, flop: 2200, turn: 2800, squeeze: 3000, river: 2500, result: 1000 };
@@ -197,7 +199,7 @@ function botStack(s) {
   return Math.max(s.bb * 20, Math.round((s.startChips * k) / s.bb) * s.bb);
 }
 function cleanName(name) {
-  const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 10);
+  const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 11);
   if (!n) throw new RoomError('닉네임을 입력해 주세요');
   return n;
 }
@@ -700,7 +702,7 @@ class Room {
     if (spectator) {
       if (p.role === 'spectator') return;
       if (this.phase === 'playing' && this.isTournament && p.role === 'player' && p.stack > 0) {
-        // 토너먼트는 다시 앉을 수 없으니 관전 대신 자리 비움: 칩·자리는 그대로, 차례가 오면 자동 체크/다이
+        // 토너먼트는 다시 앉을 수 없으니 관전 대신 자리 비움: 칩·자리는 그대로, 차례가 오면 바로 다이
         this.sitOut(p.id);
         return { sittingOut: true };
       }
@@ -846,6 +848,7 @@ class Room {
     if (this.tourney && this.tourney.closed) throw new RoomError('파이널 테이블로 합쳐진 테이블이에요');
     for (const p of this.players) {
       p.postBB = null; // 지난 게임에서 남은 '자리 옮김 블라인드' 표시는 새 게임에 안 넘김
+      p.awayMissed = false;
       // 지난 게임 마지막 판에 예약해 둔 자리 옮기기: 대기실에서는 그냥 옮기는 거라 지금 옮김 (첫 판에 블라인드를 따로 안 냄)
       if (p.nextSeat != null) { const w = p.nextSeat; p.nextSeat = null; if (p.role === 'player' && !this.seated.some((x) => x !== p && x.seat === w)) p.seat = w; }
     }
@@ -1004,11 +1007,32 @@ class Room {
   }
 
   // ── 판 진행 ─────────────────────────────────────────
-  /** 자리 비움(스스로 비움, 시간 초과 반복, 오래 연결 끊김): 판에는 들어가되 자동으로 체크/다이 */
+  /** 자리 비움(스스로 비움, 시간 초과 반복, 오래 연결 끊김): 일반 게임 홀덤·섯다는 판에서 빠짐(카드·블라인드 없음) ·
+   *  토너먼트·오목은 판에 들어가되 차례가 오면 바로 다이(오목은 자동으로 한 수) · 판 도중 비우면 그 판은 차례에 바로 다이 */
   isAway(p) {
     if (p.isBot) return false;
     if (p.sittingOut) return true;
     return !p.connected && !!p.disconnectedAt && this.now() - p.disconnectedAt > AWAY_SKIP_MS;
+  }
+
+  /** 자리 비움 안내 꼬리말 */
+  awayNote(id) {
+    if (this.settings.game === 'omok') return '(차례가 오면 자동으로 한 수)';
+    if (!this.skipsAway()) return '(차례가 오면 바로 다이)';
+    const seat = id && this.hand && !this.hand.finished && this.hand.seatOf ? this.hand.seatOf(id) : null;
+    return seat && !seat.folded ? '(이번 판은 차례에 바로 다이 · 돌아올 때까지 카드를 안 받아요)' : '(돌아올 때까지 카드를 안 받아요)';
+  }
+
+  /** 자리 비운 사람을 판에서 빼는지: 일반 게임 홀덤·섯다 (토너먼트는 비워도 블라인드로 칩이 줄어드는 게 규칙 · 오목은 둘이서 두는 게임) */
+  skipsAway() { return !this.isTournament && this.settings.game !== 'omok'; }
+
+  /** 자리 비움에서 돌아옴: 그동안 판을 건너뛰었으면 (일반 홀덤) 다음 판에 빅 블라인드만큼 한 번 — 블라인드 차례만 골라 피하지 못하게. 반환: 안내 꼬리말 */
+  backFromAway(p) {
+    if (!p || !p.awayMissed) return '';
+    p.awayMissed = false;
+    if (!this.owesBlind(p) || p.postBB) return '';
+    p.postBB = 'back';
+    return ' · 다음 판에 빅 블라인드만큼 내요';
   }
 
   get isTournament() { return this.settings.mode === 'tournament'; }
@@ -1027,11 +1051,11 @@ class Room {
   }
 
   eligibleForHand() {
-    const t = this.now();
+    const skip = this.skipsAway();
     return this.seated.filter((p) => {
       if (p.leaving) return false;
       if (p.stack + p.pendingRebuy + (p.pendingAdd || 0) <= 0) return false;
-      void t;
+      if (skip && this.isAway(p)) return false; // 일반 게임: 자리 비운 사람은 카드도 블라인드도 없이 건너뜀
       return true;
     });
   }
@@ -1222,10 +1246,13 @@ class Room {
       this.hand = null;
       this.handPlayers = [];
       this.waiting = true;
+      this.scheduleAwayKick();
       this.touch();
       return false;
     }
     this.waiting = false;
+    // 일반 게임에서 자리 비움으로 이번 판을 건너뛴 사람: 돌아오면 (홀덤) 빅 블라인드만큼 한 번 낸다
+    if (this.skipsAway()) for (const p of this.seated) if (!p.isBot && !p.leaving && !eligible.includes(p) && p.stack > 0 && this.isAway(p)) p.awayMissed = true;
     // 딜러 버튼: 이전 딜러 자리 다음(시계방향)의 참가자
     const seats = eligible.map((p) => p.seat);
     let dealerIndex;
@@ -1297,7 +1324,7 @@ class Room {
     if (p) {
       p.timeouts = 0;
       // 자리 비움이었어도 직접 누르면 바로 자리로 돌아온 것으로
-      if (p.sittingOut) { p.sittingOut = false; p.awayReason = null; this.pushFeed(`${p.name}님이 자리로 돌아왔어요`); }
+      if (p.sittingOut) { p.sittingOut = false; p.awayReason = null; this.pushFeed(`${p.name}님이 자리로 돌아왔어요${this.backFromAway(p)}`); }
     }
     const seat = this.hand.seatOf(id);
     if (seat && seat.lastAction && !phaseAct) bot.observeAct(this.stats, id, seat.lastAction, this.handNo);
@@ -1339,12 +1366,14 @@ class Room {
       const cur = this.get(this.hand.currentId);
       if (cur && this.isAway(cur)) {
         const id = cur.id;
-        // 화면은 켜져 있는데 자리 비움(시간 초과 등): 바로 넘기지 않고 잠깐 기다려 직접 할 기회를 준다
-        const wait = cur.connected && cur.sittingOut ? Math.min(AWAY_ACT_MS, ms) : 700;
-        if (wait > 700) this.turnDeadline = this.now() + wait;
+        // 홀덤·섯다: 자리 비움이면 기다리지 않고 바로 다이 (체크할 수 있어도 — 자리에 없는 사람이 끝까지 남아 판을 끌지 않게)
+        // 오목은 다이가 없으니 예전처럼: 화면이 켜져 있으면 잠깐 기다렸다가 자동으로 한 수
+        const omok = this.settings.game === 'omok';
+        const wait = omok && cur.connected && cur.sittingOut ? Math.min(AWAY_ACT_MS, ms) : AWAY_FOLD_MS;
+        if (wait > AWAY_FOLD_MS) this.turnDeadline = this.now() + wait;
         this.setTimer('auto', wait * this.pace, () => {
           if (!this.hand || this.hand.finished || this.hand.currentId !== id) return;
-          this.hand.autoAct(id);
+          if (omok) this.hand.autoAct(id); else this.hand.forceFold(id);
           this.syncStacks();
           this.afterHandChange();
         });
@@ -1450,7 +1479,7 @@ class Room {
         p.sittingOut = true;
         p.awayReason = 'timeout';
         p.awaySince = this.now();
-        this.pushFeed(`${p.name}님은 자리 비움으로 바뀌었어요 (차례가 오면 자동 체크/다이)`);
+        this.pushFeed(`${p.name}님은 자리 비움으로 바뀌었어요 ${this.awayNote(id)}`);
       }
     }
     this.syncStacks();
@@ -1779,7 +1808,7 @@ class Room {
     if (this.phase === 'playing' && this.waiting && el.length >= 2 && el.some((p) => !p.isBot && !this.isAway(p))) {
       this.nextHandAt = this.now() + 2000;
       this.setTimer('next', 2000, () => this.startHand());
-    }
+    } else if (this.waiting) this.scheduleAwayKick();
   }
 
   // ── 실제 돈 상한 ──
@@ -1989,6 +2018,7 @@ class Room {
     p.pendingRebuy = amt;
     p.pendingRebuyUses = uses;
     p.sittingOut = false;
+    this.backFromAway(p);
     this.pushFeed(`${p.name}님 리바인 ${p.pendingRebuy.toLocaleString()} 신청 (${uses > 1 ? `${uses}번 묶음 · ` : ''}${p.rebuys}/${s.rebuyMax}) · 다음 판부터 적용`);
     this.maybeStartWaitingHand();
     this.touch();
@@ -2097,6 +2127,7 @@ class Room {
     p.pendingAdd = (p.pendingAdd || 0) + want;
     p.pendingAddUses = (p.pendingAddUses || 0) + uses;
     p.sittingOut = false;
+    this.backFromAway(p);
     const running = this.hand && !this.hand.finished;
     this.pushFeed(`${p.name}님 칩 추가 ${want.toLocaleString()} 신청 (리바인 ${uses}번 사용 · ${p.rebuys}/${s.rebuyMax})${p.pendingAdd > want ? ` · 대기 합계 ${p.pendingAdd.toLocaleString()}` : ''}${running ? ' · 다음 판부터 적용' : ''}`);
     this.maybeStartWaitingHand();
@@ -2120,6 +2151,20 @@ class Room {
     }
   }
 
+  /** 판을 못 열고 기다리는 동안(사람이 모자람)에도 자리를 오래 비운 사람은 내보낸다 — 판이 끝날 때만 살피면 기다리는 방에선 못 내보냄 */
+  scheduleAwayKick() {
+    if (this.phase !== 'playing' || this.isTournament || this.wallet || this.practice || this.settings.game === 'omok') return;
+    const here = this.seated.some((p) => !p.isBot && p.connected && !p.sittingOut); // 모두 끊긴 상태(서버 재시작 등)에서는 아무도 안 내보냄
+    const gone = this.seated.some((p) => !p.isBot && (p.sittingOut || !p.connected));
+    if (!here || !gone) return;
+    this.setTimer('awaykick', AWAY_KICK_CHECK_MS * this.pace, () => {
+      if (!this.waiting || (this.hand && !this.hand.finished)) return;
+      this.kickAway();
+      this.touch();
+      this.scheduleAwayKick();
+    });
+  }
+
   sitIn(id) {
     const p = this.get(id);
     if (!p) return;
@@ -2127,7 +2172,7 @@ class Room {
     p.sittingOut = false;
     p.awayReason = null;
     p.timeouts = 0;
-    this.pushFeed(`${p.name}님이 자리로 돌아왔어요`);
+    this.pushFeed(`${p.name}님이 자리로 돌아왔어요${this.backFromAway(p)}`);
     this.maybeStartWaitingHand();
     this.touch();
   }
@@ -2138,7 +2183,7 @@ class Room {
     p.sittingOut = true;
     p.awayReason = 'self';
     p.awaySince = this.now();
-    this.pushFeed(`${p.name}님이 자리를 비웠어요 (차례가 오면 자동 체크/다이)`);
+    this.pushFeed(`${p.name}님이 자리를 비웠어요 ${this.awayNote(id)}`);
     // 지금 내 차례였다면 바로 자동 처리되도록 타이머를 다시 건다
     if (this.hand && !this.hand.finished && this.hand.currentId === id) this.afterHandChange();
     this.touch();
@@ -2152,7 +2197,11 @@ class Room {
     p.connected = true;
     p.disconnectedAt = null;
     this.clearTimer('drop:' + id);
-    if (wasAway) this.maybeStartWaitingHand();
+    if (wasAway) {
+      // 오래 끊겨 판을 건너뛴 사람이 다시 들어옴 (스스로 비운 자리 비움은 '자리로 돌아가기'를 눌러야 돌아옴)
+      if (!p.sittingOut && p.awayMissed) { const tail = this.backFromAway(p); if (tail) this.pushFeed(`${p.name}님이 다시 들어왔어요${tail}`); }
+      this.maybeStartWaitingHand();
+    }
     this.touch();
   }
 

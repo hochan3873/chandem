@@ -134,12 +134,14 @@ test('닉네임 변경: 욕설·운영자 사칭·중복 거절, 하루 한 번'
   assert.ok(nicknameProblem('운영자'));
   assert.equal(nicknameProblem('운영자', { master: true }), null);
   assert.equal(nicknameProblem('찬이'), null);
+  assert.equal(nicknameProblem('가나다라마바사아자차카'), null, '닉네임 11자까지 됨');
+  assert.ok(nicknameProblem('가나다라마바사아자차카타'), '12자는 안 됨');
   const a = await signup('nicka', '가나다');
   await signup('nickb', '라마바');
   assert.equal((await post('/api/site/account/nickname', { nickname: '라마바' }, a.token)).message, '이미 누가 쓰고 있는 닉네임이에요');
   assert.equal((await post('/api/site/account/nickname', { nickname: 'fuck' }, a.token)).ok, false);
   assert.equal((await post('/api/site/account/nickname', { nickname: 'ADMIN' }, a.token)).ok, false);
-  assert.equal((await post('/api/site/account/nickname', { nickname: '열한글자넘는닉네임이야' }, a.token)).ok, false);
+  assert.equal((await post('/api/site/account/nickname', { nickname: '열두글자넘는닉네임이에요' }, a.token)).ok, false);
   const ok = await post('/api/site/account/nickname', { nickname: '새이름' }, a.token);
   assert.equal(ok.ok, true, ok.message);
   assert.equal(ok.user.nickname, '새이름');

@@ -225,6 +225,92 @@ test('일반 게임: 자리 비움이 5분 넘게 이어지면 판이 끝날 때
   room.clearAllTimers();
 });
 
+const feedHas = (room, t) => room.feed.some((f) => String(f.text || f).includes(t));
+/** 지금 판을 끝낸다 (체크할 수 있으면 체크, 아니면 폴드) */
+function endHand(room) {
+  const h = room.hand;
+  let g = 0;
+  while (!h.finished && g++ < 60) { const id = h.currentId; const la = h.legalActions(id); room.act(id, { type: la.canCheck ? 'check' : 'fold' }); }
+}
+
+test('일반 홀덤: 자리 비운 사람은 카드를 안 받고 블라인드도 안 내요 · 건너뛴 뒤 돌아오면 빅 블라인드 한 번', () => {
+  const { room, ps } = cash(3);
+  room.start(ps[0].id);
+  const B = ps[1];
+  endHand(room);
+  room.sitOut(B.id);
+  assert.ok(feedHas(room, '돌아올 때까지 카드를 안 받아요'), '안내 문구');
+  const before = B.stack;
+  room.clearAllTimers();
+  room.startHand();
+  assert.ok(room.hand && !room.hand.seatOf(B.id), '자리 비운 사람은 카드를 안 받음');
+  assert.equal(room.hand.seats.length, 2, '남은 두 명끼리 진행');
+  assert.equal(B.stack, before, '블라인드도 안 냄');
+  assert.equal(room.viewFor(ps[0].id).players.find((p) => p.id === B.id).status, 'away');
+  endHand(room);
+  room.sitIn(B.id);
+  assert.equal(B.postBB, 'back', '판을 건너뛰었으니 다음 판에 빅 블라인드');
+  assert.ok(feedHas(room, '다음 판에 빅 블라인드만큼 내요'));
+  room.clearAllTimers();
+  room.startHand();
+  const s = room.hand.seatOf(B.id);
+  assert.ok(s, '돌아오면 다시 카드를 받음');
+  assert.ok(s.contributed >= 20, '빅 블라인드만큼 냄: ' + s.contributed);
+  assert.equal(B.postBB, null);
+  // 판을 건너뛰기 전에 바로 돌아오면 따로 안 냄
+  endHand(room);
+  room.sitOut(B.id);
+  room.sitIn(B.id);
+  assert.equal(B.postBB || null, null, '건너뛴 판이 없으면 블라인드 없음');
+  room.clearAllTimers();
+});
+
+test('일반 섯다: 자리 비운 사람은 판에서 빠지고(판돈 안 냄) 돌아와도 따로 안 낸다 · 토너먼트는 그대로 판에 들어감', () => {
+  const { room, ps } = cash(3, { game: 'seotda' });
+  room.start(ps[0].id);
+  const B = ps[1];
+  endHand(room);
+  room.sitOut(B.id);
+  const before = B.stack;
+  room.clearAllTimers();
+  room.startHand();
+  assert.ok(room.hand && !room.hand.seatOf(B.id));
+  assert.equal(B.stack, before);
+  endHand(room);
+  room.sitIn(B.id);
+  assert.equal(B.postBB || null, null, '섯다는 블라인드 순서가 없어 따로 안 냄');
+  room.clearAllTimers();
+  room.startHand();
+  assert.ok(room.hand.seatOf(B.id));
+  room.clearAllTimers();
+  // 토너먼트: 비워도 판에는 들어감 (블라인드로 칩이 줄어드는 게 규칙)
+  const t = cash(3, { mode: 'tournament' });
+  t.room.start(t.ps[0].id);
+  endHand(t.room);
+  t.room.sitOut(t.ps[1].id);
+  assert.ok(feedHas(t.room, '차례가 오면 바로 다이'));
+  t.room.clearAllTimers();
+  t.room.startHand();
+  assert.ok(t.room.hand.seatOf(t.ps[1].id), '토너먼트는 자리 비움이어도 판에 들어감');
+  t.room.clearAllTimers();
+});
+
+test('일반 게임: 둘 중 한 명이 자리를 비우면 판을 멈추고 기다리다가, 5분 넘으면 그 사람을 내보낸다', async () => {
+  const { room, ps, tick } = cash(2);
+  room.start(ps[0].id);
+  const B = ps[1];
+  endHand(room);
+  room.sitOut(B.id);
+  room.clearAllTimers();
+  assert.equal(room.startHand(), false, '혼자서는 판을 안 엶');
+  assert.equal(room.waiting, true);
+  tick(6 * 60 * 1000);
+  await new Promise((r) => setTimeout(r, 120)); // 살피는 간격 30초 × pace 0.001
+  assert.ok(!room.get(B.id), '기다리는 동안에도 5분 넘게 비운 사람은 내보냄');
+  assert.match(room.leftNote[B.id], /5분/);
+  room.clearAllTimers();
+});
+
 test('쇼다운: 이긴 사람·진 사람 패가 모두 공개되고, 그래서 「내 패 보여주기」도 묻지 않는다', () => {
   const { room, ps } = cash(3);
   room.start(ps[0].id);
