@@ -1,6 +1,7 @@
 'use strict';
 // 토너먼트 '칩 | BB' 스위치 (2026-12-09): 켜면 칩 숫자를 이번 판 빅블라인드로 나눠 보여 준다
-// (스택 10,000 · BB 1,000 → 10BB). 캐시 게임 · 섯다는 언제나 칩. 서버로 보내는 금액은 그대로 칩.
+// (스택 10,000 · BB 1,000 → 10BB). 섯다는 언제나 칩. 서버로 보내는 금액은 그대로 칩.
+// 12/11 f: 일반(캐시) 게임에도 — 그 판 빅블라인드, 판 없으면 방 설정 빅블라인드. 게임 메뉴 · 소리 설정 · 홈 설정에서도 켜고 끔.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -42,7 +43,7 @@ test('BB 숫자: 10,000칩 · BB 1,000 → 10BB · 소수는 한 자리 · 1BB �
   assert.equal(bbText(9960, 1000), '10BB', '9.96 → 10 (10.0 이 아니라)');
 });
 
-test('BB로 보기는 홀덤 토너먼트가 돌아갈 때 스위치를 켠 경우만 · 나누는 값은 그 판 빅블라인드', () => {
+test('BB로 보기는 홀덤에서 스위치를 켠 경우만 (토너먼트는 돌아갈 때만) · 나누는 값은 그 판 빅블라인드', () => {
   const on = load({ bbView: true });
   const off = load({ bbView: false });
   assert.equal(on.amtOf(tourSt(), 10000), '10BB');
@@ -53,7 +54,11 @@ test('BB로 보기는 홀덤 토너먼트가 돌아갈 때 스위치를 켠 경�
   assert.equal(on.amtOf(tourSt({ tn: { bb: 2000 }, hand: null }), 10000), '5BB');
   // 예전 서버(판에 bb 없음)여도 토너먼트 빅블라인드로
   assert.equal(on.amtOf(tourSt({ hand: {} }), 10000), '10BB');
-  assert.equal(on.amtOf(tourSt({ tn: null }), 10000), '10,000', '캐시 게임은 언제나 칩');
+  // 일반 게임(12/11 f): 그 판 빅블라인드 · 판 없으면 방 설정 빅블라인드(20)
+  assert.equal(on.amtOf(tourSt({ tn: null, hand: { bb: 100 } }), 10000), '100BB', '일반 게임도 BB로');
+  assert.equal(on.amtOf(tourSt({ tn: null, hand: null }), 1000), '50BB', '판과 판 사이엔 방 설정 빅블라인드');
+  assert.equal(off.amtOf(tourSt({ tn: null, hand: { bb: 100 } }), 10000), '10,000', '스위치를 끄면 일반 게임도 칩');
+  assert.equal(on.amtOf({ room: { settings: { game: 'holdem' }, tournament: null }, hand: null }, 10000), '10,000', '빅블라인드를 모르면 칩');
   assert.equal(on.amtOf(tourSt({ running: false }), 10000), '10,000', '토너먼트가 끝났거나 시작 전이면 칩');
   assert.equal(on.amtOf(tourSt({ game: 'seotda' }), 10000), '10,000', '섯다는 칩');
   assert.equal(on.signedOf(tourSt(), 2500), '+2.5BB');
@@ -90,10 +95,21 @@ test('화면 연결: 스위치 · 저장 · 바뀌는 숫자 · 보내는 값은
   assert.match(APP, /if \(bsw\) bsw\.onclick = toggleBBView;/);
   const tog = APP.match(/function toggleBBView\(\) \{[\s\S]*?\n\}\n/);
   assert.ok(tog);
-  assert.match(tog[0], /S\.bbView = !S\.bbView;/);
-  assert.match(tog[0], /LS\.set\('chandem:bbView', S\.bbView\)/);
-  assert.match(tog[0], /S\.actionSig = ''; renderActions\(st\)/, '버튼 줄은 서명이 같아도 다시 그리게');
-  assert.match(tog[0], /renderTable\(st\)/);
+  assert.match(tog[0], /setBBView\(!S\.bbView\);/);
+  const set = APP.match(/function setBBView\(on\) \{[\s\S]*?\n\}\n/);
+  assert.ok(set, 'setBBView 가 있어야 한다 (홈 설정 · 소리 설정 · 게임 메뉴가 같이 씀)');
+  assert.match(set[0], /S\.bbView = !!on;/);
+  assert.match(set[0], /LS\.set\('chandem:bbView', S\.bbView\)/);
+  assert.match(set[0], /S\.actionSig = ''; renderActions\(st\)/, '버튼 줄은 서명이 같아도 다시 그리게');
+  assert.match(set[0], /renderTable\(st\)/);
+  // 다른 곳에서도 켜고 끔 (12/11 f): 게임 메뉴 타일 · 소리 설정 · 홈 설정(platform.js)
+  assert.match(APP, /g === 'holdem' \? tile\('bb', 'chip'/);
+  assert.match(APP, /if \(m === 'bb'\) toggleBBView\(\);/);
+  assert.match(APP, /querySelector\('#snd-bb'\)\.onchange = \(e\) => setBBView\(e\.target\.checked\);/);
+  assert.match(APP, /showRecoveryCode, nav, setOddsOff, setBBView,/);
+  const PLAT = fs.readFileSync(path.join(__dirname, '../public/js/platform.js'), 'utf8');
+  assert.match(PLAT, /sw\('st-bb', C\.S\.bbView,/);
+  assert.match(PLAT, /\$\('st-bb'\)\.onchange = \(e\) => C\.setBBView\(e\.target\.checked\);/);
   assert.match(APP, /^S\.bbView = LS\.get\('chandem:bbView', false\) === true;$/m);
   // 숫자가 바뀌는 곳: 자리 칩 · 베팅 칩 · 팟 · 사이드 팟 · 결과 팟 · 칩 변화 · 버튼들 · 이긴 사람 알림
   for (const s of ['amtOf(st, p.stack)', 'amtOf(st, p.bet)', 'amtOf(st, h.totalPot)', 'amtOf(st, pt.amount)', 'amtOf(st, p.amount)', 'signedOf(st, d)',
