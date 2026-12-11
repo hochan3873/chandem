@@ -128,12 +128,14 @@ class Song {
 function release(a) { if (!a) return; try { a.pause(); } catch {} if (a.destroy) a.destroy(); }
 
 // 홀덤은 여러 곡을 돌려 튼다 (곡이 끝나면 다음 곡) · 소리 설정에서 한 곡만 고를 수도 있다
-// 12월(한국 시간)엔 크리스마스 캐럴 느낌 연주곡 3곡이 맨 앞에 붙는다 — 저작권 끝난 옛 캐럴 멜로디를 새로 편곡한 연주만 (가사 없음)
+// 12월(한국 시간)엔 크리스마스 캐럴 연주곡 5곡이 맨 앞에 붙는다 (12/11 — 징글벨 · 덱 더 홀 · 고요한 밤 · 기쁘다 구주 · 캐럴 오브 더 벨) — 저작권 끝난 옛 캐럴 멜로디를 새로 편곡한 연주만 (가사 없음)
 export const isXmas = () => new Date(Date.now() + 9 * 3600e3).getUTCMonth() === 11;
 const XMAS_SONGS = [
-  ['bgm_xmas1', '🎄 Jingle Swing · 크리스마스 스윙'],
-  ['bgm_xmas2', '🎄 Deck the Felt · 캐럴 메들리'],
-  ['bgm_xmas3', '🎄 Silent Table · 조용한 캐럴 라운지'],
+  ['bgm_xmas1', 'Jingle Swing · 크리스마스 스윙'],
+  ['bgm_xmas2', 'Deck the Felt · 캐럴 메들리'],
+  ['bgm_xmas3', 'Silent Table · 조용한 캐럴 라운지'],
+  ['bgm_xmas4', 'Joy to the World · 기쁘다 구주 오셨네'],
+  ['bgm_xmas5', 'Carol of the Bells · 종소리 캐럴'],
 ];
 export const HOLDEM_SONGS = [
   ...(isXmas() ? XMAS_SONGS : []),
@@ -145,26 +147,43 @@ export const HOLDEM_SONGS = [
 ];
 const PLAYLIST = { bgm_holdem: HOLDEM_SONGS.map((x) => x[0]) };
 const XMAS_KEYS = isXmas() ? XMAS_SONGS.map((x) => x[0]) : [];
-let songIdx = Math.floor(Math.random() * 3); // 들어올 때마다 맨 앞 세 곡 중 하나부터 (12월엔 캐럴부터)
-// ── 목소리 고르기 (12/10): 기본 · 산타 할아버지 · 산타 걸 · 루돌프 ──
-// 진짜 녹음(ElevenLabs)을 /sounds/voice/<팩>/<이름>.mp3 로 넣고 files: true 로 바꾸면 그 파일을 쓴다.
-// 그전까지는 기본 목소리의 높낮이(재생 빠르기)만 바꿔 흉내 낸다.
+let songIdx = Math.floor(Math.random() * (isXmas() ? 5 : 3)); // 들어올 때마다 맨 앞 곡 중 하나부터 (12월엔 캐럴 다섯 곡 중 하나)
+// ── 목소리 고르기 (12/10 → 12/11 진짜 녹음) ──
+// ElevenLabs 로 만든 녹음을 /sounds/voice/<팩>/<이름>.mp3 에서 쓴다 (팩마다 17개: 콜 · 다이 · 체크 · 베팅 · 레이즈 · 올인 · 이김 · 족보 10개).
+// 파일을 못 받으면 기본 목소리로 대신한다.
 export const VOICE_PACKS = [
-  { id: 'basic', name: '기본 목소리', rate: 1 },
-  { id: 'santa', name: '🎅 산타 할아버지', rate: 0.8, files: false },
-  { id: 'santagirl', name: '🤶 산타 걸', rate: 1.16, files: false },
-  { id: 'rudolph', name: '🦌 루돌프', rate: 1.38, files: false, bell: true },
+  { id: 'basic', name: '기본 목소리' },
+  { id: 'calm', name: '차분한 여자', files: true },
+  { id: 'santa', name: '산타 할아버지', files: true },
+  { id: 'santagirl', name: '산타 걸', files: true },
+  { id: 'rudolph', name: '루돌프', files: true, bell: true },
+  { id: 'youngkk', name: '영크크', files: true },
+  { id: 'oldkk', name: '늙크크', files: true },
 ];
 const curPack = () => VOICE_PACKS.find((x) => x.id === prefs.voicePack) || VOICE_PACKS[0];
-export function setVoicePack(id) { prefs.voicePack = VOICE_PACKS.some((x) => x.id === id) ? id : 'basic'; save(); }
-export function setSong(k) { prefs.holdemSong = k || 'all'; save(); if (track === 'bgm_holdem') restartTrack(); }
+export function setVoicePack(id) { prefs.voicePack = VOICE_PACKS.some((x) => x.id === id) ? id : 'basic'; save(); preloadPack(); }
+export function setSong(k) { prefs.holdemSong = k || 'all'; save(); if (track === 'bgm_holdem' || (track === 'bgm_hub' && XMAS_KEYS.length)) restartTrack(); }
+// 설정 화면의 「배경음악」 고르기 목록: [값, 이름]
+export function songChoices() {
+  return [
+    ...(isXmas() ? [['all', '크리스마스 곡 돌려 듣기'], ['mix', '평소 곡까지 전체 돌려 듣기']] : [['all', '전체 돌려 듣기']]),
+    ...HOLDEM_SONGS.map(([k, t]) => [k, t + '만']),
+  ];
+}
+export function songChoice() { const w = prefs.holdemSong || 'all'; return w === 'xmas' || (w === 'mix' && !isXmas()) || !songChoices().some((x) => x[0] === w) ? 'all' : w; }
 export function currentSong() { return bgm && bgmTrack === 'bgm_holdem' ? curSong : null; }
 let curSong = null;
 function pickSong(name) {
+  if (name === 'bgm_hub' && XMAS_KEYS.length) { // 12월: 게임월드 첫 화면도 캐럴 (캐럴 한 곡을 골랐으면 그 곡 · 평소 곡을 골랐으면 원래 첫 화면 곡)
+    const w = prefs.holdemSong;
+    if (XMAS_KEYS.includes(w)) return { file: w, loop: true };
+    if (!w || w === 'all' || w === 'xmas') return { file: XMAS_KEYS[songIdx % XMAS_KEYS.length], loop: false };
+  }
   const list = PLAYLIST[name];
   if (!list || list.length < 2) return { file: name, loop: true };
   const want = prefs.holdemSong;
-  if (want === 'xmas' && XMAS_KEYS.length) return { file: XMAS_KEYS[songIdx % XMAS_KEYS.length], loop: false }; // 캐럴만 돌려 듣기
+  // 12월: 기본(전체)도 캐럴만 돌려 듣기 (12/11 — 전엔 캐럴 한 곡 뒤 평소 곡으로 넘어가 '안 바뀌었다'고 느낌) · 'mix' 를 고르면 평소 곡까지
+  if (XMAS_KEYS.length && (!want || want === 'all' || want === 'xmas')) return { file: XMAS_KEYS[songIdx % XMAS_KEYS.length], loop: false };
   if (want && want !== 'all' && list.includes(want)) return { file: want, loop: true };
   return { file: list[songIdx % list.length], loop: false };
 }
@@ -334,6 +353,7 @@ export function unlock() {
   loadManifest().then(() => {
     for (const n of Object.keys(manifest)) if (!n.startsWith('bgm')) loadBuffer(n);
     for (const s of Object.values(SFX)) s.f.forEach(fileBuffer); // 테이블 소리 미리 받아 두기 (첫 소리가 늦지 않게)
+    preloadPack(); // 고른 목소리(산타 등)도
     applyMusic();
   });
 }
@@ -629,14 +649,22 @@ export async function play(name, gain = 1) {
 async function playPack(name, gain) {
   const pk = curPack();
   if (pk.id === 'basic') return false;
-  if (pk.files) { const b = await fileBuffer(`voice/${pk.id}/${name}.mp3`); if (b) { playSample(b, gain, 1); return true; } }
-  if (!manifest) await loadManifest();
-  const b = await loadBuffer(name);
-  if (!b) return false;
-  playSample(b, gain, pk.rate);
-  if (pk.bell) sleighBell(b.duration / pk.rate);
+  if (!pk.files) return false;
+  const b = await packBuffer(pk.id, name);
+  if (!b) return false; // 못 받으면 기본 목소리
+  playSample(b, gain, 1);
+  if (pk.bell) sleighBell(b.duration);
   return true;
 }
+// 고른 목소리 파일: 받는 중이면 끝날 때까지 기다린다 (처음 한 번은 조금 늦을 수 있음 · 고르면 미리 받아 둔다)
+const VOICE_NAMES = ['v_call', 'v_fold', 'v_check', 'v_bet', 'v_raise', 'v_allin', 'v_win', ...Array.from({ length: 10 }, (_, i) => 'v_h' + i)];
+const packBufs = {};
+function packBuffer(id, name) {
+  const f = `voice/${id}/${name}.mp3`;
+  if (!(f in packBufs)) packBufs[f] = fetch('/sounds/' + f).then((r) => (r.ok ? r.arrayBuffer() : null)).then((a) => (a ? ctx.decodeAudioData(a) : null)).catch(() => null);
+  return packBufs[f];
+}
+function preloadPack() { const pk = curPack(); if (ctx && pk.files) VOICE_NAMES.forEach((n) => packBuffer(pk.id, n)); }
 // 루돌프: 말끝에 작은 썰매 방울 '찰랑'
 function sleighBell(at = 0) {
   [0, 0.07, 0.13, 0.2].forEach((d, i) => { tone(2350 + (i % 2) * 380, 0.22, { type: 'triangle', gain: 0.05, at: at + d }); tone(3520 + (i % 2) * 300, 0.12, { type: 'sine', gain: 0.025, at: at + d }); });

@@ -453,11 +453,11 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   }
   function nextResetAt() { const t = now(); const d = new Date(t + 9 * 3600 * 1000); d.setUTCHours(24, 0, 0, 0); return d.getTime() - 9 * 3600 * 1000; }
 
-  // 순위: 배치 끝난 사람 중 점수순 (60초 캐시)
+  // 순위: 배치 끝난 사람 중 점수순 (60초 캐시) · 운영자(찬) 계정도 같이 (12/11 — 전엔 뺐음)
   let rankCache = null; let rankAt = 0;
   function ranking() {
     if (rankCache && now() - rankAt < 60000) return rankCache;
-    const list = Object.entries(data.profiles).filter(([, p]) => !p.master && p.st.hands >= PLACEMENT).map(([k, p]) => ({ k, p, ev: evaluate(p.st) }))
+    const list = Object.entries(data.profiles).filter(([, p]) => p.st.hands >= PLACEMENT).map(([k, p]) => ({ k, p, ev: evaluate(p.st) }))
       .sort((a, b) => b.ev.score - a.ev.score || b.p.st.hands - a.p.st.hands);
     const dist = {};
     for (const x of list) dist[x.ev.tier.key] = (dist[x.ev.tier.key] || 0) + 1;
@@ -487,7 +487,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     const pick = (e) => ({ score: e.score, style: e.style, parts: e.parts, stats: (({ hands, winRate, vpip, pfr, af, wtsd, wsd, bb100, decRate, tilt, best }) => ({ hands, winRate, vpip, pfr, af, wtsd, wsd, bb100, decRate, tilt, best }))(e.stats) });
     return {
       friend: f ? pick(f) : null,
-      practice: s ? { ...pick(s), tier: s.tier, placement: s.placement, rank: p.master ? null : rankOf(k) } : null,
+      practice: s ? { ...pick(s), tier: s.tier, placement: s.placement, rank: rankOf(k) } : null,
       title: (p.titles || []).length ? p.titles[p.titles.length - 1] : null,
     };
   }
@@ -680,7 +680,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
       up(p);
       if (p.season.id && p.season.id !== sid && !(data.seasons[p.season.id] && data.seasons[p.season.id].closed)) {
         const old = p.season.id;
-        const list = Object.entries(data.profiles).filter(([, q]) => q.season && q.season.id === old && q.season.st.hands >= PLACEMENT && !q.master)
+        const list = Object.entries(data.profiles).filter(([, q]) => q.season && q.season.id === old && q.season.st.hands >= PLACEMENT)
           .map(([kk, q]) => ({ kk, q, sc: evaluate(q.season.st).score })).sort((a, b) => b.sc - a.sc);
         const [y, m] = old.split('-');
         list.slice(0, 3).forEach((x, i) => { x.q.titles.push(`${y}년 ${Number(m)}월 시즌 ${i + 1}위`); x.q.wallet += [50000, 25000, 10000][i]; });
@@ -689,7 +689,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
       }
       void k;
     }
-    const list = Object.entries(data.profiles).filter(([, p]) => !p.master && p.season.id === sid && p.season.st.hands >= PLACEMENT)
+    const list = Object.entries(data.profiles).filter(([, p]) => p.season.id === sid && p.season.st.hands >= PLACEMENT)
       .map(([k, p]) => ({ k, p, ev: evaluate(p.season.st) })).sort((a, b) => b.ev.score - a.ev.score);
     sCache = { sid, list }; sAt = now();
     return sCache;

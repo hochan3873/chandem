@@ -1200,7 +1200,7 @@ class Room {
         this.tourney.level = Math.min(lvl, levelCount(this.settings) - 1);
         if (wasOpen && !this.reentryOpen()) this.pushFeed('🔒 리바이·늦은 참가가 마감됐어요');
         const b = this.blinds();
-        this.pushFeed(`⬆ 블라인드 상승! 레벨 ${this.tourney.level + 1} · ${b.sb.toLocaleString()}/${b.bb.toLocaleString()}`);
+        this.pushFeed(`▲ 블라인드 상승! 레벨 ${this.tourney.level + 1} · ${b.sb.toLocaleString()}/${b.bb.toLocaleString()}`);
       }
     }
     let eligible = this.eligibleForHand();
@@ -1589,12 +1589,12 @@ class Room {
     if (on) {
       if (t.pausedAt) return;
       t.pausedAt = this.now();
-      this.pushFeed(this.hand && !this.hand.finished ? '⏸ 이번 판이 끝나면 잠깐 멈춰요 (블라인드 시계도 멈춤)' : '⏸ 잠깐 멈춤 (블라인드 시계도 멈춤)');
+      this.pushFeed(this.hand && !this.hand.finished ? '❚❚ 이번 판이 끝나면 잠깐 멈춰요 (블라인드 시계도 멈춤)' : '❚❚ 잠깐 멈춤 (블라인드 시계도 멈춤)');
     } else {
       if (!t.pausedAt) return;
       t.startedAt += this.now() - t.pausedAt; // 멈춘 시간만큼 레벨 시계를 미룬다
       t.pausedAt = null;
-      this.pushFeed('▶ 다시 시작!');
+      this.pushFeed('► 다시 시작!');
       this.maybeStartWaitingHand();
     }
     this.touch();
@@ -1629,7 +1629,7 @@ class Room {
     const p = this.get(id);
     if (!yes) {
       this.blindVote = null; this.clearTimer('blindVote');
-      this.pushFeed(`❌ ${p ? p.name : '누군가'}님이 반대해서 블라인드는 그대로예요`);
+      this.pushFeed(`✕ ${p ? p.name : '누군가'}님이 반대해서 블라인드는 그대로예요`);
       this.touch();
       return;
     }
@@ -1654,7 +1654,7 @@ class Room {
     if (!still.every((id) => v.yes.includes(id))) return;
     this.settings.sb = v.sb; this.settings.bb = v.bb;
     this.blindVote = null; this.clearTimer('blindVote');
-    this.pushFeed(`✅ 모두 동의! ${this.hand && !this.hand.finished ? '다음 판부터' : '이제부터'} 블라인드 ${v.sb.toLocaleString()}/${v.bb.toLocaleString()}`);
+    this.pushFeed(`✓ 모두 동의! ${this.hand && !this.hand.finished ? '다음 판부터' : '이제부터'} 블라인드 ${v.sb.toLocaleString()}/${v.bb.toLocaleString()}`);
   }
 
   blindVoteView() {

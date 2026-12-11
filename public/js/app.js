@@ -253,6 +253,7 @@ const SHARE_BTN_ONLY = `<button class="btn btn-sm btn-gold share-top" id="share-
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 // 앱 설치 버튼: 그 앱 안이 아니면 늘 보인다. 찬이의 게임월드 앱 안의 홀덤 화면에선 '홀덤 앱 설치' (따로 설치)
 const installBtnHTML = () => {
+  if (IS_PC) return ''; // PC: 설치 버튼 안 보이게 (폰 앱 설치용)
   if (!isStandalone() && !HOLDEM_APP && S.view === 'gamehome' && (S.game || 'holdem') === 'holdem') return '<button class="btn btn-sm btn-outline install-btn" id="install-holdem" aria-label="찬덤 홀덤 앱 설치">홀덤 앱 설치</button>'; // 게임월드 주소의 홀덤 화면: 홀덤 앱(/holdem)으로
   if (isStandalone() && HOLDEM_APP && S.view === 'gamehome') return '<button class="btn btn-sm btn-outline install-btn" id="install-gw" aria-label="찬이의 게임월드 앱 설치">게임월드 앱 설치</button>'; // 홀덤 앱 안: 게임월드 앱도 따로
   if (isStandalone() && (HOLDEM_APP || (S.game || 'holdem') !== 'holdem' || S.view !== 'gamehome')) return '';
@@ -293,6 +294,9 @@ const UA = navigator.userAgent;
 const IS_IOS = /iPhone|iPad|iPod/i.test(UA) || (/Macintosh|MacIntel/.test(UA + navigator.platform) && navigator.maxTouchPoints > 1);
 const IS_KAKAO = /KAKAOTALK/i.test(UA);
 const IS_SAMSUNG = /SamsungBrowser/i.test(UA);
+// PC(컴퓨터): 안드로이드·아이폰·태블릿이 아니면 → 앱 설치 버튼 · 설치 권하기 · 아래 설치 막대를 안 띄운다
+const IS_PC = !IS_IOS && !/Android|Mobi|Tablet|Silk|Kindle|PlayBook|BlackBerry|Opera Mini/i.test(UA);
+if (IS_PC) document.documentElement.classList.add('is-pc');
 const IN_APP = IS_KAKAO || /NAVER|Instagram|FBAN|FBAV|FB_IAB|Line\/|DaumApps|everytimeApp|KAKAOSTORY|Snapchat|BytedanceWebview|musical_ly|GSA\//i.test(UA) || /\bBAND\//.test(UA);
 const IOS_VER = (() => { const m = UA.match(/OS (\d+)[_.](\d+)/); return m ? Number(m[1]) * 100 + Number(m[2]) : 0; })(); // 16.4 → 1604
 const IOS_OTHER = IS_IOS && /CriOS|FxiOS|EdgiOS|OPiOS|Whale/i.test(UA); // 아이폰 크롬·파이어폭스 등 (16.4부터 홈 화면 추가 가능)
@@ -947,6 +951,35 @@ async function mergeGuest(token) {
 }
 // 게임 아이콘 (Gemini 로 그린 그림 · /img/icons)
 const IC = (n, cls = '') => `<img class="ic3 ${cls}" src="/img/icons/${n}.webp" alt="" draggable="false">`;
+// 기본 이모지 → 직접 그린 아이콘 (12/11) — 화면 글자 속 이모지를 /img/icons 그림으로 바꿔 끼운다
+// (서버가 보내는 진행 기록 · 알림 글도 같이 · 고르기 목록(option)·글 입력칸은 그림을 못 넣어 그대로)
+const EMO_IC = { '💵': 'cash', '💸': 'cash', '🏁': 'flag', '🏆': 'trophy', '🎄': 'xtree', '🪑': 'chair', '🏅': 'medal', '📊': 'chart', '🎲': 'dice', '🔒': 'lock', '💰': 'moneybag', '🗳': 'ballot', '🎁': 'gift', '🔊': 'speaker', '🎮': 'gamepad', '📒': 'ledger', '🥇': 'medal1', '🥈': 'medal2', '🥉': 'medal3', '⚙': 'gear', '📌': 'pin', '👑': 'crown', '⏰': 'alarm', '⏳': 'hourglass', '⌛': 'hourglass', '🔧': 'wrench', '🐰': 'rabbit' };
+const EMO_RE = new RegExp(`(${Object.keys(EMO_IC).join('|')})\\uFE0F?`, 'u');
+const EMO_RE_G = new RegExp(EMO_RE.source, 'gu');
+const EMO_SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'OPTION', 'SELECT', 'TITLE', 'CANVAS']);
+function emoNode(t) {
+  const p = t.parentNode;
+  if (!p || EMO_SKIP.has(p.nodeName) || p.isContentEditable || !EMO_RE.test(t.data)) return;
+  const s = t.data; const f = document.createDocumentFragment(); let last = 0;
+  for (const m of s.matchAll(EMO_RE_G)) {
+    if (m.index > last) f.appendChild(document.createTextNode(s.slice(last, m.index)));
+    const img = document.createElement('img');
+    img.className = 'ic3 ic-e'; img.src = `/img/icons/${EMO_IC[m[1]]}.webp`; img.alt = ''; img.draggable = false;
+    f.appendChild(img); last = m.index + m[0].length;
+  }
+  if (last < s.length) f.appendChild(document.createTextNode(s.slice(last)));
+  p.replaceChild(f, t);
+}
+function emoScan(root) {
+  if (root.nodeType === 3) { emoNode(root); return; }
+  if (root.nodeType !== 1 || EMO_SKIP.has(root.nodeName) || !EMO_RE.test(root.textContent)) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const list = [];
+  for (let n = w.nextNode(); n; n = w.nextNode()) list.push(n);
+  list.forEach(emoNode);
+}
+new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') emoNode(m.target); else m.addedNodes.forEach(emoScan); } })
+  .observe(document.body, { childList: true, subtree: true, characterData: true });
+emoScan(document.body);
 // 게임 제목 로고 (Gemini 로 그린 글씨 그림)
 const GAME_LOGO = { holdem: '/img/logo/holdem.webp?v=2', seotda: '/img/logo/seotda.webp?v=1', omok: '/img/logo/omok.webp?v=1' };
 const tierBadge = (t, sm = '') => (t ? `<span class="tier-badge ${sm}" style="--tc:${t.color}"><i></i>${esc(t.name)}</span>` : `<span class="tier-badge ${sm} placing"><i></i>배치 중</span>`);
@@ -1149,6 +1182,28 @@ function applyXmas() {
   if (on && !document.querySelector('.xmas-snow')) { const d = document.createElement('div'); d.className = 'xmas-snow'; d.setAttribute('aria-hidden', 'true'); document.body.appendChild(d); }
 }
 applyXmas();
+// 12월 크리스마스 꾸미기 — 홈 화면 광고 띠 + 하루 한 번 알림 창 (12/11 · 둘 다 사면 안 보임)
+function renderXmasShop(me) {
+  const box = document.getElementById('hl-xshop'); if (!box) return;
+  const it = me && me.items;
+  const rest = it && sound.isXmas() ? (it.shop || []).filter((x) => x.season === 'xmas' && !(it.owned || []).includes(x.id)) : [];
+  if (!rest.length) { box.innerHTML = ''; return; }
+  const price = Math.min(...rest.map((x) => x.price));
+  box.innerHTML = `<button class="hl-xshop" data-hl="shop" type="button"><span class="xs-prev"><i class="xs-felt"></i><i class="xs-back"></i></span><span class="xs-txt"><b>${IC('xtree', 'ic-in')}크리스마스 한정 꾸미기</b><small>카드 뒷면 · 테이블 각 ${fmt(price)}칩</small></span><em>보기 ›</em></button>`;
+  const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  if (LS.get('chandem:xshopPop', '') === day) return;
+  setTimeout(() => {
+    if (S.view !== 'gamehome' || document.querySelector('#modal-root .modal') || !document.getElementById('hl-xshop')) return;
+    LS.set('chandem:xshopPop', day);
+    const need = Math.max(0, price - (me.wallet || 0));
+    openModal('크리스마스 한정 꾸미기', `<div class="xs-pop"><div class="xs-pop-prev"><i class="xs-felt"></i><i class="xs-back"></i></div>
+      <p class="xs-pop-main">칩 <b>${fmt(price)}</b>을 따면<br>크리스마스 카드 뒷면 · 테이블을<br>낄 수 있어요!</p>
+      <p class="muted small">${it.free ? '운영자 계정은 무료예요 · 누르면 바로 끼워져요' : need ? `내 칩 ${fmt(me.wallet)} · <b>${fmt(need)}칩</b> 더 따면 돼요` : `내 칩 ${fmt(me.wallet)} · 지금 바로 살 수 있어요!`}<br>12월에만 팔아요</p>
+      <div class="xs-pop-btns"><button class="btn btn-gold" data-xs-go type="button">상점 보기</button><button class="btn btn-ghost" data-close type="button">다음에</button></div></div>`, (b) => {
+      b.querySelector('[data-xs-go]').onclick = () => { closeModal(); openLife('shop'); };
+    });
+  }, 1400);
+}
 // ── 미션 · 업적 · 상점 · 명장면 · 초대 창 ──
 function openLife(kind) {
   const me = S.hl && S.hl.me;
@@ -1222,7 +1277,7 @@ async function openReplay(id) {
       <div class="rp-felt"><div class="rp-board">${[0, 1, 2, 3, 4].map((k) => cardHTML(board[k] || null, { size: 'sm' })).join('')}</div><b class="rp-pot">팟 ${fmt(Math.max(0, pot))}</b></div>
       <div class="rp-seats">${x.seats.map((s) => `<div class="rp-seat ${folded.has(s.id) ? 'folded' : ''} ${end && (x.winners || []).includes(s.id) ? 'win' : ''} ${s.me ? 'me' : ''}"><img src="/img/avatars/a${s.avatar || 1}.webp?v=2" alt=""><b>${esc(s.name)}</b><span>${(s.hole || ['??', '??']).map((c) => cardHTML(c || '??', { size: 'xs' })).join('')}</span><small>${end && x.deltas ? signed(x.deltas[s.id] || 0) : fmt(stacks[s.id])}</small></div>`).join('')}</div>
       <ol class="rp-log">${lines.slice(-6).map((l) => `<li>${esc(l)}</li>`).join('')}</ol>
-      <div class="rp-ctl"><button class="btn btn-sm btn-outline" data-rc="prev">◀</button><button class="btn btn-sm btn-gold" data-rc="play">${timer ? '⏸ 멈춤' : '▶ 재생'}</button><button class="btn btn-sm btn-outline" data-rc="next">▶</button><button class="btn btn-sm btn-outline" data-rc="share">공유</button></div>
+      <div class="rp-ctl"><button class="btn btn-sm btn-outline" data-rc="prev">◄</button><button class="btn btn-sm btn-gold" data-rc="play">${timer ? '❚❚ 멈춤' : '► 재생'}</button><button class="btn btn-sm btn-outline" data-rc="next">►</button><button class="btn btn-sm btn-outline" data-rc="share">공유</button></div>
       <div class="rp-prog"><i style="width:${Math.round((step / x.log.length) * 100)}%"></i></div></div>`;
   };
   const draw = () => {
@@ -1331,6 +1386,7 @@ async function loadHoldemLobby() {
   saveCosmetic(r.me.items);
   const md = document.getElementById('mis-dot');
   if (md) { const n = (r.me.missions || []).filter((m) => m.prog >= m.goal && !m.claimed).length; md.hidden = !n; md.textContent = n; }
+  renderXmasShop(r.me);
   document.querySelectorAll('[data-hl]').forEach((b) => { b.onclick = () => openLife(b.dataset.hl); });
   bindRankTabs(rk);
   // 다시보기 링크로 들어왔으면 바로 열기
@@ -1427,7 +1483,7 @@ function openIconNotice() {
 function maybeInstallPrompt() {
   if (maybeColorHelp()) return;
   if (ICON_TEST || (isStandalone() && HOLDEM_APP)) { maybeIconNotice(); return; } // 홀덤 앱 안: 설치 권하기 대신 (예전에 깐 폰에) 새 아이콘 안내 한 번
-  if (IS_KAKAO || S.installAsked) return;
+  if (IS_KAKAO || IS_PC || S.installAsked) return;
   const inGw = isStandalone() && !HOLDEM_APP; // 찬이의 게임월드 앱 안: 홀덤 앱을 따로 깔 수 있게
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   if (LS.get('chandem:installAsk', '') === day) return;
@@ -1481,6 +1537,7 @@ function renderHoldemLobby() {
           <button class="hf-btn hf-solo" data-practice type="button"><span>${IC('medal')}</span><b>토너먼트 연습</b><small>혼자 · AI 상대</small></button>
         </div>
       </div>
+      <div id="hl-xshop"></div>
       <div class="live-rooms hf-live" id="live-rooms" data-only="fr"><div class="hf-live-head"><b>지금 열린 친구 방</b><i class="live-dot"></i></div><div class="lr-list"><p class="muted small">불러오는 중…</p></div></div>
       <div id="hl-won-home" class="hl-won-home" data-mini data-only="fr"></div>
       <section class="panel hl-podium-box hl-fr-home" data-only="fr" data-go-tab="rank"><div class="pd-head"><b>${IC('handshake', 'ic-in')}친구 순위</b><small>방 만들기 · 실제 돈 합계</small><span class="pd-more">전체 ›</span></div><div id="hl-fr-mini"><p class="muted small">불러오는 중…</p></div></section>
@@ -1518,7 +1575,7 @@ function renderHoldemLobby() {
         <button class="hl-ico" data-hl="replays" type="button">${IC('clapper')}명장면</button>
         <button class="hl-ico" data-hl="shop" type="button">${IC('bag')}꾸미기</button>
       </div>
-      <div class="hl-more"><button class="btn btn-ghost" data-learn="tut" type="button">처음이에요</button><button class="btn btn-ghost" data-learn="gloss" type="button">홀덤 용어집</button><button class="btn btn-ghost" data-av-edit type="button">캐릭터·사진</button><button class="btn btn-ghost" id="go-rules">게임 방법</button><button class="btn btn-ghost" id="go-chart">족보표</button><button class="btn btn-ghost" data-hl="invite" type="button">친구 초대</button></div>
+      <div class="hl-more"><button class="btn btn-ghost hl-set" id="hl-sound" type="button">🔊 소리 · 목소리 · 배경음악 설정</button><button class="btn btn-ghost" data-learn="tut" type="button">처음이에요</button><button class="btn btn-ghost" data-learn="gloss" type="button">홀덤 용어집</button><button class="btn btn-ghost" data-av-edit type="button">캐릭터·사진</button><button class="btn btn-ghost" id="go-rules">게임 방법</button><button class="btn btn-ghost" id="go-chart">족보표</button><button class="btn btn-ghost" data-hl="invite" type="button">친구 초대</button></div>
       <p class="fine">칩은 현금 가치가 없는 친목용 점수예요. 입금·출금·환전 기능은 없어요.</p>
     </div>
   </main>
@@ -1565,6 +1622,7 @@ function renderHoldemLobby() {
   $app.querySelector('#go-create').onclick = () => { nav('/'); S.view = 'create'; render(); };
   $app.querySelector('#go-rules').onclick = () => openModal('찬덤 홀덤 게임 방법', `<div class="rules">${GAME_RULES.holdem}</div>`);
   $app.querySelector('#go-chart').onclick = () => openModal('족보표', handChartHTML(), null, { wide: true });
+  $app.querySelector('#hl-sound').onclick = openSoundModal;
   $app.querySelector('#go-code').onclick = () => openModal('방 코드로 참가', `<form class="form" id="code-form"><p class="muted small">친구가 보낸 방 코드(6자리)를 넣어 주세요</p>
     <input class="input code-in" name="c" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="예: AB12CD" required>
     <button class="btn btn-gold btn-lg">참가하기</button></form>`, (b) => {
@@ -1977,7 +2035,7 @@ socket.on('rating', (list) => {
   if (S.user) S.user.stats.omok.rating = mine.after;
   setTimeout(() => {
     if (after.name !== before.name) {
-      banner(mine.delta > 0 ? '⬆ 티어 상승!' : '⬇ 티어 하락', `${after.name} · ${fmt(mine.after)}점`, mine.delta > 0 ? 'mywin' : 'level', 2600);
+      banner(mine.delta > 0 ? '▲ 티어 상승!' : '▼ 티어 하락', `${after.name} · ${fmt(mine.after)}점`, mine.delta > 0 ? 'mywin' : 'level', 2600);
       if (mine.delta > 0) { sound.play('fanfare'); coinRain(30); }
     } else toast(`오목 점수 ${mine.delta >= 0 ? '+' : ''}${mine.delta} → ${fmt(mine.after)}점 · ${after.name}`, mine.delta >= 0 ? 'ok' : 'info');
   }, 2600);
@@ -2907,7 +2965,7 @@ radio.init({
 // 홀덤 앱 설치 막대: 설치하기 전까지 방 밖 화면 아래에 늘 보인다
 function syncInstallBar() {
   let bar = document.getElementById('install-bar');
-  const want = HOLDEM_APP && !isStandalone() && S.view !== 'room';
+  const want = HOLDEM_APP && !isStandalone() && !IS_PC && S.view !== 'room';
   if (!want) { if (bar) bar.remove(); document.body.classList.remove('has-install-bar'); return; }
   if (!bar) {
     bar = document.createElement('div');
@@ -3065,7 +3123,7 @@ function tourneyEffects(st) {
   if (!tn) return;
   if (tn.running) {
     if (S.lastLevel && tn.level > S.lastLevel) {
-      banner('⬆ 블라인드 상승!', `레벨 ${tn.level} · <b>${fmt(tn.sb)}/${fmt(tn.bb)}</b>`, 'level', 2200);
+      banner('▲ 블라인드 상승!', `레벨 ${tn.level} · <b>${fmt(tn.sb)}/${fmt(tn.bb)}</b>`, 'level', 2200);
       sound.play(gameOf(st) === 'holdem' ? 'turn' : 'stamp');
     }
     S.lastLevel = tn.level;
@@ -3558,7 +3616,7 @@ function renderHome() {
   const last = LS.get('chandem:name', '');
   $app.innerHTML = `
   <main class="home hub2">
-    <div class="top-bar hub-top">${hubAcctHTML()}<span class="top-btns"><button class="hub-pill-btn tap install-btn" id="install-pick" aria-label="앱 설치">앱 설치</button><button class="hub-ico tap" id="share-top" aria-label="공유하기">${P.hubIcon('link')}</button>${P.topIconsHTML()}</span></div>
+    <div class="top-bar hub-top">${hubAcctHTML()}<span class="top-btns">${IS_PC ? '' : '<button class="hub-pill-btn tap install-btn" id="install-pick" aria-label="앱 설치">앱 설치</button>'}<button class="hub-ico tap" id="share-top" aria-label="공유하기">${P.hubIcon('link')}</button>${P.topIconsHTML()}</span></div>
     <header class="hub-hero">
       <img class="hub-logo" src="/img/hub/logo_world.webp" width="1100" height="594" alt="찬이의 게임월드 CHAN'S GAME WORLD" onerror="this.hidden=true;this.nextElementSibling.hidden=false">
       <div class="hub-logo-text" hidden><span class="logo-pop hub-logo-ko" data-text="찬이의 게임월드">찬이의 게임월드</span><span class="hub-logo-en">CHAN'S GAME WORLD</span></div>
@@ -4434,7 +4492,7 @@ function settlementHTML(x, isHost) {
     </tbody></table>
     ${x.transfers.length ? `<h3 class="sub-title">누가 누구에게</h3><ul class="settle-list">${x.transfers.map((t) => `<li><b>${esc(t.from)}</b> → <b>${esc(t.to)}</b><span>${v && v.per === 1 && v.value === 1 ? settleMoney(t.chips, v) : `${fmt(t.chips)}칩${v ? ` · ${settleMoney(t.chips, v)}` : ''}`}</span></li>`).join('')}</ul>` : `<p class="muted small">${x.rows.some((r) => r.net) ? '사람끼리 주고받을 칩은 없어요 (봇과 오간 칩은 정산에서 빠져요)' : '모두 본전이에요!'}</p>`}
     ${x.leftCount ? `<p class="muted tiny">중간에 나간 ${x.leftCount}명도 나갈 때 가지고 있던 칩으로 정산에 들어가 있어요</p>` : ''}
-    ${typeof x.sumNet === 'number' && !x.bots ? `<p class="tiny ${x.sumNet ? 'warn-txt' : 'muted'}">${x.sumNet ? `칩 합계가 ${signed(x.sumNet)} 어긋나요 (판 기록에서 확인해 주세요)` : '✔ 칩 합계 확인: 딴 칩 = 잃은 칩'}</p>` : ''}
+    ${typeof x.sumNet === 'number' && !x.bots ? `<p class="tiny ${x.sumNet ? 'warn-txt' : 'muted'}">${x.sumNet ? `칩 합계가 ${signed(x.sumNet)} 어긋나요 (판 기록에서 확인해 주세요)` : '✓ 칩 합계 확인: 딴 칩 = 잃은 칩'}</p>` : ''}
     ${x.lastHand ? lastHandHTML(x.lastHand, S.state && S.state.room.myLastCards) : ''}
     ${v ? `<p class="muted tiny">환산: 칩 ${fmt(v.per)} = ${fmt(v.value)}${esc(v.unit)} (방장이 정한 값을 보여 주기만 해요. 이 앱에는 돈을 주고받는 기능이 없어요)</p>` : ''}
     <button class="btn btn-outline" id="settle-log">판 기록 · 칩 장부 · 진행 로그 보기</button>
@@ -4596,8 +4654,7 @@ function openSoundModal() {
       <label class="switch"><input type="checkbox" id="snd-mute" ${p.muted ? 'checked' : ''}><span>음소거</span></label>
       <label class="switch"><input type="checkbox" id="snd-voice" ${p.voice ? 'checked' : ''}><span>콜·다이 음성 듣기</span></label>
       <label class="field"><span>콜·다이 목소리</span>
-        <select class="input" id="snd-pack">${sound.VOICE_PACKS.map((v) => `<option value="${v.id}" ${(p.voicePack || 'basic') === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select>
-        ${sound.VOICE_PACKS.some((v) => v.id !== 'basic' && !v.files) ? '<small class="muted" style="word-break: keep-all">산타 · 루돌프는 아직 임시 목소리예요</small>' : ''}</label>
+        <select class="input" id="snd-pack">${sound.VOICE_PACKS.map((v) => `<option value="${v.id}" ${(p.voicePack || 'basic') === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
       ${sound.isXmas() ? `<label class="switch"><input type="checkbox" id="snd-xmas" ${LS.get('chandem:xmasOff', false) ? '' : 'checked'}><span>🎄 크리스마스 장식 <small class="muted">(눈 · 전구)</small></span></label>` : ''}
       <label class="switch"><input type="checkbox" id="snd-radio" ${p.radio !== false ? 'checked' : ''}><span>친구 무전 듣기 <small class="muted">(홀덤 · 효과음 음소거와 따로)</small></span></label>
       <label class="switch"><input type="checkbox" id="snd-emote" ${S.emoteOff ? '' : 'checked'}><span>다른 사람 표정 보기 <small class="muted">(그림·소리)</small></span></label>
@@ -4609,7 +4666,7 @@ function openSoundModal() {
       <label class="field"><span>배경음악 볼륨 <b id="mvol-val">${Math.round(p.musicVolume * 100)}%</b></span>
         <input type="range" id="snd-mvol" min="0" max="100" value="${Math.round(p.musicVolume * 100)}"></label>
       ${sound.HOLDEM_SONGS.length > 1 ? `<label class="field"><span>홀덤 배경음악 <small class="muted">(돌려 듣기: 곡이 끝나면 다음 곡)</small></span>
-        <select class="input" id="snd-song"><option value="all" ${!p.holdemSong || p.holdemSong === 'all' ? 'selected' : ''}>전체 돌려 듣기</option>${sound.isXmas() ? `<option value="xmas" ${p.holdemSong === 'xmas' ? 'selected' : ''}>🎄 크리스마스 곡만 돌려 듣기</option>` : ''}${sound.HOLDEM_SONGS.map(([k, t]) => `<option value="${k}" ${p.holdemSong === k ? 'selected' : ''}>${esc(t)}만</option>`).join('')}</select></label>` : ''}
+        <select class="input" id="snd-song">${sound.songChoices().map(([k, t]) => `<option value="${k}" ${sound.songChoice() === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
       <button class="btn btn-outline" id="snd-test">소리 들어보기</button>
       <p class="muted small">휴대폰 무음 모드에서는 소리가 나지 않을 수 있어요.</p>
     </div>`, (body) => {
@@ -4836,7 +4893,7 @@ function renderTop(st) {
   el.classList.toggle('top2', holdem);
   if (holdem) {
     const tn = st.room.tournament;
-    const mid = tn && tn.running ? `<b>레벨 ${tn.level} · ${fmt(tn.sb)}/${fmt(tn.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}</b><small>${tn.paused ? '⏸ 멈춤' : `다음 <i data-level-at="${tn.nextAt}">-</i>`}</small>`
+    const mid = tn && tn.running ? `<b>레벨 ${tn.level} · ${fmt(tn.sb)}/${fmt(tn.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}</b><small>${tn.paused ? '❚❚ 멈춤' : `다음 <i data-level-at="${tn.nextAt}">-</i>`}</small>`
       : `<b>${st.room.practiceTable ? esc(st.room.practiceTable) + ' · ' : ''}${fmt(st.room.settings.sb)}/${fmt(st.room.settings.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}</b><small>${st.room.finalLeft ? `<i class="tb-final">${finalText(st)}</i>` : st.room.endsAt ? `⏰ 정산까지 <i data-level-at="${st.room.endsAt}">-</i>` : `${st.room.practiceTable ? '연습 테이블' : `방 ${esc(st.room.code)}`}${st.room.handNo ? ` · ${st.room.handNo}번째 판` : ''}`}</small>`;
     // 관전 중인 사람: 위 줄에 '관전 N명' (누르면 이름 목록)
     const specs = st.players.filter((p) => p.role === 'spectator' && !p.leaving && !p.isBot);
@@ -5012,11 +5069,11 @@ function renderBanner(st) {
   if (tn && tn.mtt && tn.mtt.closed) msgs.push(['gold', '🏆 파이널 테이블로 합쳐졌어요. 이 테이블은 끝났어요', '<button class="btn btn-sm btn-gold" id="to-final">파이널 테이블 구경</button>']);
   if (tn && tn.running) {
     const canPause = me && (tn.mtt ? tn.mtt.director === me.id : me.isHost);
-    const pauseBtn = canPause ? `<button class="btn btn-sm ${tn.paused ? 'btn-gold' : 'btn-outline'}" id="pause-btn">${tn.paused ? '▶ 다시 시작' : '⏸ 멈춤'}</button>` : '';
+    const pauseBtn = canPause ? `<button class="btn btn-sm ${tn.paused ? 'btn-gold' : 'btn-outline'}" id="pause-btn">${tn.paused ? '► 다시 시작' : '❚❚ 멈춤'}</button>` : '';
     const pool = tn.money && tn.money.pool ? ` · 💰 상금 ${fmt(tn.money.pool)}원` : ''; // 실제 돈 토너먼트: 지금까지 모인 상금 (다시 참가하면 늘어요)
     if (gameOf(st) === 'holdem') msgs.push(['tourney tn-slim', `${tn.mtt && tn.mtt.tables > 1 ? `테이블 ${tn.mtt.tableNo}/${tn.mtt.tables} · ` : ''}남은 ${tn.mtt ? tn.mtt.alive : tn.alive}/${tn.mtt ? tn.mtt.entrants : tn.entrants}명 · 다음 ${fmt(tn.nextSb)}/${fmt(tn.nextBb)}${pool}`, `<button type="button" class="bb-sw ${S.bbView ? 'on' : ''}" id="bb-sw" role="switch" aria-checked="${S.bbView}" aria-label="칩 숫자를 BB(빅블라인드 몇 배)로 보기"><i>칩</i><i>BB</i></button>${pauseBtn}`]);
     else msgs.push(['tourney', `레벨 ${tn.level} · ${fmt(tn.sb)}/${fmt(tn.bb)} · ${tn.mtt && tn.mtt.tables > 1 ? `테이블 ${tn.mtt.tableNo}/${tn.mtt.tables} · 전체 남은 ${tn.mtt.alive}/${tn.mtt.entrants}명` : tn.mtt ? `파이널 · 남은 ${tn.mtt.alive}/${tn.mtt.entrants}명` : `남은 ${tn.alive}/${tn.entrants}명`}${pool}`, `<span class="lvl-next">다음 ${fmt(tn.nextSb)}/${fmt(tn.nextBb)} · ${tn.paused ? '<b>멈춤</b>' : `<b data-level-at="${tn.nextAt}">-</b>`}</span>${pauseBtn}`]);
-    if (tn.paused) msgs.push(['gold', me && me.isHost ? '⏸ 잠깐 멈춤 중 · 블라인드 시계도 멈춰 있어요' : '⏸ 방장이 잠깐 멈췄어요 · 곧 다시 시작해요']);
+    if (tn.paused) msgs.push(['gold', me && me.isHost ? '❚❚ 잠깐 멈춤 중 · 블라인드 시계도 멈춰 있어요' : '❚❚ 방장이 잠깐 멈췄어요 · 곧 다시 시작해요']);
   }
   if (st.room.finalDone) msgs.push(['gold', '🏁 마지막 판이 끝났어요 · 곧 모두에게 정산표가 떠요']);
   else if (st.room.finalLeft) msgs.push(['gold', st.room.finalLeft === 1 ? '🏁 마지막 판이에요 · 이 판이 끝나면 자동으로 정산해요' : `🏁 마지막 ${st.room.finalLeft}판 남았어요 · 다 돌면 자동으로 정산해요`]);
@@ -6041,7 +6098,7 @@ function renderSeotdaPhase(el, st) {
   const bp = sel.length === 2 ? rankSeotda(sel[0], sel[1]).name : '';
   el.innerHTML = `${bar}
     <div class="act-info"><span class="my-turn">승부할 두 장을 고르세요 · <span data-deadline-text>남은 시간 -</span></span><span>가장 좋은 두 장이 미리 골라져 있어요</span></div>
-    <div class="sd-pick-row three">${cards.map((c) => `<button class="sd-pick-card ${sel.includes(c) ? 'on' : ''}" data-pick="${esc(c)}">${cardHTML(c, { size: 'md' })}<small>${sel.includes(c) ? '✔ 선택' : '빼기'}</small></button>`).join('')}</div>
+    <div class="sd-pick-row three">${cards.map((c) => `<button class="sd-pick-card ${sel.includes(c) ? 'on' : ''}" data-pick="${esc(c)}">${cardHTML(c, { size: 'md' })}<small>${sel.includes(c) ? '✓ 선택' : '빼기'}</small></button>`).join('')}</div>
     <button class="btn btn-gold btn-lg sd-pick-ok" id="pick-ok" ${sel.length === 2 ? '' : 'disabled'}>${sel.length === 2 ? `이 두 장으로 승부 · ${esc(bp)}` : '두 장을 골라 주세요'}</button>`;
   el.querySelectorAll('[data-pick]').forEach((b) => {
     b.onclick = () => {
@@ -6268,7 +6325,7 @@ function openMenuModal() {
     tile('emote', 'smile', S.emoteOff ? '표정 켜기' : '표정 끄기', S.emoteOff ? '지금 꺼 둠' : '남의 표정 안 보기'),
     g === 'holdem' && oddsRoom(st) ? tile('odds', 'pct', S.oddsOff ? '확률 켜기' : '확률 끄기', S.oddsOff ? '지금 꺼 둠' : '이길 확률 · 추천') : '',
     tile('color', 'palette', '카드가 검게 보여요'),
-    isStandalone() ? '' : tile('install', 'phone', '앱 설치', '전체 화면으로'),
+    isStandalone() || IS_PC ? '' : tile('install', 'phone', '앱 설치', '전체 화면으로'),
     S.muted.size ? tile('unmute', 'chat', '가린 채팅', `${S.muted.size}명 다시 보기`) : '',
   ];
   const sec = (title, items) => (items.filter(Boolean).length ? `<section class="msec"><h3>${title}</h3><div class="mgrid">${items.join('')}</div></section>` : '');
@@ -6775,7 +6832,7 @@ function shockwave(c, tier = 5) {
 // 불꽃 폭발: ♠♥♦♣ · 별 · 반짝이가 사방으로 날아가며 떨어진다
 function sparkBurst(c, n = 50, tier = 5) {
   if (gws.reduceMotion()) return;
-  const sym = ['♠', '♥', '♦', '♣', '★', '✦', '💰', '✨'];
+  const sym = ['♠', '♥', '♦', '♣', '★', '✦', '★', '✦'];
   for (let i = 0; i < n; i++) {
     const el = document.createElement('div');
     const s = sym[Math.floor(Math.random() * sym.length)];
