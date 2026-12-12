@@ -4050,16 +4050,12 @@ function readSettings(form) {
 }
 
 /** 칩 1개가 몇 원인지 — 서버 wonRateOf 와 같은 규칙 (실제 돈 방만 · 게임머니 방·오목은 0 = 한도 없음)
+ *  게임머니 방은 정산 환산을 적어도 0 (12/12 사장님: 게임머니 방이 3만 원 한도에 걸려 안 만들어지던 것)
  *  토너먼트는 '실제 돈'을 고른 것만 1 (참가비 = 시작 칩) · 일반 게임과 합쳐 하루 3만 원 */
 function wonRateOf(s) {
   if (s.game === 'omok') return 0;
   if (s.mode === 'tournament') return s.money === 'won' ? 1 : 0;
   if (s.money === 'won') return 1;
-  if (s.settleValue > 0 && s.settlePer > 0) {
-    const unit = String(s.settleUnit || '').replace(/\s/g, '');
-    const k = unit === '' || unit === '원' ? 1 : unit === '천원' ? 1000 : unit === '만원' ? 10000 : 0;
-    if (k) return (s.settleValue * k) / s.settlePer;
-  }
   return 0;
 }
 function validateSettings(s) {
