@@ -713,16 +713,19 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       const id = await who(req);
       if (!id.user) return { login: false, cap: WON_DAILY };
       await wonDaily.ready;
-      let used = wonDaily.used(id.user.id);
+      // 같은 인터넷(IP)에서 실제 돈 방에 돈을 넣은 다른 아이디와 합쳐서 (사장님 12/12 · 지금 이 화면을 연 인터넷 기준)
+      const ip = String(req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || '').split(',')[0].trim();
+      let used = wonDaily.groupUsed(id.user.id, ip);
+      const shared = wonDaily.mates(id.user.id, ip).length > 1;
       for (const x of rooms.values()) { // 아직 다음 판에 들어갈 리바인·칩 추가도 미리 셈 (게임 화면 표시와 같게)
         const p = x.players && x.players.find((q) => q.userId === id.user.id && !q.isBot);
-        const w = p && x.wonInfo ? x.wonInfo(p) : null;
-        if (w && w.dayUsed != null) used += Math.max(0, w.dayUsed - wonDaily.used(id.user.id));
+        const r0 = p && x.wonPerChip ? x.wonPerChip() : 0;
+        if (r0 > 0) used += ((p.pendingRebuy || 0) + (p.pendingAdd || 0)) * r0;
       }
       used = Math.round(used);
       const seated = []; // 아직 칩을 들고 앉아 있는 방 (나가면 돌려 적힘)
       for (const x of rooms.values()) { const c = x.seatedChips ? x.seatedChips(id.user.id) : null; if (c) seated.push(c); }
-      return { login: true, cap: WON_DAILY, used, left: Math.max(0, WON_DAILY - used), seated };
+      return { login: true, cap: WON_DAILY, used, left: Math.max(0, WON_DAILY - used), seated, shared };
     }));
     // 상대 메모 · 색깔 표시 (나만 보는 것 · 로그인한 사람만 서버에 저장 · 손님은 그 기기에만)
     r.get('/notes', wrap(async (req) => {
