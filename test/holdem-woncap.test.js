@@ -55,10 +55,17 @@ test('원 방: 상한에 가까우면 리바인·칩 추가는 남은 만큼만'
   room.clearAllTimers();
 });
 
-test('게임머니 방: 정산 환산이 원이면 3만 원어치 칩까지 · 환산 없으면 상한 없음', () => {
-  const { room, ps } = wonRoom({ money: 'chips', startChips: 1000, settlePer: 1000, settleValue: 10000, settleUnit: '원' });
+test('게임머니 방: 정산 환산(원)을 적어도 한도·상한·로그인 없음 (12/12 사장님 「설마 게임머니도 못하나 오바」)', () => {
+  const set = { money: 'chips', startChips: 5000, sb: 50, bb: 100, settlePer: 1000, settleValue: 10000, settleUnit: '원' }; // 칩 1000개 = 1만 원 → 5만 원어치
+  assert.equal(wonRateOf(sanitizeSettings(set)), 0);
+  assert.equal(capStartChips(sanitizeSettings(set)).startChips, 5000, '시작 칩을 줄이지 않음');
+  for (const u of ['천원', '만원', '']) assert.equal(wonRateOf(sanitizeSettings({ ...set, settleUnit: u })), 0);
+  const { room, ps } = wonRoom(set);
+  assert.equal(room.needLogin(), false);
+  assert.deepEqual(room.computeSettlement ? [room.settings.settlePer, room.settings.settleValue, room.settings.settleUnit] : null, [1000, 10000, '원'], '정산 환산 값은 그대로 남음 (정산표에 보여 줌)');
   room.start(ps[0].id);
-  assert.equal(room.capLeft(ps[1]), 3000 - 1000); // 칩 1000개 = 1만 원 → 3만 원 = 칩 3000개
+  assert.equal(room.capLeft(ps[1]), Infinity);
+  assert.equal(room.viewFor(ps[1].id).me.won, null, '한도 표시 없음');
   // 환산 없는 게임머니 방: 상한 없음
   const { room: r2, ps: q } = wonRoom({ money: 'chips', startChips: 1000, settleValue: 0 });
   r2.start(q[0].id);
@@ -345,4 +352,26 @@ test('하루 3만 원 고정: 딴 날은 딴 만큼 더 넣을 수 있지만 밤
   await same.ready;
   assert.equal(same.used('a'), -20000);
   assert.equal(same.used('b'), 40000);
+});
+
+test('오늘 실제 돈 한도를 다 쓴 사람도 게임머니 방(정산 환산 원 포함)은 만들고 칩을 받아 친다 (12/12 사장님 「연습게임 할 수 있어야」)', async () => {
+  const { createWonDaily } = require('../server/won-daily');
+  const T = Date.UTC(2026, 11, 12, 3); // 한국 12/12 낮 12시
+  const store = {};
+  const daily = createWonDaily({ now: () => T, kv: { get: async (k) => store[k] || null, set: async (k, v) => { store[k] = v; } } });
+  await daily.ready;
+  daily.add('u1', 30000); // 오늘 3만 원 다 씀
+  // 실제 돈 방: 못 앉음 (그대로)
+  const W = wonRoom({ buyWon: 10000 });
+  W.room.daily = daily; W.ps.forEach((p, i) => { p.userId = 'u' + i; });
+  assert.equal(W.room.buyInFor(W.ps[1]), 0);
+  // 게임머니 방 (정산 환산 칩 1000개 = 1만 원): 칩을 그대로 받음 · 장부에 안 적음
+  const { room, ps } = wonRoom({ money: 'chips', startChips: 5000, sb: 50, bb: 100, settlePer: 1000, settleValue: 10000, settleUnit: '원' });
+  room.daily = daily; ps.forEach((p, i) => { p.userId = 'u' + i; });
+  assert.equal(room.buyInFor(ps[1]), 5000);
+  room.start(ps[0].id);
+  assert.equal(ps[1].totalBuyIn, 5000);
+  assert.equal(daily.used('u1'), 30000, '게임머니는 하루 장부에 안 적음');
+  assert.equal(daily.used('u0'), 0);
+  room.clearAllTimers(); W.room.clearAllTimers();
 });
