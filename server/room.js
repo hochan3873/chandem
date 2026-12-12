@@ -67,10 +67,10 @@ const BLIND_VOTE_MS = 60 * 1000;
 const FINAL_HANDS = 3;                // 방장이 게임 끝내기를 누르면 이만큼 더 하고 자동 정산      // 블라인드 변경 투표: 이 시간 안에 모두 동의해야 바뀜
 
 // 실제 돈 상한: 한 방에서 한 사람이 넣을 수 있는 돈(시작 금액 + 리바인 + 칩 추가) 합계, 원 방 리바인 1번 금액
-const WON_CAP = 50000;
+const WON_CAP = 30000; // 사장님 12/12: 하루 한도와 같이 5만 → 3만
 const WON_REBUY = 20000;
 const WON_ONE_MSG = '실제 돈 방은 리바인·칩 추가를 합쳐 한 번에 2만 원까지예요 · 신청한 칩이 다음 판에 들어간 뒤에 더 살 수 있어요';
-const WON_DAILY = 50000; // 한 아이디가 하루(한국 날짜)에 잃을 수 있는 돈(넣은 돈 − 가지고 나간 칩) · 방을 바꿔도 이어짐
+const WON_DAILY = 30000; // (12/12 사장님: 5만 → 3만) 한 아이디가 하루(한국 날짜)에 잃을 수 있는 돈(넣은 돈 − 가지고 나간 칩) · 방을 바꿔도 이어짐
 // 실제 돈 토너먼트 상금 나누기: 순위별 % (사람이 모자라면 남는 몫은 1등에게)
 const PAYOUTS = { '100': [100], '70/30': [70, 30], '60/30/10': [60, 30, 10], '50/30/20': [50, 30, 20] };
 const payoutOk = (v) => typeof v === 'string' && Object.prototype.hasOwnProperty.call(PAYOUTS, v);
@@ -85,7 +85,7 @@ function int(v, def) {
   return Number.isFinite(n) ? n : def;
 }
 
-/** 칩 1개가 몇 원인지 (방 설정만으로) — 실제 돈 방만 하루 5만 원 한도에 들어간다
+/** 칩 1개가 몇 원인지 (방 설정만으로) — 실제 돈 방만 하루 한도(12/12부터 3만 원)에 들어간다
  *  실제 금액 방 = 1 · 정산을 원/천원/만원으로 정한 방 = 그 비율 · 그 밖의 게임머니 방·오목 = 0 (한도 없음)
  *  토너먼트: '실제 돈' 토너먼트만 1 (참가비 = 시작 칩, 칩 1개 = 1원) · 게임머니 토너먼트는 정산 환산을 적어도 0
  *  (12/07 밤 게임머니 방에도 한도를 걸었다가 12/08 사장님 말씀으로 되돌림: '게임돈이니 한도 있으면 안 됨')
@@ -102,7 +102,7 @@ function wonRateOf(s) {
   return 0;
 }
 
-/** 친구 방(연습 테이블 말고): 시작 칩을 5만 원어치까지로 줄인다 — 방 만들기 · 설정 바꾸기에서만 부른다 (연습 테이블은 지갑 바이인이라 그대로) */
+/** 친구 방(연습 테이블 말고): 시작 칩을 한도(3만 원)어치까지로 줄인다 — 방 만들기 · 설정 바꾸기에서만 부른다 (연습 테이블은 지갑 바이인이라 그대로) */
 function capStartChips(s) {
   const rate = s.mode === 'tournament' ? 0 : wonRateOf(s);
   if (rate > 0) {
@@ -163,11 +163,11 @@ function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
   // 실제 돈 토너먼트 상금 나누기 (참가비를 모두 모은 돈을 순위대로 %로): '100' 1등이 다 · '70/30' · '60/30/10' · '50/30/20'
   s.payout = payoutOk(src.payout) ? src.payout : payoutOk(base.payout) ? base.payout : '60/30/10';
   if (s.money === 'won') {
-    // 원 방 리바인: 방장 설정과 상관없이 각자 1원~2만 원 중에서 골라요 (기본값은 1인 금액, 2만 원 넘으면 2만 원) · 5만 원 상한에 걸리면 남은 만큼만
+    // 원 방 리바인: 방장 설정과 상관없이 각자 1원~2만 원 중에서 골라요 (기본값은 1인 금액, 2만 원 넘으면 2만 원) · 3만 원 상한에 걸리면 남은 만큼만
     s.rebuyFlex = true; s.rebuyLo = 1; s.rebuyHi = WON_REBUY; s.rebuyAmount = Math.min(s.buyWon, WON_REBUY);
     s.settlePer = 1; s.settleValue = 1; s.settleUnit = '원';
   }
-  // 친구 방 5만 원 상한: 시작 칩이 상한보다 크면 아무도 못 앉으니 상한까지로 줄인다
+  // 친구 방 3만 원 상한: 시작 칩이 상한보다 크면 아무도 못 앉으니 상한까지로 줄인다
   if (s.mode === 'tournament') {
     // 토너먼트: 칩을 다 잃으면 탈락. 리바이는 정한 레벨까지만, 금액은 시작 칩 (실제 돈 토너먼트는 리바이 1번 = 참가비 1번)
     s.rebuyEnabled = s.reentryLevels > 0;
@@ -1915,12 +1915,12 @@ class Room {
     return { code: this.code, game: this.settings.game || 'holdem', chips: Math.max(0, p.stack || 0), won: Math.round(Math.max(0, p.stack || 0) * this.wonPerChip()), in: Math.round(inn * this.wonPerChip()) };
   }
   capMsg(p) {
-    if (p && this.dailyLeft(p) - (p.pendingRebuy || 0) - (p.pendingAdd || 0) <= 0) return `오늘은 한 아이디당 ${WON_DAILY.toLocaleString()}원까지만 잃을 수 있어요 (모든 방 합계 · 딴 칩을 가지고 나가면 그만큼 다시 열려요 · 내일 0시에 새로 시작)`;
+    if (p && this.dailyLeft(p) - (p.pendingRebuy || 0) - (p.pendingAdd || 0) <= 0) return `오늘은 한 아이디당 ${WON_DAILY.toLocaleString()}원까지만 잃을 수 있어요 (모든 방 합계 · 딴 칩을 가지고 나가면 그날은 그만큼 다시 열려요 · 내일 0시에 새로 시작)`;
     return `한 사람당 최대 ${WON_CAP.toLocaleString()}원까지만 넣을 수 있어요 (시작 금액 + 리바인 + 칩 추가)`;
   }
   /** 하루 상한이 걸리는 방(친구 방 일반 게임 전부)은 로그인한 사람만 앉는다 — 손님은 하루 상한에 안 걸리므로 */
   needLogin() { return this.wonPerChip() > 0; }
-  loginMsg() { return '실제 돈 방은 로그인해야 앉을 수 있어요 (하루 5만 원 한도 때문에) · 로그인하면 바로 앉을 수 있어요 (손님은 관전만)'; }
+  loginMsg() { return `실제 돈 방은 로그인해야 앉을 수 있어요 (하루 ${WON_DAILY.toLocaleString()}원 한도 때문에) · 로그인하면 바로 앉을 수 있어요 (손님은 관전만)`; }
   /** 화면에 보여 줄 실제 돈 한도 (원) — 상한 없는 방이면 null */
   wonInfo(p) {
     const r = this.wonPerChip();
@@ -1930,7 +1930,7 @@ class Room {
     const out = { roomCap: WON_CAP, roomUsed, roomLeft: Math.max(0, WON_CAP - roomUsed), dailyCap: WON_DAILY, login: !!p.userId };
     if (p.userId) {
       const dayUsed = Math.round((this.daily ? this.daily.used(p.userId) : 0) + pend * r);
-      Object.assign(out, { dayUsed, dayLeft: Math.max(0, WON_DAILY - dayUsed) }); // dayUsed 는 순손실이라 딴 돈을 가지고 나가면 마이너스도 됨
+      Object.assign(out, { dayUsed, dayLeft: Math.max(0, WON_DAILY - dayUsed) }); // dayUsed 는 순손실이라 딴 돈을 가지고 나가면 마이너스도 됨 (그날만 · 0시에 0으로)
       if (this.dailyOn(p)) Object.assign(out, { roomCap: null, roomLeft: out.dayLeft }); // 로그인한 사람은 하루 한도만 (방 따로 상한 없음)
     }
     return out;

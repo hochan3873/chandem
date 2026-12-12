@@ -9,6 +9,7 @@ import * as gws from './settings.js';
 import * as RK from './ranks.js';
 import * as radio from './radio.js';
 import * as HO from './handoff.js';
+import * as BS from './betsize.js';
 
 /* global io */
 const $app = document.getElementById('app');
@@ -47,6 +48,11 @@ const LS = {
 // BB 보기: 켜면 홀덤 칩 숫자를 이번 판 빅블라인드로 나눠 보여 줘요 (10,000칩 · BB 100 → 100BB)
 //  토너먼트 막대의 칩|BB 스위치 · 게임 메뉴 · 소리 설정 · 홈 설정에서 바꿈 (12/11 f: 일반 게임에도 — 사장님 「BB도 껐다 켰다」)
 S.bbView = LS.get('chandem:bbView', false) === true;
+// 홀덤 베팅 금액 버튼 4개 (12/12 a · 혁희 님 요청): 33% · 75% · 1/3 · 1/4 · 팟 · 올인 으로 고쳐 씀 · 이 기기에 저장
+S.betSizes = BS.cleanBetSizes(LS.get('chandem:betSizes', null));
+// PC 단축키 · 마우스 휠 (F 폴드 · D 콜 · S 레이즈 · QWER 금액 버튼 · 휠로 금액 올리고 내리기) · 기본 켜짐
+S.hotkeys = LS.get('chandem:hotkeys', true) !== false;
+document.body.classList.toggle('hk-on', S.hotkeys);
 const bbText = (n, bb) => { const v = Number(n || 0) / bb; const d = Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 1 : 2; return Number(v.toFixed(d)).toLocaleString('ko-KR', { maximumFractionDigits: d }) + 'BB'; };
 function bbUnit(st) { // 0 = 칩 그대로
   if (!S.bbView || !st || !st.room || gameOf(st) !== 'holdem') return 0;
@@ -2413,13 +2419,13 @@ function seatBubble(id, text) {
 
 // ── 손님에게 로그인 권하기 (막지 않음 · 닫으면 이 방에서는 안 뜸) ──
 /** 대기실: 실제 돈 방이면 내 하루 한도를 보여 준다 */
-// 오늘 실제 돈 한도 (한 아이디 하루 5만 원 · 모든 방 합계) — 게임월드 첫 화면 · 홀덤 내 정보. 로그인한 사람만 보임
+// 오늘 실제 돈 한도 (한 아이디 하루 3만 원 · 모든 방 합계 · 12/12 5만 → 3만) — 게임월드 첫 화면 · 홀덤 내 정보. 로그인한 사람만 보임
 /** 하루 한도(순손실) 한 줄: 쓴 돈이 마이너스면 '딴 돈' 으로 */
 function wonNetText(used, cap) {
-  if (used < 0) return `딴 돈 ${fmt(-used)}원이 남아 있어 그만큼 한도가 늘었어요 (밤 12시가 지나도 이어져요)`;
+  if (used < 0) return `오늘 딴 돈 ${fmt(-used)}원만큼 한도가 늘었어요 (오늘만 · 밤 12시에 다시 ${fmt(cap)}원)`;
   return `하루 ${fmt(cap)}원 중 ${fmt(used)}원 사용`;
 }
-const WON_NET_HELP = '넣은 돈(시작 금액 · 리바인 · 칩 추가)에서 가지고 나간 칩을 뺀 금액이에요. 딴 돈을 가지고 나가면(방을 나가거나 게임이 끝나면) 그만큼 다시 넣을 수 있어요 — 하루에 5만 원 넘게 잃지만 않게. 테이블에 있는 칩은 나갈 때 셈해요. 딴 돈은 밤 12시가 지나도 남아서, 딴 만큼 다 잃을 때까지 더 넣을 수 있어요.';
+const WON_NET_HELP = '넣은 돈(시작 금액 · 리바인 · 칩 추가)에서 가지고 나간 칩을 뺀 금액이에요. 딴 돈을 가지고 나가면(방을 나가거나 게임이 끝나면) 그만큼 다시 넣을 수 있어요 — 하루에 3만 원 넘게 잃지만 않게. 테이블에 있는 칩은 나갈 때 셈해요. 딴 돈으로 늘어난 한도는 그날만이에요 — 밤 12시가 되면 누구나 다시 3만 원에서 시작해요.';
 function wonTodayHTML(d) {
   if (!d || !d.ok || !d.login) return '';
   const pct = Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)));
@@ -2427,7 +2433,7 @@ function wonTodayHTML(d) {
   return `<button type="button" class="panel lobby-cap won-today${out ? ' warn' : ''}" data-won-today>
     <b>${out ? '오늘 한도를 다 썼어요' : `오늘 한도 ${fmt(d.left)}원 남음`}</b>
     <span class="cap-bar"><i style="width:${pct}%"></i></span>
-    <small>${wonNetText(d.used, d.cap)} · 모든 방 합계 · 밤 12시에 다시 채워져요 (딴 돈은 이어짐)</small>${wonSeatedHTML(d)}</button>`;
+    <small>${wonNetText(d.used, d.cap)} · 모든 방 합계 · 밤 12시에 다시 ${fmt(d.cap)}원</small>${wonSeatedHTML(d)}</button>`;
 }
 /** 아직 칩을 들고 앉아 있는 방: 나가야(또는 다른 방에 들어가야) 남은 칩이 한도에 돌려 적힌다 */
 function wonSeatedHTML(d) {
@@ -2449,7 +2455,7 @@ function wonMiniHTML(d) {
 function openWonToday(d) {
   openModal('오늘 한도', `<div class="cap-box">
     <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${d.used < 0 ? `+${fmt(-d.used)}원 땀` : `${fmt(d.used)}원 / ${fmt(d.cap)}원`}</span></div><div class="cap-bar"><i style="width:${Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)))}%"></i></div>
-    <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(d.left)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(d.cap)}원으로 시작해요 (딴 돈은 그대로 이어져요)</p>
+    <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(d.left)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(d.cap)}원으로 시작해요 (딴 돈으로 늘어난 한도는 오늘만)</p>
     ${wonSeatedHTML(d) ? `<p class="small">${wonSeatedHTML(d)}</p>` : ''}
     <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(d.cap)}원'이에요. ${WON_NET_HELP} (실제 돈 일반 게임과 실제 돈 토너먼트 참가비를 합쳐서 셈해요 · 게임머니 방·연습은 한도 없음)</p>
     ${wonHistBtnHTML()}
@@ -3847,11 +3853,11 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
       <label class="seg-opt"><input type="radio" name="mode" value="tournament" ${s.mode === 'tournament' ? 'checked' : ''}><span>토너먼트<small>블라인드 상승·탈락·순위</small></span></label>
     </div>
     <label class="field money-won-only"><span><span class="cash-only">1인 금액</span><span class="tourney-only">참가비 <small class="muted">(1인 · 시작 칩 = 참가비 · 다시 참가도 같은 금액)</small></span></span>
-      <select class="input" name="buyWon">${[[1000, '1천 원'], [3000, '3천 원'], [5000, '5천 원'], [10000, '1만 원'], [20000, '2만 원'], [30000, '3만 원'], [50000, '5만 원']].map(([v, t]) => `<option value="${v}" ${Number(s.buyWon || 10000) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <select class="input" name="buyWon">${[[1000, '1천 원'], [3000, '3천 원'], [5000, '5천 원'], [10000, '1만 원'], [20000, '2만 원'], [30000, '3만 원']].map(([v, t]) => `<option value="${v}" ${Math.min(30000, Number(s.buyWon || 10000)) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="field money-chips-only"><span>시작 칩 <small class="muted">(1인)</small></span><input class="input" type="number" inputmode="numeric" name="startChips" min="100" value="${s.startChips}"></label>
     <label class="field tourney-won-only"><span>상금 나누기 <small class="muted">(모인 참가비를 순위대로 · 100원 단위, 남는 돈은 1등)</small></span>
       <select class="input" name="payout">${PAYOUTS.map(([v, t]) => `<option value="${v}" ${(s.payout || '60/30/10') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-    <p class="muted tiny money-won-only"><span class="cash-only">칩 1개 = 1원 · 리바인은 1번에 1원~2만 원 중 각자 선택 · 한 사람이 넣는 돈은 시작 금액·리바인·칩 추가 합쳐 최대 5만 원 · 블라인드는 금액에 맞춰 자동 · </span>${S.auth ? '' : '<b>실제 돈 방은 로그인해야 앉을 수 있어요</b> · '}하루 한도: 로그인한 아이디마다 <b>일반 게임과 토너먼트를 합쳐 하루 5만 원</b>까지 잃을 수 있어요 (딴 돈을 가지고 나가면 그만큼 다시 열려요 · 내일 0시에 새로 시작)</p>
+    <p class="muted tiny money-won-only"><span class="cash-only">칩 1개 = 1원 · 리바인은 1번에 1원~2만 원 중 각자 선택 · 한 사람이 넣는 돈은 시작 금액·리바인·칩 추가 합쳐 최대 3만 원 · 블라인드는 금액에 맞춰 자동 · </span>${S.auth ? '' : '<b>실제 돈 방은 로그인해야 앉을 수 있어요</b> · '}하루 한도: 로그인한 아이디마다 <b>일반 게임과 토너먼트를 합쳐 하루 3만 원</b>까지 잃을 수 있어요 (딴 돈을 가지고 나가면 그날은 그만큼 더 열려요 · 내일 0시에 누구나 3만 원으로 새로 시작)</p>
   </fieldset>
   <fieldset class="fieldset chips-only tourney-only">
     <legend>토너먼트 설정</legend>
@@ -4022,7 +4028,7 @@ function readSettings(form) {
   const num = (k) => Number(fd.get(k));
   // 섯다는 스몰 블라인드가 없다: 기본 판돈(삥) = 빅 블라인드 칸
   if ((fd.get('game') || form.dataset.game) === 'seotda') fd.set('sb', fd.get('bb'));
-  // 실제 돈: 일반 게임 · 토너먼트 둘 다 (오목은 빼요) — 하루 5만 원 한도는 둘을 합쳐서
+  // 실제 돈: 일반 게임 · 토너먼트 둘 다 (오목은 빼요) — 하루 3만 원 한도는 둘을 합쳐서
   const won = fd.get('money') === 'won' && (fd.get('game') || form.dataset.game) !== 'omok';
   return {
     money: won ? 'won' : 'chips', buyWon: num('buyWon') || 10000, payout: String(fd.get('payout') || '60/30/10'),
@@ -4044,7 +4050,7 @@ function readSettings(form) {
 }
 
 /** 칩 1개가 몇 원인지 — 서버 wonRateOf 와 같은 규칙 (실제 돈 방만 · 게임머니 방·오목은 0 = 한도 없음)
- *  토너먼트는 '실제 돈'을 고른 것만 1 (참가비 = 시작 칩) · 일반 게임과 합쳐 하루 5만 원 */
+ *  토너먼트는 '실제 돈'을 고른 것만 1 (참가비 = 시작 칩) · 일반 게임과 합쳐 하루 3만 원 */
 function wonRateOf(s) {
   if (s.game === 'omok') return 0;
   if (s.mode === 'tournament') return s.money === 'won' ? 1 : 0;
@@ -4059,7 +4065,7 @@ function wonRateOf(s) {
 function validateSettings(s) {
   if (!(s.startChips >= 100)) return '시작 칩은 100 이상이어야 해요';
   const rate = wonRateOf(s);
-  if (rate > 0 && s.startChips * rate > 50000 + 1e-6) return `시작 칩은 하루 한도(5만 원) 때문에 ${fmt(Math.floor(50000 / rate + 1e-9))}개까지예요`;
+  if (rate > 0 && s.startChips * rate > 30000 + 1e-6) return `시작 칩은 하루 한도(3만 원) 때문에 ${fmt(Math.floor(30000 / rate + 1e-9))}개까지예요`;
   if (!(s.sb >= 1) || !(s.bb >= 1)) return '블라인드는 1 이상이어야 해요';
   if (s.sb > s.bb) return '스몰 블라인드는 빅 블라인드보다 클 수 없어요';
   if (s.bb > s.startChips) return '빅 블라인드는 시작 칩보다 클 수 없어요';
@@ -4342,8 +4348,8 @@ function settingsSummaryHTML(s) {
     <li><span>블라인드</span><b>${fmt(s.sb)} / ${fmt(s.bb)}</b></li>
     <li><span>인원</span><b>${s.minPlayers}~${s.maxPlayers}명</b></li>
     <li><span>턴 제한</span><b>${s.turnSeconds}초</b></li>
-    <li><span>${tour ? '다시 참가' : '리바인'}</span><b>${tour ? (s.reentryLevels > 0 && s.rebuyMax === 0 ? `없음 (노리바인) · 늦은 참가는 레벨 ${s.reentryLevels}까지` : s.reentryLevels > 0 ? `레벨 ${s.reentryLevels}까지 · 1인 ${s.rebuyMax >= 99 ? '제한 없음' : `최대 ${s.rebuyMax}번`}${won ? ` · 1번에 참가비 ${fmt(s.startChips)}원` : ''}` : '없음') : s.rebuyEnabled ? `${won ? `1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 선택` : fmt(s.rebuyAmount)} · 최대 ${s.rebuyMax}번${won ? ' · 1인 합계 최대 5만 원' : ''}` : '없음'}</b></li>
-    ${won ? '<li><span>하루 한도</span><b>아이디마다 일반 게임과 토너먼트를 합쳐 하루 5만 원까지 잃을 수 있어요</b></li>' : ''}
+    <li><span>${tour ? '다시 참가' : '리바인'}</span><b>${tour ? (s.reentryLevels > 0 && s.rebuyMax === 0 ? `없음 (노리바인) · 늦은 참가는 레벨 ${s.reentryLevels}까지` : s.reentryLevels > 0 ? `레벨 ${s.reentryLevels}까지 · 1인 ${s.rebuyMax >= 99 ? '제한 없음' : `최대 ${s.rebuyMax}번`}${won ? ` · 1번에 참가비 ${fmt(s.startChips)}원` : ''}` : '없음') : s.rebuyEnabled ? `${won ? `1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 선택` : fmt(s.rebuyAmount)} · 최대 ${s.rebuyMax}번${won ? ' · 1인 합계 최대 3만 원' : ''}` : '없음'}</b></li>
+    ${won ? '<li><span>하루 한도</span><b>아이디마다 일반 게임과 토너먼트를 합쳐 하루 3만 원까지 잃을 수 있어요</b></li>' : ''}
     ${s.mode !== 'tournament' && s.game !== 'omok' && s.rebuyEnabled ? `<li><span>칩 추가</span><b>리바인 횟수 안에서 언제든 · 한 번에 ${fmt(s.rebuyFlex ? s.rebuyHi : s.rebuyAmount)}까지</b></li>` : ''}
     ${s.game !== 'omok' ? `<li><span>결과 보는 시간</span><b>${s.resultSeconds || 10}초</b></li>` : ''}
     <li><span>게임</span><b>${GAME_NAMES[s.game || 'holdem']}${s.game === 'seotda' ? ` (${s.cards === 3 ? `세 장 · ${s.sdOpen === 'one' ? '한 장 공개' : '공개 없음'}` : '두 장'})` : ''}</b></li>
@@ -4517,7 +4523,7 @@ async function doRebuy(amount) {
 function openAddonModal(st) {
   const me = st.me;
   const s = st.room.settings;
-  if (!me || !me.canAddon) { toast(!s.rebuyEnabled ? '이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요' : me && me.capLeft === 0 ? '더 넣을 수 없어요 — 한 방에서 1인 최대 5만 원, 한 아이디는 하루에 모든 방 합쳐 5만 원까지예요 (내일 0시에 다시 열려요)' : me && me.rebuys >= s.rebuyMax ? `리바인 ${s.rebuyMax}번을 다 썼어요` : me && me.stack === 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요', 'info'); return; }
+  if (!me || !me.canAddon) { toast(!s.rebuyEnabled ? '이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요' : me && me.capLeft === 0 ? '더 넣을 수 없어요 — 한 방에서 1인 최대 3만 원, 한 아이디는 하루에 모든 방 합쳐 3만 원까지예요 (내일 0시에 다시 열려요)' : me && me.rebuys >= s.rebuyMax ? `리바인 ${s.rebuyMax}번을 다 썼어요` : me && me.stack === 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요', 'info'); return; }
   const hi = me.addonLeft;
   const per = Math.max(1, me.addonPer || hi);
   const left = s.rebuyMax - me.rebuys;
@@ -4538,7 +4544,7 @@ function openAddonModal(st) {
     <p class="small center" id="ad-use"></p>
     <input type="range" id="ad-r" min="${Math.min(Math.max(step, lo), hi)}" max="${hi}" step="${step}" value="${start}">
     <div class="rp-quick">${quick.map((v) => `<button type="button" class="btn btn-sm btn-outline" data-ad="${v}">${label(v)}</button>`).join('')}</div>
-    <p class="muted tiny">${s.money === 'won' ? `실제 돈 방은 리바인·칩 추가를 합쳐 <b>한 번에 최대 ${fmt(Math.min(per, 20000))}원</b> (몰아 사기·겹쳐 신청 없음) · 한 사람 합계 5만 원 · 아이디당 하루 5만 원. 진행 중인 판이 끝나면 칩에 더해지고, 그다음에 또 살 수 있어요` : `리바인 1번 = 최대 ${fmt(per)}. 남은 횟수 안이면 <b>여러 번치를 한 번에</b> 추가할 수 있어요. 진행 중인 판이 끝나면 칩에 더해지고, 정산표에서 내 바이인에 더해져요${me.pendingAdd ? ' · 대기 중인 금액에 합쳐져요' : ''}`}</p>
+    <p class="muted tiny">${s.money === 'won' ? `실제 돈 방은 리바인·칩 추가를 합쳐 <b>한 번에 최대 ${fmt(Math.min(per, 20000))}원</b> (몰아 사기·겹쳐 신청 없음) · 한 사람 합계 3만 원 · 아이디당 하루 3만 원. 진행 중인 판이 끝나면 칩에 더해지고, 그다음에 또 살 수 있어요` : `리바인 1번 = 최대 ${fmt(per)}. 남은 횟수 안이면 <b>여러 번치를 한 번에</b> 추가할 수 있어요. 진행 중인 판이 끝나면 칩에 더해지고, 정산표에서 내 바이인에 더해져요${me.pendingAdd ? ' · 대기 중인 금액에 합쳐져요' : ''}`}</p>
     <button class="btn btn-gold btn-lg" id="ad-go" type="button">칩 추가 신청</button></div>`, (b) => {
     const r = b.querySelector('#ad-r'); const v = b.querySelector('#ad-v'); const u = b.querySelector('#ad-use');
     const set = (x) => { r.value = x; const n = Number(r.value); v.textContent = fmt(n); const k = usesOf(n); u.innerHTML = `리바인 <b>${k}번</b> 사용${left >= 99 ? '' : ` · 남는 리바인 ${left - k}번`}${n % per && k > 1 ? ` <span class="muted tiny">(${fmt(per * k)}까지 같은 횟수)</span>` : ''}`; };
@@ -4566,7 +4572,7 @@ function openRebuyPick(st, then, label) { // then: 관전석에서 '리바인하
   const left = won ? 1 : realLeft; // 실제 돈 방은 몰아 사기 없이 1번에 1원~2만 원
   const flex = s.rebuyFlex;
   const per = flex ? s.rebuyHi : s.rebuyAmount;
-  const cap = me && me.capLeft != null ? me.capLeft : Infinity; // 한 사람 합계 5만 원 상한까지 남은 만큼
+  const cap = me && me.capLeft != null ? me.capLeft : Infinity; // 한 사람 합계 3만 원 상한까지 남은 만큼
   const hi = Math.max(1, Math.min(per * Math.min(left, 99), cap));
   const lo0 = flex ? s.rebuyLo : s.rebuyAmount;
   const bbStep = Math.max(1, s.bb || 1);
@@ -4578,7 +4584,7 @@ function openRebuyPick(st, then, label) { // then: 관전석에서 '리바인하
   const quick = [...new Set(won ? [5000, 10000, 20000, hi] : [...(flex ? [lo] : []), ...mult.map((k) => per * k)])].filter((v) => v >= lo && v <= hi).slice(0, 5);
   const usesOf = (v) => Math.max(1, Math.ceil(v / per));
   openModal('리바인 금액', `<div class="rebuy-pick">
-    <p class="muted small">${won ? `리바인 1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 중 골라요 · 한 사람이 넣는 돈은 합계 최대 5만 원 (하루에 모든 방 합쳐서도 5만 원)` : `리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요`}</p>
+    <p class="muted small">${won ? `리바인 1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 중 골라요 · 한 사람이 넣는 돈은 합계 최대 3만 원 (하루에 모든 방 합쳐서도 3만 원)` : `리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요`}</p>
     <div class="rp-amt"><b id="rp-v">${fmt(start)}</b> ${unit}</div>
     <p class="small center" id="rp-use"></p>
     <input type="range" id="rp-r" min="${lo}" max="${hi}" step="${step}" value="${start}">
@@ -4806,6 +4812,10 @@ function openSoundModal() {
       <label class="switch"><input type="checkbox" id="snd-emote" ${S.emoteOff ? '' : 'checked'}><span>다른 사람 표정 보기 <small class="muted">(그림·소리)</small></span></label>
       ${sound.isXmas() ? `<label class="switch"><input type="checkbox" id="snd-xmas" ${LS.get('chandem:xmasOff', false) ? '' : 'checked'}><span>🎄 크리스마스 장식 <small class="muted">(눈 · 전구)</small></span></label>` : ''}
       </section>
+      ${!S.state || gameOf(S.state) === 'holdem' ? `<section class="set-group"><h3>홀덤 베팅</h3>
+      ${betSizesHTML()}
+      <label class="switch"><input type="checkbox" id="snd-hk" ${S.hotkeys ? 'checked' : ''}><span>PC 단축키 · 마우스 휠 <small class="muted">(F 폴드 · D 콜 · S 레이즈 · QWER 금액 버튼 · 휠로 금액 조절)</small></span></label>
+      </section>` : ''}
       <p class="muted small">휴대폰 무음 모드에서는 소리가 나지 않을 수 있어요.</p>
     </div>`, (body) => {
     body.querySelector('#snd-mute').onchange = (e) => { sound.setMuted(e.target.checked); updateSoundIcon(); };
@@ -4817,6 +4827,8 @@ function openSoundModal() {
     body.querySelector('#snd-emote').onchange = (e) => setEmoteOff(!e.target.checked);
     body.querySelector('#snd-odds').onchange = (e) => setOddsOff(!e.target.checked);
     body.querySelector('#snd-bb').onchange = (e) => setBBView(e.target.checked);
+    const hk = body.querySelector('#snd-hk');
+    if (hk) { hk.onchange = (e) => setHotkeys(e.target.checked); bindBetSizes(body); }
     body.querySelector('#snd-vol').oninput = (e) => { sound.setVolume(e.target.value / 100); body.querySelector('#vol-val').textContent = e.target.value + '%'; };
     body.querySelector('#snd-music').onchange = (e) => { sound.unlock(); sound.setMusic(e.target.checked); };
     body.querySelector('#snd-friend').onchange = (e) => { sound.unlock(); sound.setFriendLoud(e.target.checked); };
@@ -5146,7 +5158,7 @@ function openCapModal() {
   const st = S.state;
   const w = st && st.me && st.me.won;
   if (!w || w.dayLeft == null) {
-    openModal('실제 돈 방', `<div class="cap-box"><p>실제 돈 방은 <b>로그인한 사람만</b> 앉을 수 있어요. (한 아이디당 하루 ${fmt(50000)}원 한도를 지키려고요)</p><p class="muted small">로그인하면 바로 빈자리에 앉을 수 있어요. 그 전엔 관전만 돼요.</p>
+    openModal('실제 돈 방', `<div class="cap-box"><p>실제 돈 방은 <b>로그인한 사람만</b> 앉을 수 있어요. (한 아이디당 하루 ${fmt(30000)}원 한도를 지키려고요)</p><p class="muted small">로그인하면 바로 빈자리에 앉을 수 있어요. 그 전엔 관전만 돼요.</p>
       ${S.user ? '' : '<div class="row center"><button class="btn btn-gold" data-nudge="login">로그인</button><button class="btn btn-outline" data-nudge="quick">바로 시작</button></div>'}</div>`);
     return;
   }
@@ -5154,7 +5166,7 @@ function openCapModal() {
   const can = Math.min(w.dayLeft, w.roomLeft);
   openModal('하루 한도', `<div class="cap-box">
     <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${w.dayUsed < 0 ? `+${fmt(-w.dayUsed)}원 땀` : `${fmt(w.dayUsed)}원 / ${fmt(w.dailyCap)}원`}</span></div>${bar(w.dayUsed, w.dailyCap)}
-    <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(w.dayLeft)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(w.dailyCap)}원으로 시작해요 (딴 돈은 그대로 이어져요)</p>
+    <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(w.dayLeft)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(w.dailyCap)}원으로 시작해요 (딴 돈으로 늘어난 한도는 오늘만)</p>
     ${w.roomCap ? `<div class="cap-row"><b>이 방에서</b><span>${fmt(w.roomUsed)}원 / ${fmt(w.roomCap)}원</span></div>${bar(w.roomUsed, w.roomCap)}
     <p class="cap-left">남은 돈 <b>${fmt(w.roomLeft)}원</b></p>` : `<div class="cap-row"><b>이 방에서 넣은 돈</b><span>${fmt(w.roomUsed)}원</span></div><p class="muted small">방마다 따로 한도는 없고, 오늘 남은 한도 안에서 리바인·칩 추가를 할 수 있어요</p>`}
     <p class="cap-sum">지금 더 넣을 수 있는 돈: <b>${fmt(can)}원</b></p>
@@ -6168,25 +6180,26 @@ function holdRepeat(btn, fn) {
 function renderHoldemActions(el, st, la, o) {
   const h = st.hand;
   const { raiseMode, raiseWord, onlyAllIn, clamp, potAfterCall, awayNote } = o;
-  if (!S.raise.to || S.raise.to < la.minTo || S.raise.to > la.maxTo || S.raise.hand !== h.no + ':' + h.currentBet) { S.raise.to = la.minTo; S.raise.hand = h.no + ':' + h.currentBet; S.raise.arm = false; }
+  if (!S.raise.to || S.raise.to < la.minTo || S.raise.to > la.maxTo || S.raise.hand !== h.no + ':' + h.currentBet) { S.raise.to = la.minTo; S.raise.hand = h.no + ':' + h.currentBet; S.raise.arm = false; S.raise.pick = -1; }
   const step = Math.max(1, st.room.tournament && st.room.tournament.running ? st.room.tournament.sb : st.room.settings.sb);
   const nice = (v) => clamp(Math.round(v / step) * step); // 블라인드 단위로 반올림 (103 → 100)
-  const sizes = raiseMode && !onlyAllIn ? [
-    ['½ 팟', nice(la.canBet ? h.totalPot / 2 : h.currentBet + potAfterCall / 2)],
-    ['팟', nice(la.canBet ? h.totalPot : h.currentBet + potAfterCall)],
-    ['올인', la.maxTo],
-  ] : [];
+  // 금액 버튼 4개: 설정에서 고친 대로 (기본 1/3 · 1/2 · 팟 · 올인) · 팟 몇 배는 블라인드 단위로 반올림 (12/12 a)
+  const sizes = raiseMode && !onlyAllIn ? S.betSizes.map((t) => {
+    const p = BS.parseBetSize(t) || { allin: true, label: '올인' };
+    return [p.label, p.allin ? la.maxTo : nice(BS.potBetTo(p.f, { canBet: la.canBet, totalPot: h.totalPot, currentBet: h.currentBet, potAfterCall }))];
+  }) : [];
+  const kb = (k) => `<i class="kb" aria-hidden="true">${k}</i>`; // PC 단축키 글자 (단축키 켜고 마우스 쓰는 화면에서만 보임)
   const od = oddsFor(st, la); // 연습 테이블: 이길 확률 + 들어갈지 말지
   el.innerHTML = `${awayNote}
     <div class="act2">
       <div class="act2-head"><span class="act2-turn">내 차례</span><span class="act2-left" data-deadline-text>-</span><div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div></div>
       ${od ? `<div class="act2-odds t-${od.tone}"><span class="odds-pct">이길 확률 <b>약 ${od.pct}%</b></span><span class="odds-tip">${od.tip}</span></div>` : ''}
-      ${sizes.length ? `<div class="act2-sizes act2-sizes-lite"><button class="sz sl-step" data-step="-1" aria-label="줄이기">−</button>${sizes.map(([t, v]) => `<button class="sz ${S.raise.to === v ? 'on' : ''} ${t === '올인' ? 'sz-allin' : ''}" data-size="${v}">${t}<small>${amtOf(st, v)}</small></button>`).join('')}<button class="sz sl-step" data-step="1" aria-label="늘리기">+</button></div>
+      ${sizes.length ? `<div class="act2-sizes act2-sizes-lite" style="--n:${sizes.length}"><button class="sz sl-step" data-step="-1" aria-label="줄이기">−</button>${sizes.map(([t, v], i) => `<button class="sz ${t === '올인' ? 'sz-allin' : ''}" data-size="${v}" data-si="${i}" aria-keyshortcuts="${BS.BET_KEYS[i]}">${kb(BS.BET_KEYS[i])}${esc(t)}<small>${amtOf(st, v)}</small></button>`).join('')}<button class="sz sl-step" data-step="1" aria-label="늘리기">+</button></div>
       <div class="act2-slide"><span>${amtOf(st, la.minTo)}</span><input type="range" id="raise-range" min="${la.minTo}" max="${la.maxTo}" step="1" value="${S.raise.to}" aria-label="${raiseWord} 금액"><span>올인</span></div>` : ''}
       <div class="act2-row">
-        ${la.canFold ? '<button class="ab ab-fold" data-act="fold">폴드</button>' : '<button class="ab ab-fold" data-act="fold" disabled>폴드</button>'}
-        ${la.canCheck ? '<button class="ab ab-call" data-act="check">체크</button>' : `<button class="ab ab-call" data-act="call">${la.callAmount < la.toCall ? '올인 콜' : '콜'}<small>${amtOf(st, la.callAmount)}</small></button>`}
-        ${raiseMode || la.canAllIn ? `<button class="ab ab-raise" id="raise-go"></button>` : ''}
+        <button class="ab ab-fold" data-act="fold" aria-keyshortcuts="F" ${la.canFold ? '' : 'disabled'}>${kb('F')}폴드</button>
+        ${la.canCheck ? `<button class="ab ab-call" data-act="check" aria-keyshortcuts="D">${kb('D')}체크</button>` : `<button class="ab ab-call" data-act="call" aria-keyshortcuts="D">${kb('D')}${la.callAmount < la.toCall ? '올인 콜' : '콜'}<small>${amtOf(st, la.callAmount)}</small></button>`}
+        ${raiseMode || la.canAllIn ? `<button class="ab ab-raise" id="raise-go" aria-keyshortcuts="S"></button>` : ''}
       </div>
     </div>`;
   const go = el.querySelector('#raise-go');
@@ -6197,17 +6210,23 @@ function renderHoldemActions(el, st, la, o) {
     const all = allInPick();
     go.classList.toggle('ab-allin', all);
     go.classList.toggle('armed', all && !!S.raise.arm);
-    go.innerHTML = all ? (S.raise.arm ? `올인 확정<small>한 번 더 눌러요</small>` : `올인<small>${amtOf(st, la.stack)}</small>`) : `${raiseWord}<small>${amtOf(st, S.raise.to)}</small>`;
-    el.querySelectorAll('[data-size]').forEach((b) => b.classList.toggle('on', Number(b.dataset.size) === S.raise.to));
+    go.innerHTML = kb('S') + (all ? (S.raise.arm ? `올인 확정<small>한 번 더 눌러요</small>` : `올인<small>${amtOf(st, la.stack)}</small>`) : `${raiseWord}<small>${amtOf(st, S.raise.to)}</small>`);
+    // 고른 버튼 하나만 밝게 (팟이 작으면 1/3 · 1/2 가 같은 금액일 수 있어서 마지막에 누른 것)
+    const bs = [...el.querySelectorAll('[data-size]')];
+    let on = bs.findIndex((b) => Number(b.dataset.si) === S.raise.pick && Number(b.dataset.size) === S.raise.to);
+    if (on < 0) on = bs.findIndex((b) => Number(b.dataset.size) === S.raise.to);
+    bs.forEach((b, i) => b.classList.toggle('on', i === on));
   };
   upd();
   if (range) range.oninput = () => { const v = Number(range.value); S.raise.to = v >= la.maxTo ? la.maxTo : Math.max(la.minTo, nice(v)); S.raise.arm = false; upd(); };
-  el.querySelectorAll('[data-size]').forEach((b) => { b.onclick = () => { S.raise.to = Number(b.dataset.size); S.raise.arm = false; if (range) range.value = S.raise.to; upd(); sound.play('chip'); }; });
+  el.querySelectorAll('[data-size]').forEach((b) => { b.onclick = () => { S.raise.to = Number(b.dataset.size); S.raise.pick = Number(b.dataset.si); S.raise.arm = false; if (range) range.value = S.raise.to; upd(); sound.play('chip'); }; });
   // + − : 금액이 클수록 한 번에 크게 (빅블라인드 ×1 → ×2 → ×5 → ×10) · 꾹 누르면 점점 빨라지며 계속
   const bb = Math.max(step, st.room.settings.bb);
   const inc = (v) => bb * (v < 10 * bb ? 1 : v < 40 * bb ? 2 : v < 100 * bb ? 5 : 10);
   const stepOnce = (dir) => { const cur = S.raise.to; const d = dir > 0 ? inc(cur) : inc(Math.max(0, cur - 1)); const nx = clamp(dir > 0 ? Math.floor((cur + d) / d) * d : Math.ceil((cur - d) / d) * d); if (nx === cur) return false; S.raise.to = nx; S.raise.arm = false; if (range) range.value = S.raise.to; upd(); return true; };
   el.querySelectorAll('[data-step]').forEach((b) => holdRepeat(b, () => stepOnce(Number(b.dataset.step))));
+  const box = el.querySelector('.act2');
+  if (box && sizes.length) box._step = stepOnce; // 마우스 휠이 씀 (+ − 버튼과 같은 만큼)
   if (go) go.onclick = () => {
     if (allInPick()) {
       // 올인은 실수 방지로 두 번 눌러 확정 (3초 안에)
@@ -6318,6 +6337,97 @@ async function doAct(action) {
   document.querySelectorAll('#g-actions button').forEach((b) => { b.disabled = true; });
   const r = await emit('game:act', action);
   if (!r.ok) { S.actionSig = ''; renderActions(S.state); }
+}
+
+// ── 홀덤 PC 단축키 · 마우스 휠 (12/12 a · 혁희 님 요청) ──
+//  F 폴드 · D 콜(체크) · S 레이즈(올인이면 두 번 눌러 확정 그대로) · Q W E R 첫째~넷째 금액 버튼
+//  내 차례 홀덤 버튼이 떠 있을 때만 · 글 쓰는 칸에 있거나 창이 열려 있으면 안 씀 · 한글 자판이어도 같은 자리 키
+const HK_ACT = { KeyF: '.ab-fold', KeyD: '.ab-call', KeyS: '#raise-go' };
+const HK_SIZE = { KeyQ: 0, KeyW: 1, KeyE: 2, KeyR: 3 };
+function typingIn(t) {
+  if (!t || !t.tagName) return false;
+  if (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true;
+  return t.tagName === 'INPUT' && !/^(range|checkbox|radio|button|submit)$/i.test(t.type || '');
+}
+document.addEventListener('keydown', (e) => {
+  if (!S.hotkeys || e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target) || $modal.children.length) return;
+  if (!(e.code in HK_ACT) && !(e.code in HK_SIZE)) return;
+  const box = document.querySelector('#g-actions .act2');
+  if (!box) return;
+  const b = e.code in HK_ACT ? box.querySelector(HK_ACT[e.code]) : box.querySelectorAll('[data-size]')[HK_SIZE[e.code]];
+  if (!b) return;
+  e.preventDefault();
+  if (e.repeat || b.disabled) return; // 꾹 누르고 있어도 한 번만
+  b.click();
+});
+// 휠: 버튼 줄 · 테이블 위에서 올리면 금액 ↑ 내리면 ↓ (+ − 버튼 한 번씩) · 채팅처럼 스크롤되는 곳은 그대로
+let wheelAcc = 0, wheelAt = 0, wheelSnd = 0;
+document.addEventListener('wheel', (e) => {
+  if (!S.hotkeys || e.ctrlKey || !e.deltaY) return;
+  const box = document.querySelector('#g-actions .act2');
+  const t = e.target;
+  if (!box || !box._step || !t || !t.closest) return;
+  const zone = t.closest('#g-actions, .table-wrap');
+  if (!zone || t.closest('.emote-tray')) return;
+  for (let n = t; n && n !== zone; n = n.parentElement) {
+    if (n.scrollHeight > n.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return;
+  }
+  e.preventDefault();
+  const now = performance.now();
+  if (now - wheelAt > 250) wheelAcc = 0;
+  wheelAt = now;
+  wheelAcc += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  if (Math.abs(wheelAcc) < 50) return; // 마우스 한 칸(보통 100) = 한 번 · 터치패드는 조금씩 모아서
+  const dir = wheelAcc < 0 ? 1 : -1;
+  wheelAcc = 0;
+  if (box._step(dir) && now - wheelSnd > 90) { wheelSnd = now; sound.play('tap'); }
+}, { passive: false });
+function setHotkeys(on) {
+  S.hotkeys = !!on;
+  LS.set('chandem:hotkeys', S.hotkeys);
+  document.body.classList.toggle('hk-on', S.hotkeys);
+}
+function redrawActions() {
+  const st = S.state;
+  if (!st || !document.getElementById('g-actions')) return;
+  S.actionSig = ''; renderActions(st); tickTimers();
+}
+// 설정 창(게임 안 · 홈)에 같이 쓰는 「금액 버튼 4개」 칸
+function betSizesHTML() {
+  return `<div class="bs-box">
+    <div class="bs-head"><b>금액 버튼 4개</b><small>33% · 75% · 1/3 · 1/4 · 팟 · 올인 처럼 적어요 · 팟 = 팟 크기만큼</small></div>
+    <div class="bs-row">${S.betSizes.map((v, i) => `<label class="bs-cell"><span class="bs-k"><b>${i + 1}번</b><i class="bs-key">${BS.BET_KEYS[i]}</i></span><input class="input" data-bs="${i}" value="${esc(v)}" maxlength="8" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="${i + 1}번째 금액 버튼"></label>`).join('')}</div>
+    <p class="bs-msg" data-bs-msg hidden></p>
+    <button type="button" class="btn btn-outline btn-sm bs-reset" data-bs-reset>처음대로 (1/3 · 1/2 · 팟 · 올인)</button>
+  </div>`;
+}
+function bindBetSizes(body) {
+  const msg = body.querySelector('[data-bs-msg]');
+  const inputs = [...body.querySelectorAll('[data-bs]')];
+  const say = (t) => { if (msg) { msg.textContent = t; msg.hidden = !t; } };
+  const put = (i, lab) => {
+    if (S.betSizes[i] === lab) return;
+    S.betSizes[i] = lab;
+    LS.set('chandem:betSizes', S.betSizes);
+    redrawActions();
+  };
+  inputs.forEach((inp) => {
+    const i = Number(inp.dataset.bs);
+    inp.oninput = () => { const lab = BS.betSizeLabel(inp.value); inp.classList.remove('bad'); say(''); if (lab) put(i, lab); };
+    inp.onchange = () => {
+      const lab = BS.betSizeLabel(inp.value);
+      if (lab) { put(i, lab); inp.value = lab; return; }
+      if (inp.value.trim()) say(`「${inp.value.trim()}」은 못 읽어서 ${S.betSizes[i]} 그대로 둬요 · 예: 33% · 1/3 · 팟 · 올인`);
+      inp.value = S.betSizes[i];
+    };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); } };
+  });
+  const rs = body.querySelector('[data-bs-reset]');
+  if (rs) rs.onclick = () => {
+    BS.DEFAULT_BET_SIZES.forEach((d, i) => put(i, d));
+    inputs.forEach((inp, i) => { inp.value = S.betSizes[i]; });
+    say(''); sound.play('tap');
+  };
 }
 
 // 남은 시간 표시: 글자 + 막대 + 자리 테두리
@@ -7195,7 +7305,7 @@ RK.init({ S, esc, fmt, signed, openModal, closeModal, render: () => render(), op
 P.init({
   S, openModal, closeModal, toast, esc, fmt, signed, render, loadMe, openLogin, setAuth, logout, sound, LS, app: $app,
   watchRoom: (code) => { S.wantSpectate = true; nav('/r/' + code); boot(); },
-  showRecoveryCode, nav, setOddsOff, setBBView,
+  showRecoveryCode, nav, setOddsOff, setBBView, betSizesHTML, bindBetSizes, setHotkeys,
 });
 // ── 카톡 · 인스타 · 라인 같은 앱 안 화면이나 삼성 인터넷 등에서 열면: 크롬(안드로이드) · 사파리(아이폰)로 자동으로 옮긴다 ──
 // 앱 안 화면은 앱 설치가 안 되고, 화면이 꺼지면 방이 자주 끊긴다. 로그인 · 칩 · 기록은 서버에 10분만 맡겨서 같이 가져간다 (public/js/handoff.js)

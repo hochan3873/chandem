@@ -1,17 +1,11 @@
 'use strict';
 // 실제 돈(원) 하루 상한 장부: 한 아이디의 오늘(한국 날짜) 순손실(넣은 돈 − 가지고 나간 돈)을 모든 방에 걸쳐 합산한다.
-// 딴 돈을 가지고 나가면 마이너스가 되어 그만큼 더 넣을 수 있다 (하루에 5만 원 넘게 잃지만 않게).
-// 방을 바꿔도 이어지고, 한국 시간 0시에 새로 시작. 사이트 저장소(kv)에 'wonDaily' 로 저장.
-// 딴 돈(마이너스)은 0시가 지나도 그대로 이어진다 (사장님 12/08: 딴 사람도 딴 돈을 다 잃을 때까지 더 넣을 수 있게 → 돈이 돌게).
+// 딴 돈을 가지고 나가면 마이너스가 되어 그날은 그만큼 더 넣을 수 있다 (하루에 한도(12/12부터 3만 원) 넘게 잃지만 않게).
+// 방을 바꿔도 이어지고, 한국 시간 0시에 누구나 0에서 새로 시작. 사이트 저장소(kv)에 'wonDaily' 로 저장.
+// 딴 돈(마이너스)도 그날만 — 0시가 지나면 다음 날로 넘기지 않는다 (사장님 12/12: 딴 돈이 계속 쌓여 한도가 계속 풀림 → 하루 한도 고정, 딴 날만 풀림 · 같은 날 한도도 5만 → 3만).
+// (12/08~12/12 에는 딴 돈을 다음 날로 넘겼음)
 const KST = 9 * 3600e3;
 const kstDay = (t) => new Date(t + KST).toISOString().slice(0, 10);
-
-/** 날이 바뀔 때 다음 날로 넘길 몫: 딴 돈(마이너스)만, 잃은 돈은 0으로 */
-const carry = (obj) => {
-  const out = {};
-  for (const [k, n] of Object.entries(obj || {})) if (Number(n) < 0) out[k] = Number(n);
-  return out;
-};
 
 const HEAL_TOL = 100; // 반올림 차이 (원) — 이보다 크게 어긋날 때만 바로잡음
 
@@ -29,7 +23,7 @@ function createWonDaily({ now = Date.now, kv = null } = {}) {
     timer = setTimeout(() => { timer = null; write(); }, 1500);
     if (timer.unref) timer.unref();
   };
-  const roll = () => { const d = kstDay(now()); if (d !== day) { day = d; used = carry(used); save(); } };
+  const roll = () => { const d = kstDay(now()); if (d !== day) { day = d; used = {}; save(); } }; // 0시: 잃은 돈 · 딴 돈 모두 새로
   /** 장부가 실제 기록보다 크게 남아 있으면(서버를 다시 켤 때 예전 서버가 옛 장부를 덮어쓴 경우 등) 기록에 맞춰 낮춘다 — 올리지는 않음 */
   const heal = (id) => {
     if (!bound || !id) return false;
@@ -49,8 +43,8 @@ function createWonDaily({ now = Date.now, kv = null } = {}) {
     loadOk = true;
     if (!(v && v.used && typeof v.used === 'object')) return;
     roll();
-    const from = v.day === day ? v.used : carry(v.used); // 지난날 장부면 딴 돈만 이어받음
-    for (const [k, n] of Object.entries(from)) used[k] = (used[k] || 0) + (Number(n) || 0);
+    if (v.day !== day) return; // 지난날 장부는 버림 (딴 돈도 그날만)
+    for (const [k, n] of Object.entries(v.used)) used[k] = (used[k] || 0) + (Number(n) || 0);
   }).catch(() => {}) : Promise.resolve();
   return {
     ready,
@@ -66,7 +60,7 @@ function createWonDaily({ now = Date.now, kv = null } = {}) {
     heals() { return healed.slice(); },
     loadOk: () => loadOk,
     add(userId, won) { if (!userId || !(won > 0)) return; roll(); used[userId] = (used[userId] || 0) + won; save(); },
-    /** 가지고 나간 돈을 돌려 적는다 (순손실이 줄어듦 · 딴 만큼 마이너스도 됨) */
+    /** 가지고 나간 돈을 돌려 적는다 (순손실이 줄어듦 · 딴 만큼 마이너스도 됨 → 그날은 그만큼 한도가 늘어남) */
     credit(userId, won) { if (!userId || !(won > 0)) return; roll(); used[userId] = (used[userId] || 0) - won; save(); },
     /** 장부를 직접 고침 (한 번만 하는 바로잡기용) */
     set(userId, won) { if (!userId || !Number.isFinite(won)) return; roll(); if (won) used[userId] = won; else delete used[userId]; save(); },

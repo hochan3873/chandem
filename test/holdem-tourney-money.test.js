@@ -94,19 +94,19 @@ test('실제 돈 토너먼트: 참가비 = 1인 금액이 하루 한도에서 �
   } finally { await t.close(); }
 });
 
-test('실제 돈 토너먼트도 하루 한도(일반 게임과 합쳐 5만 원) 안에서만: 남은 한도가 참가비보다 적으면 시작할 때 관전 · 다시 참가도 막힘 · 한도가 생기면 늦은 참가', async () => {
+test('실제 돈 토너먼트도 하루 한도(일반 게임과 합쳐 3만 원) 안에서만: 남은 한도가 참가비보다 적으면 시작할 때 관전 · 다시 참가도 막힘 · 한도가 생기면 늦은 참가', async () => {
   const t = await boot();
   try {
     const [a, b, c, d] = await users(t, ['tlimit01', 'tlimit02', 'tlimit03', 'tlimit04']);
     const { room, P } = await tourney(t, [a, b, c, d], WT);
     const used = (u) => t.srv.wonDaily.used(u.user.id);
-    t.srv.wonDaily.set(c.user.id, 45000); // 일반 게임에서 이미 4만 5천 원 잃음 → 남은 한도 5천 원
+    t.srv.wonDaily.set(c.user.id, 25000); // 일반 게임에서 이미 2만 5천 원 잃음 → 남은 한도 5천 원
     room.start(room.hostId);
     const C = P(2);
     assert.equal(room.phase, 'playing');
     assert.equal(C.role, 'spectator', '참가비(1만 원)보다 한도가 적으면 관전');
     assert.equal(room.tourney.ledger[c.user.id], undefined);
-    assert.equal(used(c), 45000);
+    assert.equal(used(c), 25000);
     assert.equal(room.tourney.entrants, 3);
     assert.equal(room.comeBackInfo(C), null);
     assert.throws(() => room.setRole(C.id, false), /오늘 남은 한도/);
@@ -115,7 +115,7 @@ test('실제 돈 토너먼트도 하루 한도(일반 게임과 합쳐 5만 원)
     const B = P(1);
     bust(room, B);
     assert.equal(B.role, 'spectator');
-    t.srv.wonDaily.set(b.user.id, 45000);
+    t.srv.wonDaily.set(b.user.id, 25000);
     assert.match(room.comeBackInfo(B).why, /오늘 남은 한도/);
     assert.throws(() => room.comeBack(B.id), /오늘 남은 한도/);
     assert.equal(B.role, 'spectator');

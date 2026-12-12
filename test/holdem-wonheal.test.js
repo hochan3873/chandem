@@ -161,6 +161,42 @@ test('게임 중에도: 앉아 있는 방 · 진행 중 토너먼트에 넣은 �
   } finally { socks.forEach((s) => s.close()); await srv.close(); }
 });
 
+test('12/12 하루 한도 고정으로 바꿀 때 한 번만: 지난날에서 넘어온 딴 돈은 없애고 · 오늘 딴 돈 · 잃은 돈은 그대로', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'woncarry-'));
+  const day = { in: 0, out: 0, win: 0, lose: 0, n: 0 };
+  const rec = (inn, out) => ({ tot: { ...day, in: inn, out, lose: Math.max(0, inn - out), win: Math.max(0, out - inn), n: 1 }, days: { [DAY]: { ...day, in: inn, out, lose: Math.max(0, inn - out), win: Math.max(0, out - inn), n: 1 } }, recent: [] });
+  fs.writeFileSync(path.join(dir, 'site.json'), JSON.stringify({
+    kv: {
+      // oldwin: 어제까지 딴 8만 원이 넘어옴(오늘 기록 없음) · mixed: 넘어온 딴 돈 5만 + 오늘 1만 원 땀 · todaywin: 오늘만 3만 원 땀 · loser: 오늘 2만 원 잃음 · oldwin2: 넘어온 3만 + 오늘 1만 원 잃음
+      wonDaily: { day: DAY, used: { oldwin: -80000, mixed: -60000, todaywin: -30000, loser: 20000, oldwin2: -20000 } },
+      wonHistory: { since: DAY, users: { mixed: rec(10000, 20000), todaywin: rec(20000, 50000), loser: rec(30000, 10000), oldwin2: rec(20000, 10000) } },
+    },
+  }));
+  const file = path.join(dir, 'rooms.json');
+  const srv = await quiet(async () => {
+    const s = createServer({ port: 0, dataFile: file, wonCarryFix: true, now: () => T });
+    await s.roomsReady(); await s.wonDaily.ready; await s.wonHistory.ready;
+    for (let i = 0; i < 100 && !(await s.site.store.getKv('wonCarryOff')); i++) await wait(10);
+    return s;
+  });
+  try {
+    const W = srv.wonDaily;
+    assert.equal(await srv.site.store.getKv('wonCarryOff'), DAY, '한 번 했다고 적어 둠');
+    assert.equal(W.raw('oldwin'), 0, '넘어온 딴 돈만 있던 사람은 0 → 오늘 5만 원');
+    assert.equal(W.raw('mixed'), -10000, '오늘 딴 1만 원은 남김');
+    assert.equal(W.raw('todaywin'), -30000, '오늘 딴 돈은 그대로');
+    assert.equal(W.raw('loser'), 20000, '잃은 사람은 그대로');
+    assert.equal(W.raw('oldwin2'), 0, '오늘 잃은 기록이 있어도 마이너스였던 사람은 0까지만');
+    // 두 번째 켤 때는 안 함 (오늘 새로 딴 돈을 지우지 않게)
+    W.set('later', -40000);
+    assert.deepEqual(await quiet(() => srv.dropWonCarry()), { skipped: 'done' });
+    assert.equal(W.raw('later'), -40000);
+  } finally {
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('바로잡기를 안 켠 서버(기본값 · 시험용)는 장부를 그대로 둔다', async () => {
   const srv = createServer({ port: 0 });
   try {
@@ -216,12 +252,12 @@ test('운영자 화면: 한 사람의 오늘 실제 돈 한도 장부를 보고 
     srv.wonDaily.set(jy.user.id, 50000);
     const v = await call('GET', '/api/admin/users/wonjunyoung/won', boss.token);
     assert.equal(v.ok, true, v.message);
-    assert.deepEqual([v.won.stored, v.won.bound, v.won.left, v.won.cap], [50000, 1000, 0, 50000]);
+    assert.deepEqual([v.won.stored, v.won.bound, v.won.left, v.won.cap], [50000, 1000, 0, 30000]); // 한도는 12/12부터 3만
     assert.equal(v.won.history.in, 50000);
     assert.equal((await call('GET', '/api/admin/users/wonjunyoung/won', other.token)).status, 403, '마스터만');
     const f = await call('POST', '/api/admin/users/wonjunyoung/won-fix', boss.token, {});
     assert.equal(f.ok, true, f.message);
-    assert.deepEqual([f.won.stored, f.won.left], [1000, 49000]);
+    assert.deepEqual([f.won.stored, f.won.left], [1000, 29000]);
     assert.equal(srv.wonDaily.raw(jy.user.id), 1000);
     assert.equal((await call('POST', '/api/admin/users/wonjunyoung/won-fix', boss.token, {})).ok, false, '이미 맞으면 안 바꿈');
     assert.equal((await call('POST', '/api/admin/users/wonjunyoung/won-fix', boss.token, { to: -5 })).ok, false, '음수는 안 됨');

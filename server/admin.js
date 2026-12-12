@@ -179,9 +179,9 @@ function createAdmin({ acct, site, rooms, api, won = null }) {
       for (const x of rooms.values()) { const c = x.seatedChips ? x.seatedChips(u.id) : null; if (c) seated.push(c); }
       const stored = Math.round(won.wonDaily.raw(u.id));
       return {
-        day, cap: won.cap || 50000, stored,
+        day, cap: won.cap || 30000, stored,
         bound: Math.round(won.wonBound(u.id, day)),
-        left: Math.max(0, (won.cap || 50000) - stored),
+        left: Math.max(0, (won.cap || 30000) - stored),
         history: won.wonHistory.view(u.id).today,
         seated,
         heals: won.wonDaily.heals().filter((h) => h.id === u.id).slice(0, 10),
