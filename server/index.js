@@ -41,14 +41,14 @@ function lanUrls(port) {
 }
 
 // wonHeal: 하루 장부가 실제 기록보다 크게 남아 있으면 읽을 때 바로잡음 · bootGuard: 배포 때 예전 서버가 꺼지면서 새 서버 장부를 덮어쓰지 않게 (둘 다 실서버에서만 기본으로 켬)
-function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PUBLIC_URL || '', pace = 1, limits = {}, accounts = null, now = Date.now, lbpvp = {}, push: pushOpt = {}, handoff: handoffOpt = {}, pair: pairOpt = {}, wonHeal = !!process.env.RENDER, bootGuard = !!process.env.RENDER } = {}) {
+function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PUBLIC_URL || '', pace = 1, limits = {}, accounts = null, now = Date.now, lbpvp = {}, push: pushOpt = {}, handoff: handoffOpt = {}, pair: pairOpt = {}, wonHeal = !!process.env.RENDER, bootGuard = !!process.env.RENDER, wonCarryFix = !!process.env.RENDER } = {}) {
   const LIM = { ...LIMITS, ...limits };
   const acct = accounts || createAccounts({ file: dataFile ? path.join(path.dirname(dataFile), 'accounts.json') : null });
   // 공지 · 출석 · 계정 관리 · 건의함 · 점검 모드 (server/site.js)
   const site = createSite({ acct, file: dataFile ? path.join(path.dirname(dataFile), 'site.json') : null, now });
   // 찬덤 홀덤: 지갑 · 연습 테이블 · 실력 티어 (server/holdem-pro.js)
   const pro = createHoldemPro({ kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) }, now });
-  // 실제 돈 방 하루 상한: 한 아이디가 하루(한국 날짜)에 넣는 돈 5만 원 · 모든 방 합산 (server/won-daily.js)
+  // 실제 돈 방 하루 상한: 한 아이디가 하루(한국 날짜)에 넣는 돈 3만 원(12/12부터 · 전엔 5만) · 모든 방 합산 (server/won-daily.js)
   const wonDaily = createWonDaily({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // 실제 돈 기록: 앉았다 일어날 때마다 넣은 돈 · 가지고 나간 돈 (아이디별 · server/won-history.js)
   const wonHistory = createWonHistory({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
@@ -287,6 +287,33 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     }
     return b;
   }
+  /** 한 번만 (12/12 하루 한도를 5만 원 고정으로 바꿀 때): 지난날에서 넘어온 딴 돈을 오늘 장부에서 없앤다
+   *  (사장님 12/12: 딴 돈이 다음 날로 계속 넘어가 한도가 계속 풀림 → 하루 5만 원 고정, 딴 사람은 그날만 풀림)
+   *  장부가 마이너스(딴 돈)인 사람만: 오늘 기록 기준(wonBound = 오늘 기록 + 앉아 있는 방 + 진행 중 토너먼트)보다 더 마이너스인 몫이 지난날에서 넘어온 몫 → 없앰
+   *  오늘 딴 돈 · 잃은 돈 기록은 그대로 둠 · 저장소에 'wonCarryOff' 를 적어 두 번 하지 않음 */
+  async function dropWonCarry() {
+    await roomsReady; await wonDaily.ready; await wonHistory.ready;
+    if (!roomsLoadOk || !wonHistory.loadOk() || !wonDaily.loadOk()) return { skipped: 'load' };
+    const kvGet = (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k));
+    let done;
+    try { done = await kvGet('wonCarryOff'); } catch (e) { return { skipped: 'load' }; }
+    if (done) return { skipped: 'done' };
+    const day = wonDaily.today();
+    const changed = [];
+    for (const [id, cur] of Object.entries(wonDaily.all())) {
+      if (!(cur < 0)) continue;
+      let b;
+      try { b = wonBound(id, day); } catch (e) { continue; }
+      if (!Number.isFinite(b)) continue;
+      const next = Math.round(Math.max(cur, Math.min(0, b)));
+      if (next !== Math.round(cur)) { wonDaily.set(id, next); changed.push({ id, before: Math.round(cur), next }); }
+    }
+    await wonDaily.flush();
+    await Promise.resolve(site.ready).then(() => site.store.setKv('wonCarryOff', day)).catch(() => {});
+    console.log(`[wonDaily] 지난날 딴 돈 없앰 (${day}): ${changed.length}명`);
+    return { day, changed };
+  }
+  if (wonCarryFix) dropWonCarry().catch((e) => console.error('[wonDaily] 지난날 딴 돈 없애기 실패:', e.message));
   let healTimer = null;
   if (wonHeal) {
     // 방 · 장부 · 기록을 다 읽은 뒤에만 켠다 (읽기 전에 켜면 앉아 있는 칩을 못 봐서 장부를 잘못 낮춤)
@@ -633,7 +660,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     r.post('/shop', wrap(async (req) => pro.buy(await who(req), String((req.body || {}).item || ''))));
     r.get('/replay/:id', wrap(async (req) => ({ replay: pro.replay(req.params.id) })));
     r.get('/daily', wrap(async () => dailyInfo()));
-    // 오늘 실제 돈 한도 (하루 5만 원 · 모든 방 합계) — 게임월드 첫 화면 · 홀덤 내 정보에 보여 주는 용도
+    // 오늘 실제 돈 한도 (하루 3만 원 · 모든 방 합계) — 게임월드 첫 화면 · 홀덤 내 정보에 보여 주는 용도
     // 내 실제 돈 기록 (오늘 · 최근 7일 · 전체 · 최근 기록 · 지금 앉아 있는 방) — 어디서든 '내 기록' 창으로 보여 줌
     r.get('/won-history', wrap(async (req) => {
       const id = await who(req);
@@ -955,8 +982,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       if (user) payload.name = user.nickname;
       else if (!(payload.code === undefined && payload.bots !== undefined)) { try { guestNameCheck(payload.name); } catch (e) { return fail(ack, e); } } // 손님은 진짜 닉네임 (AI 연습 제외)
       try {
-        const settings = capStartChips(sanitizeSettings(payload.settings || {})); // 실제 돈 방: 시작 칩 5만 원어치까지
-        if (!user && wonRateOf(settings) > 0) throw new RoomError('실제 돈 방은 하루 5만 원 한도 때문에 로그인해야 만들 수 있어요 · 로그인한 뒤 다시 만들어 주세요');
+        const settings = capStartChips(sanitizeSettings(payload.settings || {})); // 실제 돈 방: 시작 칩 3만 원어치까지
+        if (!user && wonRateOf(settings) > 0) throw new RoomError(`실제 돈 방은 하루 ${WON_DAILY.toLocaleString()}원 한도 때문에 로그인해야 만들 수 있어요 · 로그인한 뒤 다시 만들어 주세요`);
         const ip = checkCreate(socket, false, user);
         let code;
         do { code = makeCode(); } while (rooms.has(code));
@@ -1191,7 +1218,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   });
 
   return {
-    app, server, io, rooms, accounts: acct, site, wonDaily, wonHistory, tourneyHistory, cashHistory, fixWonLedger, lbPvp, push, get rankings() { return rankings; },
+    app, server, io, rooms, accounts: acct, site, wonDaily, wonHistory, tourneyHistory, cashHistory, fixWonLedger, dropWonCarry, lbPvp, push, get rankings() { return rankings; },
     saveNow, shutdown, reflush, pro, roomsReady: () => roomsReady, wonBound, bootId,
     listen: () => new Promise((resolve) => server.listen(port, '0.0.0.0', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => {

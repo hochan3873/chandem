@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createServer } = require('../server/index');
 
-test('오늘 한도: 손님은 login:false · 로그인하면 하루 5만 원 중 쓴 돈과 남은 돈', async () => {
+test('오늘 한도: 손님은 login:false · 로그인하면 하루 3만 원 중 쓴 돈과 남은 돈', async () => {
   const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
   const port = await srv.listen();
   const base = `http://127.0.0.1:${port}`;
@@ -13,14 +13,14 @@ test('오늘 한도: 손님은 login:false · 로그인하면 하루 5만 원 �
     const g = await get('/api/holdem/won-today');
     assert.equal(g.ok, true);
     assert.equal(g.login, false);
-    assert.equal(g.cap, 50000);
+    assert.equal(g.cap, 30000);
     const a = await (await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'wontoday1', password: 'secret12', nickname: '한도' }) })).json();
     assert.equal(a.ok, true, a.message);
     const m0 = await get('/api/holdem/won-today', a.token);
-    assert.deepEqual([m0.login, m0.cap, m0.used, m0.left], [true, 50000, 0, 50000]);
+    assert.deepEqual([m0.login, m0.cap, m0.used, m0.left], [true, 30000, 0, 30000]);
     srv.wonDaily.add(a.user.id, 12000);
     const m1 = await get('/api/holdem/won-today', a.token);
-    assert.deepEqual([m1.used, m1.left], [12000, 38000]);
+    assert.deepEqual([m1.used, m1.left], [12000, 18000]);
     srv.wonDaily.add(a.user.id, 60000);
     assert.equal((await get('/api/holdem/won-today', a.token)).left, 0);
     assert.equal((await get('/api/holdem/won-today', a.token + 'x')).login, false);
@@ -140,7 +140,7 @@ test('내 실제 돈 기록: 앉았다 나가면 넣은 돈 · 가지고 나간 
   } finally { socks.forEach((s) => s.close()); await srv.close(); }
 });
 
-test('5만 원 넣고 앉아 있던 사람이 다른 방 링크로 들어가면: 예전 방 칩을 먼저 돌려 적고 새 방에 바로 앉는다 (12/08 "방 안 들어가진대")', async () => {
+test('하루 한도(3만 원)를 다 넣고 앉아 있던 사람이 다른 방 링크로 들어가면: 예전 방 칩을 먼저 돌려 적고 새 방에 바로 앉는다 (12/08 "방 안 들어가진대")', async () => {
   const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
   const port = await srv.listen();
   const base = `http://127.0.0.1:${port}`;
@@ -150,13 +150,13 @@ test('5만 원 넣고 앉아 있던 사람이 다른 방 링크로 들어가면:
   const signup = async (u) => (await (await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: u, password: 'secret12', nickname: u.slice(-6) }) })).json());
   try {
     const a = await signup('fullcap01'); const b = await signup('fullcap02'); const c = await signup('fullcap03'); const d = await signup('fullcap04');
-    const c1 = await mk().call('room:create', { auth: a.token, settings: { money: 'won', buyWon: 50000, sb: 100, bb: 200 } });
+    const c1 = await mk().call('room:create', { auth: a.token, settings: { money: 'won', buyWon: 30000, sb: 100, bb: 200 } });
     assert.equal(c1.ok, true, c1.message);
     assert.equal((await mk().call('room:join', { auth: b.token, code: c1.code })).ok, true);
     const A = srv.rooms.get(c1.code);
     A.players.forEach((p) => { p.ready = true; });
     A.start(A.hostId);
-    assert.equal(srv.wonDaily.used(a.user.id), 50000, '오늘 한도를 다 넣고 앉아 있음');
+    assert.equal(srv.wonDaily.used(a.user.id), 30000, '오늘 한도를 다 넣고 앉아 있음');
     // 친구들이 이미 게임 중인 다른 방 링크로 들어감 (예전 방은 나가기 안 누름)
     const c2 = await mk().call('room:create', { auth: c.token, settings: { money: 'won', buyWon: 10000, sb: 100, bb: 200 } });
     assert.equal((await mk().call('room:join', { auth: d.token, code: c2.code })).ok, true);
@@ -168,12 +168,12 @@ test('5만 원 넣고 앉아 있던 사람이 다른 방 링크로 들어가면:
     const B = srv.rooms.get(c2.code);
     const me = B.players.find((p) => p.userId === a.user.id);
     assert.equal(me.role, 'player', '관전이 아니라 자리에 앉음');
-    assert.ok(srv.wonDaily.used(a.user.id) < 50000, '예전 방 칩이 먼저 돌려 적힘');
+    assert.ok(srv.wonDaily.used(a.user.id) < 30000, '예전 방 칩이 먼저 돌려 적힘');
     // 새로 방을 만들 때도 마찬가지
     const A2 = srv.rooms.get(c1.code);
     const pb = A2.players.find((p) => p.userId === b.user.id);
     assert.ok(pb && pb.stack > 0);
-    const c3 = await mk().call('room:create', { auth: b.token, settings: { money: 'won', buyWon: 50000, sb: 100, bb: 200 } });
+    const c3 = await mk().call('room:create', { auth: b.token, settings: { money: 'won', buyWon: 30000, sb: 100, bb: 200 } });
     assert.equal(c3.ok, true, c3.message);
     assert.equal(srv.rooms.get(c3.code).players.find((p) => p.userId === b.user.id).role, 'player');
   } finally { socks.forEach((s) => s.close()); await srv.close(); }
