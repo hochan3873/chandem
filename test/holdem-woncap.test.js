@@ -339,7 +339,8 @@ test('하루 3만 원 고정: 딴 날은 딴 만큼 더 넣을 수 있지만 밤
   daily.add('win', 30000);
   assert.equal(30000 - daily.used('win'), 0, '다음 날은 딴 사람도 3만 원까지');
   await daily.flush();
-  assert.deepEqual(store.wonDaily, { day: '2026-12-09', used: { win: 30000 } });
+  assert.deepEqual({ day: store.wonDaily.day, used: store.wonDaily.used }, { day: '2026-12-09', used: { win: 30000 } });
+  assert.deepEqual(store.wonDaily.ips, {}, '같은 인터넷 묶음도 날이 바뀌면 새로');
   // 서버를 다시 켰는데 장부가 지난날 것이면: 딴 돈 · 잃은 돈 모두 버림
   store.wonDaily = { day: '2026-12-08', used: { a: -20000, b: 40000 } };
   const again = createWonDaily({ now: () => T, kv });

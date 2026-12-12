@@ -633,7 +633,7 @@ class Room {
       const again = this.phase === 'playing' && this.tourney && (this.tourney.busted.includes(p.id) || (p.totalBuyIn || 0) > 0);
       if ((again ? this.capLeft(p) : this.dailyLeft(p)) < this.settings.startChips) return this.feeMsg(p);
     }
-    if (!this.isTournament && !((p.totalBuyIn || 0) > 0) && !this.buyInFor(p)) return this.dailyMsg();
+    if (!this.isTournament && !((p.totalBuyIn || 0) > 0) && !this.buyInFor(p)) return this.dailyMsg(p);
     if (p.ipBlocked && this.phase === 'playing' && !this.isTournament && (p.totalBuyIn || 0) === 0 && this.ipBusted(p.ip)) return `같은 인터넷에서 ${p.ipBlocked}님이 칩을 다 잃고 리바인도 다 써서 나갔어요. 이번 게임엔 앉을 수 없어요 (관전만)`;
     if (this.phase !== 'playing' || this.isTournament || !p.wasBack || p.stack > 0) return null;
     if (this.settings.rebuyEnabled && (p.rebuys || 0) < this.settings.rebuyMax) return null;
@@ -1828,7 +1828,7 @@ class Room {
   /** 실제 돈 토너먼트: 오늘 남은 한도가 참가비보다 적을 때 안내 */
   feeMsg(p) {
     const left = Math.max(0, Math.floor(Math.min(this.capLeft(p), this.dailyLeft(p)) * this.wonPerChip()));
-    return `오늘 남은 한도(${left.toLocaleString()}원)가 참가비(${this.feeWon().toLocaleString()}원)보다 적어서 참가할 수 없어요 · 하루 한도는 일반 게임과 토너먼트를 합쳐 ${WON_DAILY.toLocaleString()}원 (내일 0시에 새로 시작 · 관전은 돼요)`;
+    return `오늘 남은 한도(${left.toLocaleString()}원)가 참가비(${this.feeWon().toLocaleString()}원)보다 적어서 참가할 수 없어요 · 하루 한도는 일반 게임과 토너먼트를 합쳐 ${WON_DAILY.toLocaleString()}원 (내일 0시에 새로 시작 · 관전은 돼요)${this.shareNote(p)}`;
   }
   /** 상한까지 더 넣을 수 있는 칩 (상한 없는 방은 Infinity) */
   capLeft(p) {
@@ -1856,8 +1856,17 @@ class Room {
   dailyLeft(p) {
     const r = this.wonPerChip();
     if (!r || !p || p.isBot || !p.userId || !this.daily) return Infinity;
-    return Math.max(0, Math.floor((WON_DAILY - this.daily.used(p.userId)) / r + 1e-9));
+    return Math.max(0, Math.floor((WON_DAILY - this.dayUsedOf(p)) / r + 1e-9));
   }
+  /** 오늘 이 아이디가 쓴 한도 (원, 순손실) — 같은 인터넷(IP)에서 실제 돈 방에 돈을 넣은 다른 아이디와 합쳐서 (사장님 12/12) */
+  dayUsedOf(p) {
+    if (!this.daily || !p || !p.userId) return 0;
+    return this.daily.groupUsed ? this.daily.groupUsed(p.userId, p.ip) : this.daily.used(p.userId);
+  }
+  /** 같은 인터넷의 다른 아이디와 하루 한도를 같이 쓰고 있나 */
+  dayShared(p) { return !!(this.daily && this.daily.mates && p && p.userId && this.daily.mates(p.userId, p.ip).length > 1); }
+  /** 한도 안내 끝에 붙이는 말 (묶인 아이디가 있을 때만) */
+  shareNote(p) { return this.dayShared(p) ? ' · 같은 인터넷(와이파이)에서 실제 돈 방을 친 다른 아이디와 합쳐서 셈해요' : ''; }
   /** 실제로 넣은 돈을 하루 장부에 적는다 (적용될 때만) · 테이블에 걸린 칩(riskIn)과 그중 오늘 넣은 칩(riskDayIn)도 기억 */
   spend(p, chips) {
     const r = this.wonPerChip();
@@ -1880,6 +1889,7 @@ class Room {
       }
     }
     // 장부는 맨 마지막에 적는다: 테이블·토너먼트 기록(riskDayIn · ledger)이 먼저 늘어 있어야 '장부 바로잡기'가 방금 넣은 돈을 지우지 않음
+    if (this.daily.link) this.daily.link(p.userId, p.ip); // 오늘 이 인터넷(IP)에서 돈을 넣은 아이디로 적음 → 같은 IP 의 다른 아이디와 한도를 같이 씀
     this.daily.add(p.userId, chips * r);
   }
   /** 칩을 가지고 테이블을 떠날 때(나가기 · 게임 끝): 하루 장부에 돌려 적는다 → 하루 한도는 '순손실 5만 원'
@@ -1913,7 +1923,7 @@ class Room {
     return { code: this.code, game: this.settings.game || 'holdem', chips: Math.max(0, p.stack || 0), won: Math.round(Math.max(0, p.stack || 0) * this.wonPerChip()), in: Math.round(inn * this.wonPerChip()) };
   }
   capMsg(p) {
-    if (p && this.dailyLeft(p) - (p.pendingRebuy || 0) - (p.pendingAdd || 0) <= 0) return `오늘은 한 아이디당 ${WON_DAILY.toLocaleString()}원까지만 잃을 수 있어요 (모든 방 합계 · 딴 칩을 가지고 나가면 그날은 그만큼 다시 열려요 · 내일 0시에 새로 시작)`;
+    if (p && this.dailyLeft(p) - (p.pendingRebuy || 0) - (p.pendingAdd || 0) <= 0) return `오늘은 한 아이디당 ${WON_DAILY.toLocaleString()}원까지만 잃을 수 있어요 (모든 방 합계 · 딴 칩을 가지고 나가면 그날은 그만큼 다시 열려요 · 내일 0시에 새로 시작)${this.shareNote(p)}`;
     return `한 사람당 최대 ${WON_CAP.toLocaleString()}원까지만 넣을 수 있어요 (시작 금액 + 리바인 + 칩 추가)`;
   }
   /** 하루 상한이 걸리는 방(친구 방 일반 게임 전부)은 로그인한 사람만 앉는다 — 손님은 하루 상한에 안 걸리므로 */
@@ -1927,8 +1937,8 @@ class Room {
     const roomUsed = Math.round(((p.totalBuyIn || 0) + pend) * r);
     const out = { roomCap: WON_CAP, roomUsed, roomLeft: Math.max(0, WON_CAP - roomUsed), dailyCap: WON_DAILY, login: !!p.userId };
     if (p.userId) {
-      const dayUsed = Math.round((this.daily ? this.daily.used(p.userId) : 0) + pend * r);
-      Object.assign(out, { dayUsed, dayLeft: Math.max(0, WON_DAILY - dayUsed) }); // dayUsed 는 순손실이라 딴 돈을 가지고 나가면 마이너스도 됨 (그날만 · 0시에 0으로)
+      const dayUsed = Math.round(this.dayUsedOf(p) + pend * r);
+      Object.assign(out, { dayUsed, dayLeft: Math.max(0, WON_DAILY - dayUsed), shared: this.dayShared(p) }); // dayUsed 는 순손실이라 딴 돈을 가지고 나가면 마이너스도 됨 (그날만 · 0시에 0으로)
       if (this.dailyOn(p)) Object.assign(out, { roomCap: null, roomLeft: out.dayLeft }); // 로그인한 사람은 하루 한도만 (방 따로 상한 없음)
     }
     return out;
@@ -1966,7 +1976,7 @@ class Room {
     const max = Math.min(s.startChips, this.dailyLeft(p));
     return { min: lo, max: max >= lo ? max : 0, want: p.buyWant > 0 ? p.buyWant : null, now: this.buyInFor(p), start: s.startChips, open: this.phase !== 'playing' || !((p.totalBuyIn || 0) > 0), unit: s.money === 'won' ? '원' : '칩' };
   }
-  dailyMsg() { return `오늘은 이 아이디로 잃을 수 있는 돈(하루 ${WON_DAILY.toLocaleString()}원)을 다 써서 앉을 수 없어요 · 다른 방에서 칩을 가지고 나가면 그만큼 열려요 · 내일 0시에 새로 시작 (관전은 돼요)`; }
+  dailyMsg(p) { return `오늘은 이 아이디로 잃을 수 있는 돈(하루 ${WON_DAILY.toLocaleString()}원)을 다 써서 앉을 수 없어요 · 다른 방에서 칩을 가지고 나가면 그만큼 열려요 · 내일 0시에 새로 시작 (관전은 돼요)${this.shareNote(p)}`; }
 
   // ── 리바인 ──────────────────────────────────────────
   canRebuy(p) {

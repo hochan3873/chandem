@@ -2426,6 +2426,9 @@ function wonNetText(used, cap) {
   return `하루 ${fmt(cap)}원 중 ${fmt(used)}원 사용`;
 }
 const WON_NET_HELP = '넣은 돈(시작 금액 · 리바인 · 칩 추가)에서 가지고 나간 칩을 뺀 금액이에요. 딴 돈을 가지고 나가면(방을 나가거나 게임이 끝나면) 그만큼 다시 넣을 수 있어요 — 하루에 3만 원 넘게 잃지만 않게. 테이블에 있는 칩은 나갈 때 셈해요. 딴 돈으로 늘어난 한도는 그날만이에요 — 밤 12시가 되면 누구나 다시 3만 원에서 시작해요.';
+/** 같은 인터넷(IP)의 다른 아이디와 하루 한도를 같이 쓸 때 보여 주는 말 (서버가 shared 로 알려 줌) */
+const WON_SHARED_HELP = '같은 인터넷(와이파이)에서 실제 돈 방을 친 다른 아이디와 하루 한도를 같이 써요. 아이디가 여러 개여도 한 인터넷에서는 한도가 하나예요.';
+const wonSharedHTML = (on) => (on ? `<p class="small won-shared">👥 ${WON_SHARED_HELP}</p>` : '');
 function wonTodayHTML(d) {
   if (!d || !d.ok || !d.login) return '';
   const pct = Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)));
@@ -2433,7 +2436,7 @@ function wonTodayHTML(d) {
   return `<button type="button" class="panel lobby-cap won-today${out ? ' warn' : ''}" data-won-today>
     <b>${out ? '오늘 한도를 다 썼어요' : `오늘 한도 ${fmt(d.left)}원 남음`}</b>
     <span class="cap-bar"><i style="width:${pct}%"></i></span>
-    <small>${wonNetText(d.used, d.cap)} · 모든 방 합계 · 밤 12시에 다시 ${fmt(d.cap)}원</small>${wonSeatedHTML(d)}</button>`;
+    <small>${wonNetText(d.used, d.cap)} · 모든 방 합계${d.shared ? ' · 같은 인터넷 아이디와 합침' : ''} · 밤 12시에 다시 ${fmt(d.cap)}원</small>${wonSeatedHTML(d)}</button>`;
 }
 /** 아직 칩을 들고 앉아 있는 방: 나가야(또는 다른 방에 들어가야) 남은 칩이 한도에 돌려 적힌다 */
 function wonSeatedHTML(d) {
@@ -2457,6 +2460,7 @@ function openWonToday(d) {
     <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${d.used < 0 ? `+${fmt(-d.used)}원 땀` : `${fmt(d.used)}원 / ${fmt(d.cap)}원`}</span></div><div class="cap-bar"><i style="width:${Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)))}%"></i></div>
     <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(d.left)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(d.cap)}원으로 시작해요 (딴 돈으로 늘어난 한도는 오늘만)</p>
     ${wonSeatedHTML(d) ? `<p class="small">${wonSeatedHTML(d)}</p>` : ''}
+    ${wonSharedHTML(d.shared)}
     <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(d.cap)}원'이에요. ${WON_NET_HELP} (실제 돈 일반 게임과 실제 돈 토너먼트 참가비를 합쳐서 셈해요 · 게임머니 방·연습은 한도 없음)</p>
     ${wonHistBtnHTML()}
   </div>`);
@@ -5166,6 +5170,7 @@ function openCapModal() {
     ${w.roomCap ? `<div class="cap-row"><b>이 방에서</b><span>${fmt(w.roomUsed)}원 / ${fmt(w.roomCap)}원</span></div>${bar(w.roomUsed, w.roomCap)}
     <p class="cap-left">남은 돈 <b>${fmt(w.roomLeft)}원</b></p>` : `<div class="cap-row"><b>이 방에서 넣은 돈</b><span>${fmt(w.roomUsed)}원</span></div><p class="muted small">방마다 따로 한도는 없고, 오늘 남은 한도 안에서 리바인·칩 추가를 할 수 있어요</p>`}
     <p class="cap-sum">지금 더 넣을 수 있는 돈: <b>${fmt(can)}원</b></p>
+    ${wonSharedHTML(w.shared)}
     <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(w.dailyCap)}원'이에요. ${WON_NET_HELP} 신청만 하고 아직 안 들어간 리바인·칩 추가도 미리 빼서 보여 줘요.</p>
     ${wonHistBtnHTML()}
   </div>`);
