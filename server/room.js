@@ -2356,7 +2356,7 @@ class Room {
   aiPeekAllowed(p) {
     if (!p || !p.ownerOk || p.isBot || p.role !== 'player' || p.leaving) return false;
     if (this.wallet || this.wonPerChip() > 0 || this.settings.money === 'won') return false; // 지갑 칩 · 실제 돈은 절대 안 됨
-    if (!this.practice && this.mtt) return false; // 여러 테이블 토너먼트: 다른 테이블에 사람이 있을 수 있음
+    if (!this.practice && this.mtt && this.mtt.groupOf(this)) return false; // 여러 테이블로 나뉜 토너먼트: 다른 테이블에 사람이 있을 수 있음 (서버는 모든 방에 mtt 관리자를 붙이므로 묶음이 있을 때만 막음 · 12/14 e)
     if ((this.settings.game || 'holdem') !== 'holdem') return false;
     const seated = this.players.filter((x) => x.id !== p.id && !x.leaving && x.role === 'player');
     if (seated.some((x) => !x.isBot)) return false;
