@@ -149,7 +149,19 @@ input[type=range] { width: 100%; accent-color: var(--gold); height: 32px; }
 .list-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(0, 0, 0, .22); }
 .list-row.is-me { outline: 1px solid rgba(201, 164, 92, .45); }
 .list-row .kick-btn { flex: none; min-height: 30px; padding: 4px 9px; font-size: .8rem; }
-.pc-kick { display: flex; justify-content: center; margin: 8px 0 4px; }
+/* 12/14 c 방장이 보는 사람 줄: 「👑 방장 넘기기」 · 「내보내기」 (전엔 넘기기가 「⋯」 안에 숨어 있었음) — 좁은 폰은 이름이 안 잘리게 버튼을 아래 줄로 */
+.list-row .row-acts { display: flex; gap: 6px; flex: none; }
+@media (max-width: 520px) {
+  .list-row.has-acts { flex-wrap: wrap; row-gap: 6px; }
+  .list-row .row-acts { flex-basis: 100%; justify-content: flex-end; }
+}
+.pc-kick { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+/* 12/14 c 방장 넘기기 창 (app.js openHostPassModal) — 사람마다 한 줄 버튼 */
+.pass-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.pass-row { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; text-align: left; }
+.pass-row b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pass-row small { flex: none; font-size: .74rem; }
+.pass-row .pass-go { margin-left: auto; flex: none; font-size: .82rem; font-weight: 800; color: #ffd666; }
 .badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
 .badge { font-size: .72rem; padding: 3px 7px; border-radius: 99px; background: rgba(255, 255, 255, .08); color: var(--muted); white-space: nowrap; }
 .badge-gold { background: rgba(201, 164, 92, .2); color: var(--gold-hi); }
@@ -540,6 +552,8 @@ body.has-install-bar #app { padding-bottom: 80px; }
   visibility: hidden;
   background: #1a2b24; border: 1px solid var(--panel-line); padding: 10px 16px; border-radius: 12px; box-shadow: var(--shadow);
   transition: transform .25s ease; font-size: .92rem; text-align: center;
+  /* 12/14 c: left 50% 라 화면 절반 폭에서 줄이 바뀌어 「방장이에 / 요」처럼 낱말 중간이 잘렸음 → 글 길이만큼 넓게 · 낱말 단위로만 줄바꿈 */
+  width: max-content; max-width: min(90vw, 560px); word-break: keep-all; overflow-wrap: anywhere;
 }
 #toast { transition: transform .25s ease, visibility 0s linear .25s; }
 #toast.show { transform: translate(-50%, 0); visibility: visible; transition: transform .25s ease, visibility 0s; }
@@ -2820,6 +2834,11 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .chat-sheet .cs-list p { font-size: 1rem; line-height: 1.4; }
 .chat-sheet .cs-name { font-size: .86rem; }
 .cs-myhand { padding: 6px 12px; gap: 8px; flex-wrap: nowrap; }
+/* 12/14 c 키보드가 올라온 동안 (app.js openChat 의 fit 이 높이 · 위치를 키보드 위 보이는 칸에 맞춤) */
+.chat-sheet.kb { padding-bottom: 0; }
+.chat-sheet.kb-tight .cs-myhand { display: none; }
+.chat-sheet.kb-tiny .cs-quick { display: none; }
+.chat-sheet .cs-list { overscroll-behavior: contain; }
 .csh-mine .card { --w: 26px; }
 .csh-board .card { --w: 20px; }
 .csh-turn { padding: 4px 10px; font-size: .78rem; }
