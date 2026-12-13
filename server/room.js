@@ -1581,7 +1581,7 @@ class Room {
       const hi = r.hands && r.hands[id];
       return { id, userId: p.userId || null, delta: r.deltas[id] || 0, won: r.winners.includes(id), handName: hi ? hi.name : null, handRank: hi ? (typeof hi.rank === 'number' ? hi.rank : hi.category) : null };
     });
-    if (h.aiPeeked || this.players.some((p) => p.aiPeek && this.aiPeekAllowed(p))) return; // 운영자가 AI 패를 본 판은 전적에 안 남김
+    if (h.aiPeeked || this.players.some((p) => this.aiPeekOn(p))) return; // 운영자가 AI 패를 본 판은 전적에 안 남김
     this.onRecord({ game, players, pot: h.totalPot, redeal: !!r.redeal, practice: !!this.practice });
   }
 
@@ -2347,15 +2347,27 @@ class Room {
   // ── 운영자 연습: AI 패 보기 (사장님 12/12 「나만 연습하고 싶어서 나만 쓸 수 있게」) ──
   //  · 사장님 아이디만 (masters.js OWNER_ONLY — 서버가 로그인 아이디로 판단, 화면이 보내는 값은 안 믿음 · 다른 운영자도 안 됨)
   //  · 다른 사람은 이 기능이 있는 줄 모르게: 허용된 사람 화면에만 스위치 · 글자를 보내고, 다른 사람에게 가는 값엔 흔적 없음
-  //  · 'AI 연습'(혼자 연습) 방 · 홀덤만 — 연습 테이블(지갑 칩) · 친구 방 · 실제 돈 방 · 섯다는 안 됨
+  //  · 'AI 연습'(혼자 연습) 방 · 홀덤만 — 연습 테이블(지갑 칩) · 실제 돈 방 · 섯다는 안 됨
   //  · 토너먼트 연습도 됨 (12/13) — 한 번이라도 본 토너먼트는 참가 · 우승 기록(acct.recordTourney)에 안 남김
+  //  · 12/14 d 일반 방(방 만들기)도 됨 — 게임머니 방에 AI 를 넣고 나 혼자 앉아 있을 때만 (실제 돈 · 여러 테이블 토너먼트는 안 됨)
+  //  · 12/14 d 연습 방은 처음부터 켜짐 (사장님 「응」) · 끄면 그 방에선 꺼진 채 · 일반 방은 메뉴에서 켬
   //  · 나 말고 사람이 한 명이라도 자리에 앉아 있으면 안 됨 (앉는 순간 저절로 꺼짐 — 화면 확률과 같은 규칙)
   //  · 패를 본 판은 전적(내 기록)에 안 남김 · AI 판단은 그대로 (AI 는 내 패를 모름)
   aiPeekAllowed(p) {
     if (!p || !p.ownerOk || p.isBot || p.role !== 'player' || p.leaving) return false;
-    if (!this.practice || this.wallet || this.wonPerChip() > 0) return false;
+    if (this.wallet || this.wonPerChip() > 0 || this.settings.money === 'won') return false; // 지갑 칩 · 실제 돈은 절대 안 됨
+    if (!this.practice && this.mtt) return false; // 여러 테이블 토너먼트: 다른 테이블에 사람이 있을 수 있음
     if ((this.settings.game || 'holdem') !== 'holdem') return false;
-    return !this.players.some((x) => x.id !== p.id && !x.isBot && !x.leaving && x.role === 'player');
+    const seated = this.players.filter((x) => x.id !== p.id && !x.leaving && x.role === 'player');
+    if (seated.some((x) => !x.isBot)) return false;
+    return this.practice || seated.length > 0; // 일반 방은 AI 가 한 명이라도 앉아 있어야
+  }
+  /** AI 패 보기가 지금 켜져 있나 — 연습 방은 처음부터 켬 · 조건이 깨지면 꺼 둠 (친구가 나가도 저절로 다시 켜지지 않게) */
+  aiPeekOn(p) {
+    if (!p || !p.ownerOk) return false;
+    if (p.aiPeek === undefined && this.practice && this.aiPeekAllowed(p)) p.aiPeek = true;
+    if (p.aiPeek && !this.aiPeekAllowed(p)) p.aiPeek = false;
+    return !!p.aiPeek;
   }
 
   setAiPeek(pid, on) {
@@ -2382,8 +2394,7 @@ class Room {
     const rv = this.revealing ? this.reveal : null;           // 쇼다운 연출 중이면 아직 결과를 숨긴다
     const payouts = rv && h.result ? h.result.payouts : {};
     const shownStack = (p) => p.stack - (payouts[p.id] || 0);
-    if (me && me.aiPeek && !this.aiPeekAllowed(me)) me.aiPeek = false; // 친구가 앉는 등 조건이 깨지면 꺼 둠 (친구가 나가도 저절로 다시 켜지지 않게)
-    const aiPeek = !!(me && me.aiPeek && h && !h.kind); // 운영자 연습: AI 패 보기 (이 사람 화면에만)
+    const aiPeek = !!(this.aiPeekOn(me) && h && !h.kind); // 운영자 연습: AI 패 보기 (이 사람 화면에만 · 조건이 깨지면 aiPeekOn 이 꺼 둠)
     if (aiPeek && !h.finished) { h.aiPeeked = true; if (this.isTournament && this.tourney) this.tourney.aiPeeked = true; } // 패를 보여 준 판 → 전적에 안 남김 (recordResult) · 토너먼트면 우승 기록도
 
     const players = this.players.filter((p) => !(p.leaving && !(h && h.seatOf(p.id)))).map((p) => {
@@ -2494,7 +2505,7 @@ class Room {
         sittingOut: me.sittingOut,
         awayReason: me.sittingOut ? me.awayReason || 'timeout' : null,
         masterPeek: !!me.masterPeek, // 운영자 관전(비밀번호·승인 건너뜀) — 자리에 앉을 수 없음
-        ...(this.aiPeekAllowed(me) ? { lens: me.aiPeek ? { on: true, t: 'AI 패 숨기기', s: '기록 안 남음' } : { on: false, t: 'AI 패 보기', s: '혼자 연습용' } } : null), // 스위치 · 글자는 허용된 사람 화면에만
+        ...(this.aiPeekAllowed(me) ? { lens: me.aiPeek ? { on: true, t: 'AI 패 숨기기', s: '기록 안 남음' } : { on: false, t: 'AI 패 보기', s: this.practice ? '혼자 연습용' : 'AI 하고만' } } : null), // 스위치 · 글자는 허용된 사람 화면에만
       },
       players,
       feed: this.feed.slice(-40),
