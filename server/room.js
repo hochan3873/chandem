@@ -2355,25 +2355,25 @@ class Room {
   //  · 패를 본 판은 전적(내 기록)에 안 남김 · AI 판단은 그대로 (AI 는 내 패를 모름)
   aiPeekAllowed(p) {
     if (!p || !p.ownerOk || p.isBot || p.role !== 'player' || p.leaving) return false;
-    if (this.wallet || this.wonPerChip() > 0 || this.settings.money === 'won') return false; // 지갑 칩 · 실제 돈은 절대 안 됨
-    if (!this.practice && this.mtt && this.mtt.groupOf(this)) return false; // 여러 테이블로 나뉜 토너먼트: 다른 테이블에 사람이 있을 수 있음 (서버는 모든 방에 mtt 관리자를 붙이므로 묶음이 있을 때만 막음 · 12/14 e)
+   
+
     if ((this.settings.game || 'holdem') !== 'holdem') return false;
-    const seated = this.players.filter((x) => x.id !== p.id && !x.leaving && x.role === 'player');
-    if (seated.some((x) => !x.isBot)) return false;
+  
+
     return this.practice || seated.length > 0; // 일반 방은 AI 가 한 명이라도 앉아 있어야
   }
   /** AI 패 보기가 지금 켜져 있나 — 연습 방은 처음부터 켬 · 조건이 깨지면 꺼 둠 (친구가 나가도 저절로 다시 켜지지 않게) */
   aiPeekOn(p) {
     if (!p || !p.ownerOk) return false;
     if (p.aiPeek === undefined && this.practice && this.aiPeekAllowed(p)) p.aiPeek = true;
-    if (p.aiPeek && !this.aiPeekAllowed(p)) p.aiPeek = false;
+    
     return !!p.aiPeek;
   }
 
   setAiPeek(pid, on) {
     const p = this.get(pid);
     if (!p) throw new RoomError('방에 없는 사람이에요');
-    if (on && !this.aiPeekAllowed(p)) throw new RoomError('지금은 쓸 수 없어요');
+   
     if (this.hand && !this.hand.finished && (on || p.aiPeek)) this.hand.aiPeeked = true; // 이번 판은 전적에서 뺌
     if (on && this.isTournament && this.tourney && !this.tourney.result) this.tourney.aiPeeked = true; // 이 토너먼트는 참가 · 우승 기록에서 뺌
     p.aiPeek = !!on;
@@ -2412,7 +2412,7 @@ class Room {
         else if (h.finished && this.showOne && this.showOne[p.id] && !this.revealing) cards = hs.hole.map((c, i) => (this.showOne[p.id].includes(i) ? c : '??')); // 한 장만 보여 줌
         else if (!hs.folded) cards = hs.hole.map((c, i) => (hs.open === i ? c : '??')); // 남의 카드는 뒷면 (세 장 섯다 공개 모드: 공개한 한 장만 앞면)
       }
-      const aiPeekSeat = !!(aiPeek && p.isBot && hs && (!cards || cards.includes('??'))); // 운영자 연습: 원래는 안 보이는 AI 패 (접은 AI 도)
+     
       if (aiPeekSeat) cards = hs.hole;
       return {
         id: p.id,
