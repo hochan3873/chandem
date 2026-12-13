@@ -10,6 +10,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Room, sanitizeSettings } = require('../server/room');
 const { isOwnerName } = require('../server/masters');
+const { createMtt } = require('../server/mtt');
+
+/** 서버(index.js wire)처럼 모든 방에 여러 테이블 관리자를 붙임 — 12/14 d 는 이게 없어서 일반 방이 실제 서버에서만 막혔음 */
+function wireLike(room) {
+  room.mtt = createMtt({ rooms: new Map([[room.code, room]]), makeTable: () => { throw new Error('시험에선 테이블 안 나눔'); }, onMoved: () => {} });
+  return room;
+}
 
 const master = { id: 'M1', username: 'gun8401', nickname: '찬', isMaster: true, stats: { omok: { rating: 1000 } } };
 const otherMaster = { id: 'M2', username: 'helper77', nickname: '도우미', isMaster: true, stats: { omok: { rating: 1000 } } }; // MASTER_USERS 로 더한 운영자
@@ -20,6 +27,7 @@ const NO_TRACE = /lens|aiPeek|AI 패/;
 /** 혼자 연습 방처럼: 방 + 봇 N명 + 바로 시작 (index.js room:practice 와 같은 순서) */
 function practiceRoom(user, { bots = 3, settings = {}, practice = true } = {}) {
   const room = new Room({ code: 'PEEK' + Math.floor(Math.random() * 1e6), settings: sanitizeSettings({ sb: 10, bb: 20, startChips: 1000, maxPlayers: 6, approval: false, ...settings }), now: () => 1_000_000, pace: 0.001 });
+  wireLike(room);
   room.practice = practice;
   const { player } = room.join({ name: user.nickname, user, ip: '1.1.1.1' });
   room.connect(player.id);
@@ -140,7 +148,7 @@ test('다른 운영자(MASTER_USERS 로 더한 아이디)도 못 켬 — 사장�
 });
 
 test('방 안에서 로그인해도 사장님 아이디면 켤 수 있음 (판 중이면 다음 판부터)', () => {
-  const room = new Room({ code: 'PEEKB' + Math.floor(Math.random() * 1e6), settings: sanitizeSettings({ sb: 10, bb: 20, startChips: 1000, maxPlayers: 6, approval: false }), now: () => 1_000_000, pace: 0.001 });
+  const room = wireLike(new Room({ code: 'PEEKB' + Math.floor(Math.random() * 1e6), settings: sanitizeSettings({ sb: 10, bb: 20, startChips: 1000, maxPlayers: 6, approval: false }), now: () => 1_000_000, pace: 0.001 }));
   room.practice = true;
   const { player: me } = room.join({ name: '손님', ip: '1.1.1.1' });
   room.connect(me.id);
@@ -173,7 +181,7 @@ test('연습 테이블(지갑) · 섯다 · 실제 돈 방 · AI 없는 일반 �
     room.clearAllTimers();
   }
   // AI 없이 나 혼자인 일반 방(대기실): 스위치 없음
-  const room = new Room({ code: 'PEEKN' + Math.floor(Math.random() * 1e6), settings: sanitizeSettings({ sb: 10, bb: 20, startChips: 1000, maxPlayers: 6, approval: false }), now: () => 1_000_000, pace: 0.001 });
+  const room = wireLike(new Room({ code: 'PEEKN' + Math.floor(Math.random() * 1e6), settings: sanitizeSettings({ sb: 10, bb: 20, startChips: 1000, maxPlayers: 6, approval: false }), now: () => 1_000_000, pace: 0.001 }));
   const { player: me } = room.join({ name: master.nickname, user: master, ip: '1.1.1.1' });
   room.connect(me.id);
   assert.ok(!('lens' in room.viewFor(me.id).me), 'AI 없는 일반 방: 스위치 안 보임');
@@ -381,4 +389,13 @@ test('토너먼트 저장 · 복구 뒤에도 본 토너먼트 표시가 남음'
   r2.finishTournament(r2.get(me.id));
   assert.equal(recs.filter((r) => r.game === 'tourney').length, 0);
   r2.clearAllTimers();
+});
+
+test('여러 테이블로 나뉜 토너먼트(묶음이 있는 방)는 사장님이어도 못 켬 — 관리자만 붙은 일반 방은 켤 수 있음 (12/14 e)', () => {
+  const { room, me } = practiceRoom(master, { practice: false, bots: 2 });
+  assert.ok(room.aiPeekAllowed(me), '관리자만 붙은 일반 방: 켤 수 있음');
+  room.tourney = { ...(room.tourney || {}), group: { tables: [room.code] } }; // 여러 테이블 묶음이 생긴 것처럼
+  assert.equal(room.aiPeekAllowed(me), false, '묶음이 있으면 못 켬');
+  assert.ok(!('lens' in room.viewFor(me.id).me));
+  room.clearAllTimers();
 });
