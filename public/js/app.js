@@ -2992,7 +2992,8 @@ document.addEventListener('click', (e) => {
   const pid = el.dataset.id || el.dataset.pid;
   const p = S.state.players.find((x) => x.id === pid);
   const canKick = p && S.state.me && S.state.room.hostId === S.state.me.id && p.id !== S.state.me.id;
-  RK.openPlayerCard({ game: gameOf(S.state), code: S.state.room.code, pid, name: p && p.name, extra: (hostCrown(p, S.state) ? `<div class="pc-host">${hostCrown(p, S.state, 'in')}이 방의 방장이에요</div>` : '') + noteBoxHTML(p, S.state) + (p ? roomStatsHTML(p, S.state) : '') + (canKick ? `<div class="pc-kick"><button class="btn btn-sm btn-outline danger" type="button" data-kick="${esc(p.id)}">방에서 내보내기${p.isBot || p.connected ? '' : ' · 연결 끊김'}</button></div>` : '')  }).then(syncNoteBox);
+  const canPass = canKick && hostHeirs(S.state).some((x) => x.id === p.id); // 12/14 c 선수 카드에서 바로 방장 넘기기 (봇 · 연습 방 빼고)
+  RK.openPlayerCard({ game: gameOf(S.state), code: S.state.room.code, pid, name: p && p.name, extra: (hostCrown(p, S.state) ? `<div class="pc-host">${hostCrown(p, S.state, 'in')}이 방의 방장이에요</div>` : '') + noteBoxHTML(p, S.state) + (p ? roomStatsHTML(p, S.state) : '') + (canKick ? `<div class="pc-kick">${canPass ? `<button class="btn btn-sm btn-gold" type="button" data-pass="${esc(p.id)}">👑 방장 넘기기</button>` : ''}<button class="btn btn-sm btn-outline danger" type="button" data-kick="${esc(p.id)}">방에서 내보내기${p.isBot || p.connected ? '' : ' · 연결 끊김'}</button></div>` : '')  }).then(syncNoteBox);
 });
 
 // ── 상대 메모 · 색깔 표시 (12/11 e — 「상대 누르고 메모하는 거랑 색깔 표시하는 거」, 포커 사이트의 플레이어 노트처럼) ──
@@ -3231,6 +3232,8 @@ function closeChat() {
   sh.classList.add('out');
   const sc = document.getElementById('chat-scrim'); if (sc) sc.remove();
   setTimeout(() => sh.remove(), 160);
+  // 키보드가 밀어 올린 게임 화면을 채팅 열기 전 자리로 (키보드가 내려가는 데 시간이 걸려서 두 번)
+  if (sh._back) { setTimeout(sh._back, 150); setTimeout(sh._back, 500); }
   syncChatFab();
 }
 function openChat() {
@@ -3262,10 +3265,51 @@ function openChat() {
     list.innerHTML = chatListHTML(S.state); syncChatMini();
     toast(`${m ? m.name : '그 사람'}님의 채팅·표정·무전을 가렸어요 (메뉴 → 참가자에서 다시 보기)`, 'info');
   });
-  // 키보드가 올라오면 채팅 창도 같이 올린다
+  // 12/14 c 키보드 (사장님 「채팅칠때도 자꾸위로올라가서 불편하데」)
+  //  폰은 키보드가 올라오면 '보이는 화면'만 줄이고, 글자 칸이 보이게 화면 전체를 위로 민다
+  //  → 채팅 창(화면 높이의 64%)이 키보드 위 남은 칸보다 커서 윗부분(내 패 · 닫기)이 화면 밖으로 잘렸고
+  //    「보내기」 · 빠른 말을 누를 때마다 글자 칸에서 커서가 빠져 키보드가 내려갔다 올라오며 화면이 위아래로 흔들렸다
+  //  ① 글자 칸에 커서가 있는 동안은 채팅 창을 키보드 바로 위 보이는 칸에 딱 맞춘다 (모자라면 창 높이를 줄임 · PC 는 그대로)
+  //  ② 「보내기」 · 빠른 말은 눌러도 커서를 글자 칸에 그대로 둔다 → 키보드가 안 내려감
+  //  ③ 채팅을 닫으면 밀렸던 게임 화면을 열기 전 자리로 되돌린다 (closeChat)
   const vv = window.visualViewport;
-  const fit = () => { if (vv) sh.style.bottom = Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px'; };
-  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); sh._off = () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }; }
+  const input = form.t;
+  let raf = 0;
+  const fit = () => {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      if (!sh.isConnected) return;
+      const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      sh.style.top = sh.style.height = sh.style.bottom = '';
+      sh.classList.remove('kb', 'kb-tight', 'kb-tiny');
+      if (vv && !IS_PC && document.activeElement === input) {
+        const nat = sh.getBoundingClientRect().height; // CSS 가 정한 원래 높이
+        const h = Math.round(Math.min(nat, vv.height));
+        sh.style.bottom = 'auto';
+        sh.style.top = Math.max(0, Math.round(vv.offsetTop + vv.height - h)) + 'px';
+        sh.style.height = h + 'px';
+        if (h < nat - 4 || vv.offsetTop > 0) sh.classList.add('kb');
+        if (h < 300) sh.classList.add('kb-tight'); // 가로 화면 등 아주 좁으면 내 패 칸 · 빠른 말을 숨겨 대화 칸을 남김
+        if (h < 220) sh.classList.add('kb-tiny');
+      }
+      if (atEnd) list.scrollTop = list.scrollHeight;
+    });
+  };
+  input.addEventListener('focus', () => { fit(); setTimeout(fit, 250); setTimeout(fit, 600); });
+  input.addEventListener('blur', () => setTimeout(fit, 0));
+  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+  window.addEventListener('resize', fit);
+  sh._off = () => { cancelAnimationFrame(raf); if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); } window.removeEventListener('resize', fit); };
+  // 버튼을 누를 때 커서가 버튼으로 옮겨 가지 않게 (터치 · 마우스 모두 mousedown 에서 커서가 옮겨 감) — 키보드가 닫혀 있으면 평소대로
+  const keepFocus = (e) => { if (document.activeElement === input) e.preventDefault(); };
+  sh.querySelectorAll('.cs-form button, [data-q]').forEach((b) => b.addEventListener('mousedown', keepFocus));
+  // 채팅 열기 전 화면 위치 (닫을 때 되돌리기)
+  const y0 = window.scrollY;
+  sh._back = () => {
+    if (document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) return; // 다른 글자 칸을 쓰는 중이면 그대로
+    if (Math.abs(window.scrollY - y0) > 2) window.scrollTo(0, y0);
+    if (document.documentElement.classList.contains('gw-ingame')) document.querySelectorAll('.game, .g-main').forEach((el) => { if (el.scrollTop) el.scrollTop = 0; });
+  };
   S.chatRead = ((st.chat || []).slice(-1)[0] || { seq: 0 }).seq;
   syncChatHand();
   syncChatFab();
@@ -3297,7 +3341,16 @@ function onChat(st, first) {
   const fresh = list.filter((m) => m.seq > S.chatSeen);
   S.chatSeen = last;
   const box = document.getElementById('chat-list');
-  if (box) { box.innerHTML = chatListHTML(st); box.scrollTop = box.scrollHeight; S.chatRead = last; }
+  // 12/14 c: 전엔 판이 움직일 때마다(새 말이 없어도) 대화 목록을 다시 그리고 맨 아래로 끌어내려서, 위의 말을 읽다가도 자꾸 튀었다
+  //  → 새 말이 왔을 때만 다시 그림 · 맨 아래를 보고 있었거나 내가 쓴 말이면 맨 아래로, 위를 읽는 중이면 그 자리 그대로
+  if (box && fresh.length) {
+    const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+    const mine = fresh.some((m) => st.me && m.id === st.me.id);
+    const y = box.scrollTop;
+    box.innerHTML = chatListHTML(st);
+    box.scrollTop = atEnd || mine ? box.scrollHeight : y;
+  }
+  if (box) S.chatRead = last;
   const shown = S.chatOff ? [] : fresh.filter((m) => !S.muted.has(m.id));
   for (const m of shown) chatBubble(m);
   // 다른 사람이 채팅하면 '띠링' (채팅 창을 열어 둬도)
@@ -4731,12 +4784,12 @@ function settlementText(x) {
 
 function playerRowHTML(p, st, isHost) {
   const me = st.me && st.me.id === p.id;
-  return `<div class="list-row ${me ? 'is-me' : ''}" data-pid="${esc(p.id)}">
+  return `<div class="list-row ${me ? 'is-me' : ''}${isHost && !me ? ' has-acts' : ''}" data-pid="${esc(p.id)}">
     ${avatarHTML(p, 'avatar-sm')}
     <div class="grow"><b>${esc(p.name)}</b>${RK.badgeHTML(p.id)}${P.masterBadge(p.master)}${me ? ' <span class="muted small">(나)</span>' : ''}
       ${st.room.phase === 'playing' && p.role === 'player' ? `<div class="muted small">칩 ${fmt(p.stack)}${p.rebuys ? ` · 리바인 ${p.rebuys}회` : ''}</div>` : ''}</div>
     <div class="badges">${statusBadges(p, st)}</div>
-    ${isHost && !me ? `<button class="btn btn-sm btn-outline danger kick-btn" type="button" data-kick="${esc(p.id)}">내보내기</button>${p.isBot ? '' : `<button class="icon-btn" data-pmenu="${p.id}" aria-label="${esc(p.name)} 관리">⋯</button>`}` : ''}
+    ${isHost && !me ? `<div class="row-acts">${p.isBot || p.leaving || st.room.practice ? '' : `<button class="btn btn-sm btn-gold kick-btn" type="button" data-pass="${esc(p.id)}" aria-label="${esc(p.name)}님에게 방장 넘기기">👑 방장 넘기기</button>`}<button class="btn btn-sm btn-outline danger kick-btn" type="button" data-kick="${esc(p.id)}">내보내기</button></div>` : ''}
   </div>`;
 }
 
@@ -4767,6 +4820,32 @@ document.addEventListener('click', async (e) => {
   if (!confirm(`${p.name}님을 방에서 내보낼까요?${p.connected || p.isBot ? '' : ' (지금 연결이 끊긴 상태예요)'}`)) return;
   const r = await emit('host:kick', { id: p.id });
   if (r && r.ok) { toast(`${p.name}님을 내보냈어요`, 'ok'); if (b.closest('#modal-root')) closeModal(); }
+});
+// 12/14 c 방장 미리 넘기기 (사장님 「방장주기도 나갈때만 보여서 불편하데 … 미리넘겨주는 기능도」)
+//  전엔 ☰ 메뉴 → 접힌 「참가자」 → 「⋯」 안이나 나갈 때 고르는 칸에만 있어서 못 찾았다
+//  → ☰ 메뉴 「방장」 묶음의 「방장 넘기기」 칸 · 자리를 눌러 뜨는 선수 카드의 「방장 넘기기」 버튼 (봇 · 나가는 사람 · 연습 방은 빼고)
+function hostHeirs(st) {
+  const me = st && st.me;
+  if (!me || !me.isHost || st.room.practice) return [];
+  return st.players.filter((p) => p.id !== me.id && !p.isBot && !p.leaving).sort((a, b) => (b.connected ? 1 : 0) - (a.connected ? 1 : 0));
+}
+function openHostPassModal() {
+  const heirs = hostHeirs(S.state);
+  openModal('방장 넘기기', heirs.length
+    ? `<p class="muted small">누른 사람이 바로 새 방장이 돼요. 나는 방에 그대로 남아요.</p>
+      <div class="pass-list">${heirs.map((p) => `<button type="button" class="btn btn-outline pass-row" data-pass="${esc(p.id)}"><b>${esc(p.name)}</b>${p.role === 'player' ? '' : '<small class="muted">관전</small>'}${p.connected ? '' : '<small class="muted">연결 끊김</small>'}<span class="pass-go">넘기기</span></button>`).join('')}</div>`
+    : '<p class="muted">방장을 넘길 사람이 없어요 · 봇 말고 다른 사람이 들어오면 넘길 수 있어요</p>');
+}
+// 방장 넘기기 버튼 (메뉴의 「방장 넘기기」 창 · 선수 카드 어디서 눌러도 같은 처리) — 바뀌면 모두에게 「○○님이 새 방장이에요」가 뜸
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-pass]');
+  if (!b || !S.state) return;
+  e.preventDefault();
+  const p = S.state.players.find((x) => x.id === b.dataset.pass);
+  if (!p || p.leaving) { toast('이미 나간 사람이에요', 'info'); return; }
+  if (!confirm(`${p.name}님에게 방장을 넘길까요?${p.connected ? '' : '\n(지금 연결이 끊긴 상태라 돌아올 때까지 방을 관리하지 못해요)'}`)) return;
+  const r = await emit('host:transfer', { id: p.id });
+  if (r && r.ok && b.closest('#modal-root')) closeModal();
 });
 function openKickModal() {
   const st = S.state;
@@ -4847,7 +4926,7 @@ function openExitMenu() {
   const reserved = exitReserved(st);
   const canReserve = inHand && !inTourney && !reserved; // 토너먼트는 나가면 기권이라 예약 없이 '자리 비우기'
   // 방장이 나갈 때: 방장을 넘길 사람 고르기 (안 고르면 자동 — 앉아 있는 사람 중 먼저 들어온 사람)
-  const heirs = me && me.isHost && !st.room.practice ? st.players.filter((p) => p.id !== me.id && !p.isBot && !p.leaving).sort((a, b) => (b.connected ? 1 : 0) - (a.connected ? 1 : 0)) : [];
+  const heirs = hostHeirs(st);
   const heirHTML = heirs.length ? `<div class="host-pick"><b>👑 방장을 누구에게 넘길까요?</b>
       <label><input type="radio" name="heir" value="" checked><span>자동으로 <small class="muted">(앉아 있는 사람 중 먼저 들어온 사람)</small></span></label>
       ${heirs.map((p) => `<label><input type="radio" name="heir" value="${esc(p.id)}"><span>${esc(p.name)}${p.role === 'player' ? '' : ' <small class="muted">(관전)</small>'}${p.connected ? '' : ' <small class="muted">(연결 끊김)</small>'}</span></label>`).join('')}
@@ -5135,6 +5214,7 @@ const TI = {
   pct: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 5.5l-13 13"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/></svg>',
   flag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></svg>',
   door: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8"/><path d="M11 12h10M18 9l3 3-3 3"/></svg>',
+  crown: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17.5L3 7.5l5 4 4-6.5 4 6.5 5-4-1 10z"/><path d="M5 20.5h14"/></svg>',
   phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
   smile: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.2a4.6 4.6 0 0 0 7 0"/><path d="M9 9.6v.8M15 9.6v.8"/></svg>',
   palette: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.5-1.8-.4-1.2.3-2.2 1.6-2.2h1.9a3.5 3.5 0 0 0 3.5-3.5c0-5.2-3.8-9.5-8.5-9.5z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/></svg>',
@@ -6697,6 +6777,7 @@ function openMenuModal() {
   const host = [];
   if (isHost) {
     if (!st.room.tournament && g !== 'omok') host.push(tile('settings', 'gear', playing ? '설정 바꾸기' : '방 설정', playing ? '리바인·칩 추가·시간' : ''));
+    if (hostHeirs(st).length) host.push(tile('pass', 'crown', '방장 넘기기', '나가지 않고 미리')); // 12/14 c
     if (st.players.some((p) => !p.leaving && p.id !== me.id)) host.push(tile('kick', 'door', '내보내기', st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id) ? '연결 끊긴 사람 있음' : '잘못 들어온 사람', st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id) ? 'warn' : ''));
     if (cashGame && !st.room.blindVote) host.push(tile('blinds', 'up', g === 'seotda' ? '판돈 올리기' : '블라인드 올리기', '모두 동의하면'));
     if (cashGame && st.room.needLogin) {
@@ -6746,6 +6827,7 @@ function openMenuModal() {
         if (m === 'hist') { openHistory(); return; }
         if (m === 'settings') { openSettingsModal(); return; }
         if (m === 'kick') { openKickModal(); return; }
+        if (m === 'pass') { openHostPassModal(); return; }
         if (m === 'addon') { if (me.canAddon) openAddonModal(S.state); else toast(me.pendingAdd || me.pendingRebuy ? `${me.pendingAdd ? '칩 추가' : '리바인'} +${fmt(me.pendingAdd || me.pendingRebuy)} 대기 중 · 다음 판부터 들어가요${S.state.room.settings.money === 'won' ? ' (실제 돈 방은 한 번에 2만 원까지라, 들어간 뒤에 더 살 수 있어요)' : ''}` : '지금은 칩을 추가할 수 없어요', 'info'); return; }
         if (m === 'rebuy') { closeModal(); if (rebuyPickable(S.state)) openRebuyPick(S.state); else doRebuy(); return; }
         if (m === 'fullscreen') { closeModal(); toggleFullscreen(); return; }
