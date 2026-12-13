@@ -2772,6 +2772,15 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .mfold[open] { padding-bottom: 12px; }
 .mleave { display: flex; align-items: center; justify-content: center; gap: 6px; }
 .mleave svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* 12/14 b 메뉴의 「방 나가기」를 맨 아래 → 맨 위로 (스크롤 안 해도 보이게) */
+.menu2 > .mleave:first-child { width: 100%; margin-bottom: 12px; }
+.mleave.on { border-color: #ffcf5a; color: #ffe8a8; }
+/* 12/14 b 위 줄 맨 왼쪽 나가기 버튼: 문 그림 밑에 작은 「나가기」 · 예약하면 금색으로 깜빡이며 「예약」 */
+.g-top.top2 .tb-ico.tb-exit { flex-direction: column; gap: 1px; min-width: 42px; padding: 0 5px; }
+.tb-ico.tb-exit svg { width: 18px; height: 18px; }
+.tb-ico.tb-exit span { font-size: .62rem; line-height: 1; white-space: nowrap; word-break: keep-all; letter-spacing: -.02em; }
+.tb-ico.tb-exit.on { border-color: #ffcf5a; background: linear-gradient(180deg, #d99a1e, #8a5a08); color: #fff8e0; animation: finPulse 1.6s ease-in-out infinite; }
+.exit-rsv { margin: 0 0 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 207, 90, .45); background: rgba(217, 154, 30, .14); color: #ffe8a8; line-height: 1.45; word-break: keep-all; }
 
 /* 게임 중 설정: 잠근 칸 */
 .live-note { margin: 0 0 10px; padding: 9px 11px; border-radius: 10px; background: rgba(255, 224, 138, .1); border: 1px solid rgba(255, 224, 138, .35); font-size: .82rem; line-height: 1.45; }
