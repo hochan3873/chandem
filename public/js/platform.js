@@ -1,7 +1,7 @@
 // 사이트 공용 화면: 공지 · 출석 체크 · 설정 · 계정 관리 · 건의/버그 신고 · 도움말 · 마스터 관리실
 import * as settings from './settings.js';
 
-let C = null; // app.js 가 넘겨주는 도구들 { S, openModal, closeModal, toast, esc, fmt, render, loadMe, openLogin, setAuth, logout, sound, LS, app, setOddsOff, setBBView, betSizesHTML, bindBetSizes, setHotkeys }
+let C = null; // app.js 가 넘겨주는 도구들 { S, openModal, closeModal, toast, esc, fmt, render, loadMe, openLogin, setAuth, logout, sound, LS, app, setOddsOff, setBBView, betSizesHTML, bindBetSizes, setHotkeys, setPortLock, isPC, isIOS }
 export function init(ctx) { C = ctx; }
 
 const esc = (s) => C.esc(s);
@@ -207,6 +207,7 @@ export function openSettings() {
       ${sw('st-vib', s.vibrate, '진동', '내 차례가 오면 살짝 진동')}
       ${sw('st-pop', s.popups, '알림 팝업', '중요 공지를 처음 한 번 띄워 줘요')}
       ${sw('st-rm', s.reduceMotion, '화면 흔들림 줄이기', '흔들림·번쩍이는 연출을 줄여요')}
+      ${C.isPC ? '' : sw('st-plock', C.S.portLock, '화면 세로로 고정', C.isIOS ? '아이폰은 폰 설정에서 해요 · 켜면 하는 법' : '폰을 기울여도 안 돌아가요 · 전체 화면이 돼요')}
     </section>
     <section class="set-group"><h3>홀덤</h3>
       ${sw('st-odds', !C.S.oddsOff, '이길 확률 · 추천 보기', 'AI하고만 치는 연습 방에서 떠요 · 친구랑 칠 땐 안 떠요')}
@@ -235,6 +236,8 @@ export function openSettings() {
     $('st-vib').onchange = (e) => { settings.set('vibrate', e.target.checked); if (e.target.checked) settings.vibrate(40); };
     $('st-pop').onchange = (e) => settings.set('popups', e.target.checked);
     $('st-rm').onchange = (e) => settings.set('reduceMotion', e.target.checked);
+    const pl = $('st-plock'); // 12/14: 세로 고정 (게임 안 설정 · 메뉴와 같은 값)
+    if (pl) pl.onchange = async (e) => { const ok = await C.setPortLock(e.target.checked); if (!ok && e.target.isConnected) e.target.checked = C.S.portLock; };
     $('st-odds').onchange = (e) => C.setOddsOff(!e.target.checked); // 소리 설정 · 게임 메뉴의 확률 끄기와 같은 값 (12/11 f)
     $('st-bb').onchange = (e) => C.setBBView(e.target.checked); // 토너먼트 칩|BB 스위치 · 게임 메뉴와 같은 값
     $('st-hk').onchange = (e) => C.setHotkeys(e.target.checked); // 12/12 a: 단축키 · 휠 (게임 안 설정과 같은 값)
