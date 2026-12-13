@@ -2365,6 +2365,7 @@ socket.on('state', (st) => {
   onChat(st, first);
   if (!first) guestHandNudge(st);
   if (st.me && st.hand && st.players.some((p) => p.id === st.me.id && ['inhand', 'allin'].includes(p.status))) S.playedRoom = true; // 한 판이라도 했으면 나올 때 안내
+  checkExitAfter(st); // 나가기 예약: 판이 끝났으면 잠깐 뒤 나감
   render();
   syncChatHand();
 });
@@ -4805,6 +4806,35 @@ function openSettingsModal() {
 
 // 나가기: 바로 밖으로 튕기지 않고 — 관전으로 남기 / 이 게임 대기 화면으로 / 메인으로
 function leaveRoom() { openExitMenu(); }
+/** 방을 나감 (heirId: 방장을 넘길 사람 · 없으면 자동) */
+async function exitRoom(toLobby, heirId) {
+  const g = gameOf(S.state);
+  S.exitAfter = null;
+  if (heirId) await emit('host:transfer', { id: heirId }); // 고른 사람에게 방장을 넘기고 나감
+  await emit('room:leave');
+  LS.del(sessKey(S.code));
+  S.session = null; S.state = null; S.code = null;
+  S.game = toLobby ? g : S.game;
+  nav('/');
+  S.view = toLobby ? 'gamehome' : 'home';
+  closeModal();
+  render();
+}
+// 12/14 b 나가기 예약 (피망 · 한게임 포커처럼): 판 중에 「이번 판 끝나고 나가기」 → 판을 끝까지 치고, 결과를 잠깐 본 뒤 저절로 나감
+function exitReserved(st = S.state) { return !!(S.exitAfter && st && S.exitAfter.code === st.room.code); }
+function checkExitAfter(st) {
+  const r = S.exitAfter;
+  if (!r) return;
+  if (r.code !== st.room.code || !st.me) { S.exitAfter = null; return; }
+  const h = st.hand;
+  if (h && (!h.finished || h.reveal)) return; // 판이 아직 진행 중 · 패 공개 연출 중
+  if (r.timer) return;
+  r.timer = setTimeout(async () => {
+    if (S.exitAfter !== r || !S.state || S.state.room.code !== r.code) return;
+    await exitRoom(true, r.heir);
+    toast('예약한 대로 방을 나왔어요', 'ok');
+  }, h ? 2500 : 300); // 결과를 잠깐 보여 주고 나감
+}
 function openExitMenu() {
   const st = S.state;
   if (!st) return;
@@ -4814,38 +4844,41 @@ function openExitMenu() {
   const canWatch = me && me.role === 'player' && !st.room.practice;
   // 토너먼트 중(칩이 남은 사람): 관전 대신 '자리 비우기'(칩 그대로) · 나가면 기권
   const inTourney = !!(st.room.tournament && st.room.tournament.running && me && me.role === 'player' && (me.stack || 0) > 0);
+  const reserved = exitReserved(st);
+  const canReserve = inHand && !inTourney && !reserved; // 토너먼트는 나가면 기권이라 예약 없이 '자리 비우기'
   // 방장이 나갈 때: 방장을 넘길 사람 고르기 (안 고르면 자동 — 앉아 있는 사람 중 먼저 들어온 사람)
   const heirs = me && me.isHost && !st.room.practice ? st.players.filter((p) => p.id !== me.id && !p.isBot && !p.leaving).sort((a, b) => (b.connected ? 1 : 0) - (a.connected ? 1 : 0)) : [];
   const heirHTML = heirs.length ? `<div class="host-pick"><b>👑 방장을 누구에게 넘길까요?</b>
       <label><input type="radio" name="heir" value="" checked><span>자동으로 <small class="muted">(앉아 있는 사람 중 먼저 들어온 사람)</small></span></label>
       ${heirs.map((p) => `<label><input type="radio" name="heir" value="${esc(p.id)}"><span>${esc(p.name)}${p.role === 'player' ? '' : ' <small class="muted">(관전)</small>'}${p.connected ? '' : ' <small class="muted">(연결 끊김)</small>'}</span></label>`).join('')}
       <small class="muted">방 나가기 · 메인으로를 누를 때 넘겨요. 관전으로 남으면 방장 그대로예요.</small></div>` : '';
-  openModal('게임을 나가시겠습니까?', `
-    <p class="muted small">${inHand ? '진행 중인 판은 다이(폴드) 처리돼요. ' : ''}${st.room.practice ? '연습 방은 나가면 사라져요.' : inTourney ? '<b style="color:#ff8a7a">토너먼트 중에 방을 나가면 기권이에요.</b> 칩이 사라지고 지금 순위로 기록돼요. 잠깐 자리를 뜨는 거면 ‘자리 비우기’를 눌러 주세요.' : '방을 나가도 초대 링크로 다시 들어올 수 있어요.'}</p>
+  openModal(reserved ? '나가기 예약됨' : '게임을 나가시겠습니까?', `
+    ${reserved ? '<p class="exit-rsv"><b>이번 판이 끝나면 저절로 나가요.</b><br><small class="muted">판은 끝까지 쳐 주세요.</small></p>' : ''}
+    <p class="muted small">${inHand ? (canReserve ? '‘지금 나가기’는 진행 중인 판을 다이(폴드)해요. ' : reserved ? '‘지금 나가기’를 누르면 이번 판은 다이(폴드)돼요. ' : '진행 중인 판은 다이(폴드) 처리돼요. ') : ''}${st.room.practice ? '연습 방은 나가면 사라져요.' : inTourney ? '<b style="color:#ff8a7a">토너먼트 중에 방을 나가면 기권이에요.</b> 칩이 사라지고 지금 순위로 기록돼요. 잠깐 자리를 뜨는 거면 ‘자리 비우기’를 눌러 주세요.' : '방을 나가도 초대 링크로 다시 들어올 수 있어요.'}</p>
     <div class="stack">
-      ${canWatch ? (inTourney ? '<button class="btn btn-gold" data-act="watch">자리 비우기 <small class="muted">(칩 그대로 · 차례엔 바로 다이)</small></button>' : '<button class="btn btn-outline" data-act="watch">관전으로 남기 <small class="muted">(자리만 비우고 구경)</small></button>') : ''}
+      ${reserved ? '<button class="btn btn-gold" data-act="unreserve">나가기 예약 취소</button>' : ''}
+      ${canReserve ? `<button class="btn btn-gold" data-act="after">이번 판 끝나고 나가기</button>` : ''}
+      ${canWatch && !reserved ? (inTourney ? '<button class="btn btn-gold" data-act="watch">자리 비우기 <small class="muted">(칩 그대로 · 차례엔 바로 다이)</small></button>' : '<button class="btn btn-outline" data-act="watch">관전으로 남기 <small class="muted">(자리만 비우고 구경)</small></button>') : ''}
       ${heirHTML}
-      <button class="btn btn-gold" data-act="lobby">방 나가기 → ${GAME_INFO[g].name} 대기 화면</button>
-      <button class="btn btn-ghost" data-act="home">메인으로</button>
+      <button class="btn ${canReserve || reserved ? 'btn-outline' : 'btn-gold'}" data-act="lobby">${inHand ? '지금 나가기' : '방 나가기'} → ${GAME_INFO[g].name} 대기 화면</button>
+      <button class="btn btn-ghost" data-act="home">${inHand ? '지금 메인으로' : '메인으로'}</button>
       <button class="btn btn-ghost" data-act="stay">계속 있을게요</button>
     </div>`, (body) => {
     body.querySelector('[data-act="stay"]').onclick = closeModal;
     const w = body.querySelector('[data-act="watch"]');
-    if (w) w.onclick = async () => { const r = await emit('lobby:role', { spectator: true }); if (r.ok) { closeModal(); toast(r.sittingOut ? '자리 비움 · 돌아오면 ‘자리로 돌아가기’를 눌러 주세요' : r.later ? '이번 판은 다이, 다음 판부터 관전해요' : '관전으로 바꿨어요. 언제든 다시 앉을 수 있어요', 'ok'); } };
-    const out = async (toLobby) => {
-      const heir = body.querySelector('input[name="heir"]:checked');
-      if (heir && heir.value) await emit('host:transfer', { id: heir.value }); // 고른 사람에게 방장을 넘기고 나감
-      await emit('room:leave');
-      LS.del(sessKey(S.code));
-      S.session = null; S.state = null; S.code = null;
-      S.game = toLobby ? g : S.game;
-      nav('/');
-      S.view = toLobby ? 'gamehome' : 'home';
+    if (w) w.onclick = async () => { const r = await emit('lobby:role', { spectator: true }); if (r.ok) { S.exitAfter = null; closeModal(); toast(r.sittingOut ? '자리 비움 · 돌아오면 ‘자리로 돌아가기’를 눌러 주세요' : r.later ? '이번 판은 다이, 다음 판부터 관전해요' : '관전으로 바꿨어요. 언제든 다시 앉을 수 있어요', 'ok'); } };
+    const heirOf = () => { const h = body.querySelector('input[name="heir"]:checked'); return h && h.value ? h.value : null; };
+    const af = body.querySelector('[data-act="after"]');
+    if (af) af.onclick = () => {
+      S.exitAfter = { code: st.room.code, heir: heirOf() };
       closeModal();
+      toast('이번 판이 끝나면 나가요 · 왼쪽 위 「예약」을 누르면 취소', 'ok');
       render();
     };
-    body.querySelector('[data-act="lobby"]').onclick = () => out(true);
-    body.querySelector('[data-act="home"]').onclick = () => out(false);
+    const un = body.querySelector('[data-act="unreserve"]');
+    if (un) un.onclick = () => { S.exitAfter = null; closeModal(); toast('나가기 예약을 취소했어요', 'ok'); render(); };
+    body.querySelector('[data-act="lobby"]').onclick = () => exitRoom(true, heirOf());
+    body.querySelector('[data-act="home"]').onclick = () => exitRoom(false, heirOf());
   });
 }
 
@@ -5142,7 +5175,10 @@ function renderTop(st) {
     // 관전 중인 사람: 위 줄에 '관전 N명' (누르면 이름 목록)
     const specs = st.players.filter((p) => p.role === 'spectator' && !p.leaving && !p.isBot);
     const specBtn = specs.length ? `<button type="button" class="tb-spec" id="tb-spec">관전 ${specs.length}명${capPillHTML(st) ? '' : ` · ${esc(specs.slice(0, 2).map((p) => p.name).join(', '))}${specs.length > 2 ? ' 외' : ''}`}</button>` : '';
+    // 12/14 b 나가기를 메뉴 맨 아래(스크롤해야 보임)에서 맨 왼쪽 위로 — 피망 · 한게임 포커처럼 문 그림 + 「나가기」 글자 · 예약하면 「예약」
+    const rsv = exitReserved(st);
     el.innerHTML = `
+      <button class="tb-ico tb-exit${rsv ? ' on' : ''}" id="exit-btn" aria-label="${rsv ? '나가기 예약됨 · 누르면 취소하거나 바로 나가기' : '나가기'}">${TI.door}<span>${rsv ? '예약' : '나가기'}</span></button>
       <button class="tb-ico" id="menu-btn" aria-label="메뉴">${TI.menu}${pendingCount ? `<span class="dot">${pendingCount}</span>` : ''}</button>
       ${finishBtnHTML(st)}
       <div class="tb-mid">${mid}${capPillHTML(st) || specBtn ? `<div class="tb-pills">${capPillHTML(st)}${specBtn}</div>` : ''}</div>
@@ -5158,6 +5194,7 @@ function renderTop(st) {
     if (sp) sp.onclick = () => openModal(`관전 중 ${specs.length}명`, `<div class="spec-list">${specs.map((p) => `<div class="list-row">${avatarHTML(p, 'avatar-sm')}<div class="grow"><b>${esc(p.name)}</b>${p.connected ? '' : ' <small class="muted">연결 끊김</small>'}</div></div>`).join('')}</div>`);
     el.querySelector('#orient-btn').onclick = toggleOrient;
     el.querySelector('#menu-btn').onclick = openMenuModal;
+    el.querySelector('#exit-btn').onclick = openExitMenu;
     bindTopExtras(el, st);
     tickLevel();
     return;
@@ -5522,6 +5559,7 @@ function tableMotion(st, before) {
   const h = st.hand;
   if (!h || h.game === 'seotda') return;
   const table = document.getElementById('g-table');
+  if (!table) return; // 그 사이 방을 나와 테이블이 없어짐
   const center = document.querySelector('#g-table .board') || table;
   const c0 = centerOf(center);
   // 카드 돌리기: 새로 받은 카드는 테이블 가운데에서 자기 자리로 (돌리는 순서대로 조금씩 늦게)
@@ -6682,6 +6720,7 @@ function openMenuModal() {
   const sec = (title, items) => (items.filter(Boolean).length ? `<section class="msec"><h3>${title}</h3><div class="mgrid">${items.join('')}</div></section>` : '');
   openModal('메뉴', `
     <div class="menu2">
+      <button class="btn btn-outline danger mleave${exitReserved(st) ? ' on' : ''}" data-m="leave">${TI.door} ${exitReserved(st) ? '나가기 예약됨 · 바꾸기' : '방 나가기'}</button>
       ${isHost && st.pending && st.pending.length ? `<section class="attention"><h3 class="sub-title">참가 요청</h3>
         ${st.pending.map((p) => `<div class="list-row"><b>${esc(p.name)}</b><div class="spacer"></div>
           <button class="btn btn-sm btn-gold" data-approve="${p.id}">수락</button><button class="btn btn-sm btn-outline" data-reject="${p.id}">거절</button></div>`).join('')}</section>` : ''}
@@ -6693,7 +6732,6 @@ function openMenuModal() {
       <details class="mfold"><summary>참가자 ${st.players.filter((p) => !p.leaving).length}명</summary><div class="plist">${[st.players.find((p) => p.id === me.id), ...others].filter(Boolean).map((p) => playerRowHTML(p, st, isHost)).join('')}</div></details>
       <details class="mfold"><summary>친구 초대 · QR</summary>${inviteHTML(st.room.code)}</details>
       <details class="mfold"><summary>방 설정 보기</summary>${settingsSummaryHTML(s)}</details>
-      <button class="btn btn-outline danger mleave" data-m="leave">${TI.door} 방 나가기</button>
       ${P.roomMasterHTML()}
     </div>`, (body) => {
     bindInvite(body, st.room.code);
