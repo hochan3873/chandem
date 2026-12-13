@@ -3195,3 +3195,7 @@ body.in-room[data-theme="holdem"] .game[data-orient="land"] .table { bottom: max
   body.hk-on .act2 .ab, body.hk-on .act2 .sz { position: relative; }
   body.hk-on .act2 .kb { display: block; position: absolute; top: 4px; left: 6px; font: 800 .62rem/1 ui-monospace, Consolas, monospace; font-style: normal; opacity: .6; pointer-events: none; }
 }
+
+.seat-cards.lens { position: relative; }
+.seat-cards.lens .card { opacity: .8; outline: 1.5px dashed rgba(240, 200, 90, .9); outline-offset: 1px; }
+.seat-folded .seat-cards.lens .card { opacity: .45; }

@@ -1148,6 +1148,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     });
     socket.on('game:show', handler((d) => { const { room, pid } = ctx(); room.showCards(pid, d && d.which); }));
     socket.on('game:rabbit', handler(() => { const { room, pid } = ctx(); room.rabbitHunt(pid); }));
+    socket.on('game:lens', handler((d) => { const { room, pid } = ctx(); return room.setAiPeek(pid, !!(d && d.on)); })); // 사장님 혼자 연습: AI 패 보기 (규칙은 room.aiPeekAllowed · 화면엔 이름 안 드러냄)
     socket.on('room:history', handler(() => { const { room } = ctx(); return room.historyView(); }));
     socket.on('host:blinds', handler((d) => { const { room, pid } = ctx(); room.proposeBlinds(pid, d && d.sb, d && d.bb); }));
     socket.on('host:blindsCancel', handler(() => { const { room, pid } = ctx(); room.cancelBlindVote(pid); }));

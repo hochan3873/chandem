@@ -5,6 +5,7 @@ const bot = require('./bot');
 const { noteKey } = require('./player-notes');
 const { SeotdaHand, bestPair } = require('./games/seotda');
 const { OmokGame, omokAI } = require('./games/omok');
+const { isOwnerName } = require('./masters');
 
 class RoomError extends Error {}
 
@@ -571,7 +572,7 @@ class Room {
     if (back) p.backFrom = back.id;
     else if (ip && this.ipBusted(ip)) { p.ipBlocked = this.ipBusted(ip).name; spectator = true; } // 같은 인터넷에서 칩·리바인 다 쓰고 나간 사람이 있으면: 기록은 따로 두고 앉는 것만 막음 // 게임 중에 나갔다 온 사람: 들어오면(admit) 칩·리바인 횟수를 이어받는다
     this.setPhoto(p, photo);
-    if (user) { p.userId = user.id; p.omokRating = user.stats.omok.rating; if (user.isMaster) p.isMaster = true; }
+    if (user) { p.userId = user.id; p.omokRating = user.stats.omok.rating; if (user.isMaster) p.isMaster = true; if (isOwnerName(user.username)) p.ownerOk = true; }
     if (masterPeek) p.masterPeek = true;
     p.wantSpectator = !!spectator || (!p.userId && this.needLogin()); // 실제 돈 방은 로그인한 사람만 앉는다 (손님은 관전)
     if (seat !== undefined && seat !== null && seat !== '') p.wantSeat = Number(seat); // 초대 링크에서 고른 빈자리
@@ -1073,12 +1074,13 @@ class Room {
     const apply = () => {
       p.userId = user.id; p.omokRating = user.stats && user.stats.omok ? user.stats.omok.rating : p.omokRating;
       if (user.isMaster) p.isMaster = true;
+      if (isOwnerName(user.username)) p.ownerOk = true;
       this.renameToAccount(p, user.nickname);
       delete p.pendingUserId; delete p.pendingUser;
     };
     if (this.hand && !this.hand.finished && (this.handPlayers || []).includes(pid)) {
       p.pendingUserId = user.id;
-      p.pendingUser = { rating: user.stats && user.stats.omok ? user.stats.omok.rating : null, isMaster: !!user.isMaster, nickname: user.nickname || null };
+      p.pendingUser = { rating: user.stats && user.stats.omok ? user.stats.omok.rating : null, isMaster: !!user.isMaster, ownerOk: isOwnerName(user.username), nickname: user.nickname || null };
       this.touch();
       return { from: 'next' };
     }
@@ -1090,7 +1092,7 @@ class Room {
     for (const p of this.players) {
       if (!p.pendingUserId) continue;
       p.userId = p.pendingUserId;
-      if (p.pendingUser) { if (p.pendingUser.rating != null) p.omokRating = p.pendingUser.rating; if (p.pendingUser.isMaster) p.isMaster = true; if (p.pendingUser.nickname) this.renameToAccount(p, p.pendingUser.nickname); }
+      if (p.pendingUser) { if (p.pendingUser.rating != null) p.omokRating = p.pendingUser.rating; if (p.pendingUser.isMaster) p.isMaster = true; if (p.pendingUser.ownerOk) p.ownerOk = true; if (p.pendingUser.nickname) this.renameToAccount(p, p.pendingUser.nickname); }
       delete p.pendingUserId; delete p.pendingUser;
     }
   }
@@ -1577,6 +1579,7 @@ class Room {
       const hi = r.hands && r.hands[id];
       return { id, userId: p.userId || null, delta: r.deltas[id] || 0, won: r.winners.includes(id), handName: hi ? hi.name : null, handRank: hi ? (typeof hi.rank === 'number' ? hi.rank : hi.category) : null };
     });
+    if (h.aiPeeked || this.players.some((p) => p.aiPeek && this.aiPeekAllowed(p))) return; // 운영자가 AI 패를 본 판은 전적에 안 남김
     this.onRecord({ game, players, pot: h.totalPot, redeal: !!r.redeal, practice: !!this.practice });
   }
 
@@ -1716,7 +1719,7 @@ class Room {
     t.result = { at: this.now(), rebuyOn: !!this.settings.rebuyEnabled, rebuyMax: this.settings.rebuyMax, ranking: order.map((id, i) => ({ id, name: (this.get(id) && this.get(id).name) || (t.names && t.names[id]) || this.name(id), place: i + 1, rebuys: rb[id] || 0 })) };
     try { this.settleTourney(order, who); } catch (e) { console.error('[tourney money]', e.message); } // 실제 돈 토너먼트: 상금 나누기
     if (this.onTourneyEnd) { try { this.onTourneyEnd(t.result, who); } catch (e) { console.error('[tourney end]', e.message); } }
-    try { this.onRecord({ game: 'tourney', userIds: this.players.filter((p) => p.userId && order.includes(p.id)).map((p) => p.userId), winnerUserId: winner && winner.userId }); } catch {}
+    if (!t.aiPeeked) try { this.onRecord({ game: 'tourney', userIds: this.players.filter((p) => p.userId && order.includes(p.id)).map((p) => p.userId), winnerUserId: winner && winner.userId }); } catch {}
     this.pushFeed(winner ? `${winner.name}님 토너먼트 우승!` : '토너먼트가 끝났어요');
     this.phase = 'lobby';
     this.hand = null;
@@ -2339,6 +2342,31 @@ class Room {
 
   touch() { this.touchedAt = this.now(); }
 
+  // ── 운영자 연습: AI 패 보기 (사장님 12/12 「나만 연습하고 싶어서 나만 쓸 수 있게」) ──
+  //  · 사장님 아이디만 (masters.js OWNER_ONLY — 서버가 로그인 아이디로 판단, 화면이 보내는 값은 안 믿음 · 다른 운영자도 안 됨)
+  //  · 다른 사람은 이 기능이 있는 줄 모르게: 허용된 사람 화면에만 스위치 · 글자를 보내고, 다른 사람에게 가는 값엔 흔적 없음
+  //  · 'AI 연습'(혼자 연습) 방 · 홀덤만 — 연습 테이블(지갑 칩) · 친구 방 · 실제 돈 방 · 섯다는 안 됨
+  //  · 토너먼트 연습도 됨 (12/13) — 한 번이라도 본 토너먼트는 참가 · 우승 기록(acct.recordTourney)에 안 남김
+  //  · 나 말고 사람이 한 명이라도 자리에 앉아 있으면 안 됨 (앉는 순간 저절로 꺼짐 — 화면 확률과 같은 규칙)
+  //  · 패를 본 판은 전적(내 기록)에 안 남김 · AI 판단은 그대로 (AI 는 내 패를 모름)
+  aiPeekAllowed(p) {
+    if (!p || !p.ownerOk || p.isBot || p.role !== 'player' || p.leaving) return false;
+    if (!this.practice || this.wallet || this.wonPerChip() > 0) return false;
+    if ((this.settings.game || 'holdem') !== 'holdem') return false;
+    return !this.players.some((x) => x.id !== p.id && !x.isBot && !x.leaving && x.role === 'player');
+  }
+
+  setAiPeek(pid, on) {
+    const p = this.get(pid);
+    if (!p) throw new RoomError('방에 없는 사람이에요');
+    if (on && !this.aiPeekAllowed(p)) throw new RoomError('지금은 쓸 수 없어요');
+    if (this.hand && !this.hand.finished && (on || p.aiPeek)) this.hand.aiPeeked = true; // 이번 판은 전적에서 뺌
+    if (on && this.isTournament && this.tourney && !this.tourney.result) this.tourney.aiPeeked = true; // 이 토너먼트는 참가 · 우승 기록에서 뺌
+    p.aiPeek = !!on;
+    this.touch();
+    return { on: p.aiPeek, msg: p.aiPeek ? 'AI 패를 보여 줘요' : 'AI 패를 다시 가렸어요' };
+  }
+
   // ── 화면 데이터: 각자 볼 수 있는 정보만 ───────────────
   viewFor(viewerId) {
     const me = this.get(viewerId) || null;
@@ -2352,6 +2380,9 @@ class Room {
     const rv = this.revealing ? this.reveal : null;           // 쇼다운 연출 중이면 아직 결과를 숨긴다
     const payouts = rv && h.result ? h.result.payouts : {};
     const shownStack = (p) => p.stack - (payouts[p.id] || 0);
+    if (me && me.aiPeek && !this.aiPeekAllowed(me)) me.aiPeek = false; // 친구가 앉는 등 조건이 깨지면 꺼 둠 (친구가 나가도 저절로 다시 켜지지 않게)
+    const aiPeek = !!(me && me.aiPeek && h && !h.kind); // 운영자 연습: AI 패 보기 (이 사람 화면에만)
+    if (aiPeek && !h.finished) { h.aiPeeked = true; if (this.isTournament && this.tourney) this.tourney.aiPeeked = true; } // 패를 보여 준 판 → 전적에 안 남김 (recordResult) · 토너먼트면 우승 기록도
 
     const players = this.players.filter((p) => !(p.leaving && !(h && h.seatOf(p.id)))).map((p) => {
       const hs = h ? h.seatOf(p.id) : null;
@@ -2368,6 +2399,8 @@ class Room {
         else if (h.finished && this.showOne && this.showOne[p.id] && !this.revealing) cards = hs.hole.map((c, i) => (this.showOne[p.id].includes(i) ? c : '??')); // 한 장만 보여 줌
         else if (!hs.folded) cards = hs.hole.map((c, i) => (hs.open === i ? c : '??')); // 남의 카드는 뒷면 (세 장 섯다 공개 모드: 공개한 한 장만 앞면)
       }
+      const aiPeekSeat = !!(aiPeek && p.isBot && hs && (!cards || cards.includes('??'))); // 운영자 연습: 원래는 안 보이는 AI 패 (접은 AI 도)
+      if (aiPeekSeat) cards = hs.hole;
       return {
         id: p.id,
         name: p.name,
@@ -2398,6 +2431,7 @@ class Room {
         bet: hs ? hs.bet : 0,
         lastAction: hs ? hs.lastAction : null,
         cards,
+        ...(aiPeekSeat ? { lens: true } : null), // 화면: 원래는 안 보이는 AI 패 표시 — 켠 사람 화면에만 (쇼다운에서 원래 공개되는 패는 없음)
         isDealer: p.id === dealerId,
         isSB: p.id === sbId,
         isBB: p.id === bbId,
@@ -2458,6 +2492,7 @@ class Room {
         sittingOut: me.sittingOut,
         awayReason: me.sittingOut ? me.awayReason || 'timeout' : null,
         masterPeek: !!me.masterPeek, // 운영자 관전(비밀번호·승인 건너뜀) — 자리에 앉을 수 없음
+        ...(this.aiPeekAllowed(me) ? { lens: me.aiPeek ? { on: true, t: 'AI 패 숨기기', s: '기록 안 남음' } : { on: false, t: 'AI 패 보기', s: '혼자 연습용' } } : null), // 스위치 · 글자는 허용된 사람 화면에만
       },
       players,
       feed: this.feed.slice(-40),

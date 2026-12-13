@@ -19,4 +19,15 @@ function isMasterName(username) {
   return masterList().has(String(username).toLowerCase());
 }
 
-module.exports = { MASTER_DEFAULT, masterList, isMasterName };
+// 혼자 연습 도구는 사장님 아이디만 — 환경 변수 MASTER_USERS 로 더한 운영자도 안 됨 (12/12 「내 아이디만」)
+const OWNER_ONLY = [
+  'gun8401', // 찬 (삼성 인터넷 쪽 앱)
+  'gun84011', // 찬 (크롬 쪽 「호찬월드운영자」 · 12/13 추가)
+];
+function isOwnerName(username) {
+  if (!username) return false;
+  const u = String(username).trim().toLowerCase();
+  return OWNER_ONLY.some((s) => String(s).trim().toLowerCase() === u);
+}
+
+module.exports = { MASTER_DEFAULT, masterList, isMasterName, OWNER_ONLY, isOwnerName };

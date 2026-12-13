@@ -5677,7 +5677,7 @@ function renderTableInner(st, el) {
     } else if (p.cards && !isMe) {
       const reveal = result && result.hands && result.hands[p.id];
       const best = reveal ? new Set(reveal.best) : null;
-      cards = `<div class="seat-cards">${p.cards.map((c, k) => {
+      cards = `<div class="seat-cards${p.lens ? ' lens' : ''}">${p.cards.map((c, k) => {
         const fresh = markCard(`${handNo}:${p.id}:${k}:${c === '??' ? 'b' : 'f'}`);
         const flip = fresh && c !== '??'; // 쇼다운에서 패를 까는 순간
         if (flip && result && !h.reveal) (S.showFx = S.showFx || new Set()).add(p.id); // 판이 끝난 뒤 '내 패 보여주기'
@@ -6582,6 +6582,7 @@ function openMenuModal() {
     tile('sound', 'setgear', '설정', '소리 · 화면'),
     tile('emote', 'smile', S.emoteOff ? '표정 켜기' : '표정 끄기', S.emoteOff ? '지금 꺼 둠' : '남의 표정 안 보기'),
     g === 'holdem' && oddsRoom(st) ? tile('odds', 'pct', S.oddsOff ? '확률 켜기' : '확률 끄기', S.oddsOff ? '지금 꺼 둠' : '이길 확률 · 추천') : '',
+    g === 'holdem' && me.lens ? tile('lens', 'eye', me.lens.t, me.lens.s, me.lens.on ? 'gold' : '') : '',
     g === 'holdem' ? tile('bb', 'chip', S.bbView ? '칩으로 보기' : 'BB로 보기', S.bbView ? '지금 BB로 보는 중' : '빅블라인드 몇 배로') : '',
     tile('color', 'palette', '카드가 검게 보여요'),
     isStandalone() || IS_PC ? '' : tile('install', 'phone', '앱 설치', '전체 화면으로'),
@@ -6626,6 +6627,7 @@ function openMenuModal() {
         if (m === 'color') { openColorHelp(); return; }
         if (m === 'emote') { setEmoteOff(!S.emoteOff); toast(S.emoteOff ? '표정을 껐어요 · 다른 사람 표정이 안 보이고 소리도 안 나요' : '표정을 다시 켰어요', 'ok'); }
         if (m === 'bb') toggleBBView();
+        if (m === 'lens') { const r = await emit('game:lens', { on: !me.lens.on }); if (r && r.ok && r.msg) toast(r.msg, 'ok'); }
         if (m === 'odds') { setOddsOff(!S.oddsOff); toast(S.oddsOff ? '이길 확률 · 추천을 껐어요 · 메뉴에서 다시 켤 수 있어요' : '이길 확률 · 추천을 다시 보여 줘요', 'ok'); }
         if (m === 'unmute') { S.muted.clear(); LS.set('chandem:muted', []); syncChatMini(); toast('가린 채팅을 다시 보여 줘요', 'ok'); }
         if (m === 'sitin') await emit('game:sitin');
@@ -6731,7 +6733,7 @@ const SD_BIG = { '38광땡': 9, '18광땡': 8, '13광땡': 8, '장땡': 7 };
 function announceSeotda(st, once) {
   const h = st.hand;
   if (!h || !h.reveal) return;
-  const shown = st.players.filter((p) => p.cards && p.cards.length >= 2 && p.cards[0] !== '??' && ['inhand', 'allin'].includes(p.status));
+  const shown = st.players.filter((p) => p.cards && p.cards.length >= 2 && p.cards[0] !== '??' && !p.lens && ['inhand', 'allin'].includes(p.status));
   for (const p of shown) {
     if (!once('ann:' + p.id)) continue;
     const bp = bestPairSeotda(p.cards);
@@ -6753,7 +6755,7 @@ function announceHands(st, once) {
   const r = h.result && h.result.type === 'showdown' ? h.result : null;
   if (!h.reveal && !r) return;
   const contest = st.players.filter((p) => p.cards && p.cards.length === 2 && ['inhand', 'allin'].includes(p.status));
-  const shown = contest.filter((p) => p.cards[0] !== '??');
+  const shown = contest.filter((p) => p.cards[0] !== '??' && !p.lens);
   // 공개될 때마다: 족보 이름표 + 목소리. 큰 족보(스트레이트 이상) 영상은 이긴 사람만 (아래)
   if (h.reveal) for (const p of shown) {
     if (!once('ann:' + p.id)) continue;
