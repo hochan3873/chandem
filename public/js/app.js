@@ -533,6 +533,13 @@ function openAppHowTo(bar) {
       <li><b>홈 화면</b>(또는 앱 목록)에서 <b>「${APP_NAME}」 아이콘</b>을 눌러요 <small class="muted">← 제일 확실해요</small></li>
       <li>또는 크롬 오른쪽 위 <b>⋮</b> 메뉴에 <b>「${APP_NAME} 열기」</b>나 <b>「앱에서 열기」</b>가 보이면 그걸 눌러요</li>
     </ol>
+    <div class="oia-links small"><b>카톡 · 문자 링크도 앱으로 바로 열리게 하려면 (한 번만)</b>
+      <ol class="install-steps">
+        <li>홈 화면의 <b>${APP_NAME} 아이콘을 꾹</b> 눌러 <b>ⓘ (앱 정보)</b>로 들어가요</li>
+        <li><b>「기본으로 설정」</b>(폰에 따라 「기본으로 열기」 · 「기본값으로 설정」)을 눌러요</li>
+        <li><b>「지원되는 웹 주소」</b>(또는 「지원되는 링크 열기」)를 켜고, <b>chandem.onrender.com</b> 을 켜요</li>
+      </ol>
+      <small class="muted">폰에 따라 메뉴 이름이 조금 달라요. 앱을 지우고 다시 깔면 꺼져 있을 수 있어요.</small></div>
     <p class="muted tiny">로그인 · 칩 · 기록은 앱에서도 그대로예요. 이 크롬 창은 닫아도 돼요.</p>
     <div class="row gap" style="margin-top:10px"><button class="btn btn-gold grow" type="button" data-h="ok">알겠어요</button><button class="btn btn-ghost" type="button" data-h="off">이 안내 그만 보기</button></div>`, (b) => {
     b.querySelector('[data-h="ok"]').onclick = () => closeModal();
@@ -5279,7 +5286,10 @@ function renderTop(st) {
     tickLevel();
     return;
   }
+  // 12/14 d 섯다 · 오목도 홀덤처럼 맨 왼쪽 위에 「나가기」 (사장님 「응」 — 전엔 ☰ 메뉴 안에만 있었음) · 예약하면 「예약」
+  const rsv2 = exitReserved(st);
   el.innerHTML = `
+    <button class="tb-ico tb-exit${rsv2 ? ' on' : ''}" id="exit-btn" aria-label="${rsv2 ? '나가기 예약됨 · 누르면 취소하거나 바로 나가기' : '나가기'}">${TI.door}<span>${rsv2 ? '예약' : '나가기'}</span></button>
     ${logoHTML(true)}
     <div class="g-info"><span class="mono">${esc(st.room.code)}</span><span>${st.room.finalLeft ? `<b class="tb-final">${finalText(st)}</b>` : st.room.handNo ? `${st.room.handNo}번째 판` : ''}</span>${capPillHTML(st)}</div>
     <div class="spacer"></div>
@@ -5292,6 +5302,7 @@ function renderTop(st) {
   bindCommon();
   el.querySelector('#log-btn').onclick = openLogModal;
   el.querySelector('#menu-btn').onclick = openMenuModal;
+  el.querySelector('#exit-btn').onclick = openExitMenu;
   bindTopExtras(el, st);
 }
 

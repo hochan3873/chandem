@@ -805,6 +805,8 @@ form[data-game=holdem] .ai-only, form:not([data-game]) .ai-only { display: none;
 .stone-preview { opacity: .45; }
 .omok-player { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 14px; background: rgba(4, 14, 10, .7); border: 1px solid rgba(201, 164, 92, .3); min-height: 44px; }
 .omok-player.is-turn { border-color: var(--gold); box-shadow: 0 0 14px rgba(201, 164, 92, .45); }
+/* 12/14 d 오목 아래 내 이름 줄이 오른쪽 채팅 · 표정 동그라미 밑으로 들어가던 것 (사장님 「응」) — 칸이 좁으면 「차례」 표시 등을 다음 줄로 */
+.g-me .omok-player { min-width: 0; max-width: 100%; flex-wrap: wrap; row-gap: 4px; }
 .omok-stone-icon { width: 18px; height: 18px; border-radius: 50%; display: inline-block; box-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
 .omok-stone-icon.stone-b { background: radial-gradient(circle at 35% 30%, #666, #111 60%); }
 .omok-stone-icon.stone-w { background: radial-gradient(circle at 35% 30%, #fff, #d8d4ca 70%); }
@@ -2791,6 +2793,9 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .mleave.on { border-color: #ffcf5a; color: #ffe8a8; }
 /* 12/14 b 위 줄 맨 왼쪽 나가기 버튼: 문 그림 밑에 작은 「나가기」 · 예약하면 금색으로 깜빡이며 「예약」 */
 .g-top.top2 .tb-ico.tb-exit { flex-direction: column; gap: 1px; min-width: 42px; padding: 0 5px; }
+/* 12/14 d 섯다 · 오목 위 줄에도 같은 「나가기」 (줄 높이 36px 에 맞춤 · 폰 폭이면 로고 글자를 숨겨 자리 확보) */
+.g-top:not(.top2) .tb-ico.tb-exit { flex-direction: column; gap: 1px; min-width: 40px; height: 36px; padding: 0 4px; border-radius: 10px; }
+@media (max-width: 420px) { .g-top:not(.top2) .logo-text { display: none; } }
 .tb-ico.tb-exit svg { width: 18px; height: 18px; }
 .tb-ico.tb-exit span { font-size: .62rem; line-height: 1; white-space: nowrap; word-break: keep-all; letter-spacing: -.02em; }
 .tb-ico.tb-exit.on { border-color: #ffcf5a; background: linear-gradient(180deg, #d99a1e, #8a5a08); color: #fff8e0; animation: finPulse 1.6s ease-in-out infinite; }
@@ -2865,6 +2870,11 @@ body.in-room[data-theme="holdem"] .fx-chat { max-width: min(58vw, 150px); word-b
 .open-in-app small { display: block; color: rgba(255, 244, 228, .7); font-size: .7rem; margin-top: 1px; }
 .open-in-app .btn { white-space: nowrap; text-decoration: none; }
 .oia-x { border: 0; background: none; color: rgba(255, 244, 228, .6); font-size: 1rem; padding: 4px 6px; cursor: pointer; }
+/* 12/14 d 「앱으로 여는 법」 안 — 카톡 · 문자 링크가 앱으로 열리게 하는 설정 (지원되는 웹 주소) */
+.oia-links { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(241, 199, 106, .35); background: rgba(241, 199, 106, .07); word-break: keep-all; }
+.oia-links > b { display: block; color: #ffe08a; margin-bottom: 6px; }
+.oia-links .install-steps { margin: 0 0 6px; gap: 5px; }
+.oia-links small { display: block; }
 
 /* 카카오톡에서 열었을 때: 크롬·사파리로 넘기는 화면 */
 .ko-hello { border-color: rgba(241, 199, 106, .7) !important; }
