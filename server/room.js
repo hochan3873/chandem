@@ -548,7 +548,7 @@ class Room {
   }
 
   /** 참가 요청. 반환: { player, pending } */
-  join({ name, password, spectator, avatar, photo, user, seat, ip }) {
+  join({ name, password, spectator, avatar, photo, user, seat, ip, dev }) {
     // 마스터(운영자)는 비밀번호를 몰라도 관전으로는 들어올 수 있다 ('운영자 관전' · 이렇게 들어오면 자리에 앉을 수 없음)
     // '참가 승인' 방은 누구나 관전은 승인 없이 들어오고 앉을 때만 방장이 받아 준다 → 마스터도 보통 사람과 같게
     // (예전엔 승인 방에서도 마스터를 '운영자 관전'으로 넣어, 관전을 끄고 들어와도 앉을 수 없던 문제)
@@ -562,6 +562,7 @@ class Room {
       const ex = this.players.find((x) => x.userId === user.id && !x.leaving && !x.isBot);
       if (ex) {
         if (ex.masterPeek && pwOk) delete ex.masterPeek; // 운영자 관전 중이던 마스터가 비밀번호를 맞게 넣고 다시 들어옴 → 보통 관전자 ('자리 요청하기'로 앉을 수 있음)
+        if (dev) ex.dev = String(dev).slice(0, 64); // 다른 기기로 다시 들어오면 그 기기로 (하루 한도 묶음)
         this.touch(); return { player: ex, pending: false, resumed: true };
       }
     }
@@ -569,6 +570,7 @@ class Room {
     const uname = this.uniqueName(name, !!back); // 나갔다 온 사람: 판이 끝나기 전이라 예전 자리가 아직 남아 있어도 같은 이름 그대로 ('지훈 (2)' 안 되게)
     const p = this.createPlayer(uname, true, avatar);
     if (ip) p.ip = ip;
+    if (dev) p.dev = String(dev).slice(0, 64); // 기기 표시 (하루 한도를 같은 기기의 다른 아이디와 같이 셈 · 12/13)
     if (back) p.backFrom = back.id;
     else if (ip && this.ipBusted(ip)) { p.ipBlocked = this.ipBusted(ip).name; spectator = true; } // 같은 인터넷에서 칩·리바인 다 쓰고 나간 사람이 있으면: 기록은 따로 두고 앉는 것만 막음 // 게임 중에 나갔다 온 사람: 들어오면(admit) 칩·리바인 횟수를 이어받는다
     this.setPhoto(p, photo);
@@ -1861,15 +1863,15 @@ class Room {
     if (!r || !p || p.isBot || !p.userId || !this.daily) return Infinity;
     return Math.max(0, Math.floor((WON_DAILY - this.dayUsedOf(p)) / r + 1e-9));
   }
-  /** 오늘 이 아이디가 쓴 한도 (원, 순손실) — 같은 인터넷(IP)에서 실제 돈 방에 돈을 넣은 다른 아이디와 합쳐서 (사장님 12/12) */
+  /** 오늘 이 아이디가 쓴 한도 (원, 순손실) — 같은 기기(폰 · 컴퓨터의 같은 브라우저)에서 실제 돈 방에 돈을 넣은 다른 아이디와 합쳐서 (사장님 12/12 · 12/13 IP → 기기) */
   dayUsedOf(p) {
     if (!this.daily || !p || !p.userId) return 0;
-    return this.daily.groupUsed ? this.daily.groupUsed(p.userId, p.ip) : this.daily.used(p.userId);
+    return this.daily.groupUsed ? this.daily.groupUsed(p.userId, p.dev) : this.daily.used(p.userId);
   }
-  /** 같은 인터넷의 다른 아이디와 하루 한도를 같이 쓰고 있나 */
-  dayShared(p) { return !!(this.daily && this.daily.mates && p && p.userId && this.daily.mates(p.userId, p.ip).length > 1); }
+  /** 같은 기기의 다른 아이디와 하루 한도를 같이 쓰고 있나 */
+  dayShared(p) { return !!(this.daily && this.daily.mates && p && p.userId && this.daily.mates(p.userId, p.dev).length > 1); }
   /** 한도 안내 끝에 붙이는 말 (묶인 아이디가 있을 때만) */
-  shareNote(p) { return this.dayShared(p) ? ' · 같은 인터넷(와이파이)에서 실제 돈 방을 친 다른 아이디와 합쳐서 셈해요' : ''; }
+  shareNote(p) { return this.dayShared(p) ? ' · 같은 폰(컴퓨터)에서 실제 돈 방을 친 다른 아이디와 합쳐서 셈해요' : ''; }
   /** 실제로 넣은 돈을 하루 장부에 적는다 (적용될 때만) · 테이블에 걸린 칩(riskIn)과 그중 오늘 넣은 칩(riskDayIn)도 기억 */
   spend(p, chips) {
     const r = this.wonPerChip();
@@ -1892,7 +1894,7 @@ class Room {
       }
     }
     // 장부는 맨 마지막에 적는다: 테이블·토너먼트 기록(riskDayIn · ledger)이 먼저 늘어 있어야 '장부 바로잡기'가 방금 넣은 돈을 지우지 않음
-    if (this.daily.link) this.daily.link(p.userId, p.ip); // 오늘 이 인터넷(IP)에서 돈을 넣은 아이디로 적음 → 같은 IP 의 다른 아이디와 한도를 같이 씀
+    if (this.daily.link) this.daily.link(p.userId, p.dev); // 오늘 이 기기에서 돈을 넣은 아이디로 적음 → 같은 기기의 다른 아이디와 한도를 같이 씀
     this.daily.add(p.userId, chips * r);
   }
   /** 칩을 가지고 테이블을 떠날 때(나가기 · 게임 끝): 하루 장부에 돌려 적는다 → 하루 한도는 '순손실 5만 원'

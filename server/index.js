@@ -10,7 +10,7 @@ const { Room, RoomError, sanitizeSettings, makeCode, guestNameCheck, botStack, W
 const { createMtt } = require('./mtt');
 const { createAccounts, hashPassword } = require('./accounts');
 const { createSite } = require('./site');
-const { createWonDaily } = require('./won-daily');
+const { createWonDaily, validDev } = require('./won-daily');
 const { createWonHistory } = require('./won-history');
 const { createTourneyHistory } = require('./tourney-history');
 const { createCashHistory, friendBoard } = require('./cash-history');
@@ -713,10 +713,10 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       const id = await who(req);
       if (!id.user) return { login: false, cap: WON_DAILY };
       await wonDaily.ready;
-      // 같은 인터넷(IP)에서 실제 돈 방에 돈을 넣은 다른 아이디와 합쳐서 (사장님 12/12 · 지금 이 화면을 연 인터넷 기준)
-      const ip = String(req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || '').split(',')[0].trim();
-      let used = wonDaily.groupUsed(id.user.id, ip);
-      const shared = wonDaily.mates(id.user.id, ip).length > 1;
+      // 같은 기기에서 실제 돈 방에 돈을 넣은 다른 아이디와 합쳐서 (사장님 12/12 · 12/13 인터넷 주소 → 기기 · 지금 이 화면을 연 기기 기준, x-gw-dev 머리글)
+      const dev = String(req.headers['x-gw-dev'] || '');
+      let used = wonDaily.groupUsed(id.user.id, dev);
+      const shared = wonDaily.mates(id.user.id, dev).length > 1;
       for (const x of rooms.values()) { // 아직 다음 판에 들어갈 리바인·칩 추가도 미리 셈 (게임 화면 표시와 같게)
         const p = x.players && x.players.find((q) => q.userId === id.user.id && !q.isBot);
         const r0 = p && x.wonPerChip ? x.wonPerChip() : 0;
@@ -926,6 +926,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
 
   // ── 소켓 ──────────────────────────────────────────
   const clientIp = (socket) => String(socket.handshake.headers['x-forwarded-for'] || socket.handshake.address || '').split(',')[0].trim();
+  // 기기 표시: 화면이 처음 열릴 때 만들어 그 브라우저에 두는 무작위 글자 (소켓을 열 때 auth.dev 로 보냄) · 하루 한도를 같은 기기의 아이디끼리 묶는 데만 씀
+  const clientDev = (socket) => { const d = socket.handshake && socket.handshake.auth && socket.handshake.auth.dev; return validDev(d) ? d : ''; };
   const lastCreate = new Map();
   function checkCreate(socket, practice, user) {
     if (site.maintenance().on && !(user && user.isMaster)) throw new RoomError('지금은 점검 중이라 새 방을 만들 수 없어요. 조금만 기다려 주세요!');
@@ -996,7 +998,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         wire(room);
         rooms.set(code, room);
         leaveOtherRooms(user, room.code); // 예전 방 칩을 먼저 돌려 적어야 새 방에 남은 한도로 앉음
-        const { player } = room.join({ name: payload.name, password: settings.password, avatar: payload.avatar, photo: payload.photo, user, ip });
+        const { player } = room.join({ name: payload.name, password: settings.password, avatar: payload.avatar, photo: payload.photo, user, ip, dev: clientDev(socket) });
         bind(room, player.id);
         broadcast(room);
         reply(ack, { ok: true, code, playerId: player.id, token: player.token });
@@ -1014,7 +1016,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         if (!room) throw new RoomError('방을 찾을 수 없어요. 코드를 확인해 주세요');
         // 예전 친구 방 칩을 먼저 돌려 적는다 (앉을 수 있는지 볼 때 한도가 이미 열려 있게 · 나중에 하면 관전으로 들어가던 문제)
         if (!room.isTournament && !room.practice) leaveOtherRooms(user, room.code);
-        const joined = room.join({ name: payload.name, password: payload.password, spectator: payload.spectator, avatar: payload.avatar, photo: payload.photo, user, seat: payload.seat, ip: clientIp(socket) });
+        const joined = room.join({ name: payload.name, password: payload.password, spectator: payload.spectator, avatar: payload.avatar, photo: payload.photo, user, seat: payload.seat, ip: clientIp(socket), dev: clientDev(socket) });
         const { player, pending } = joined;
         if (room.isDaily) { const pr = pro.profile({ user, guest: payload.guest }, payload.name); if (pr) player.proKey = pr.key; }
         if (player.movedTo && rooms.get(player.movedTo)) {

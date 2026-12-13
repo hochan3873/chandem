@@ -15,7 +15,17 @@ import * as BS from './betsize.js';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal-root');
 const $toast = document.getElementById('toast');
-const socket = io({ transports: ['websocket', 'polling'] });
+// 기기 표시: 이 브라우저에만 두는 무작위 글자 (처음 열 때 한 번 만듦) · 실제 돈 하루 한도를 같은 기기의 아이디끼리 묶는 데만 씀 (12/13 · 인터넷 주소 대신)
+const DEV_ID = (() => {
+  const ok = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(v);
+  try { const v = JSON.parse(localStorage.getItem('chandem:dev') || 'null'); if (ok(v)) return v; } catch { /* 새로 만듦 */ }
+  let v = '';
+  try { v = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''); } catch { v = ''; }
+  if (!ok(v)) v = (Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 32);
+  try { localStorage.setItem('chandem:dev', JSON.stringify(v)); } catch { /* 저장 못 하면 이번에만 */ }
+  return v;
+})();
+const socket = io({ transports: ['websocket', 'polling'], auth: { dev: DEV_ID } });
 
 const AVATAR_COUNT = 10;
 const S = {
@@ -943,7 +953,7 @@ function guestCred() {
 try { const rf = new URLSearchParams(location.search).get('ref'); if (rf && /^[A-Z0-9]{6}$/i.test(rf)) LS.set('chandem:ref', rf.toUpperCase()); } catch { /* 무시 */ }
 async function hApi(path, body = {}) {
   try {
-    const r = await fetch('/api/holdem' + path, { method: body === null ? 'GET' : 'POST', headers: { 'content-type': 'application/json', ...(S.auth ? { authorization: 'Bearer ' + S.auth } : {}) }, body: body === null ? undefined : JSON.stringify({ guest: guestCred(), ref: LS.get('chandem:ref', null), ...body }) });
+    const r = await fetch('/api/holdem' + path, { method: body === null ? 'GET' : 'POST', headers: { 'content-type': 'application/json', 'x-gw-dev': DEV_ID, ...(S.auth ? { authorization: 'Bearer ' + S.auth } : {}) }, body: body === null ? undefined : JSON.stringify({ guest: guestCred(), ref: LS.get('chandem:ref', null), ...body }) });
     return await r.json();
   } catch { return { ok: false, message: '서버와 연결할 수 없어요' }; }
 }
@@ -2426,8 +2436,8 @@ function wonNetText(used, cap) {
   return `하루 ${fmt(cap)}원 중 ${fmt(used)}원 사용`;
 }
 const WON_NET_HELP = '넣은 돈(시작 금액 · 리바인 · 칩 추가)에서 가지고 나간 칩을 뺀 금액이에요. 딴 돈을 가지고 나가면(방을 나가거나 게임이 끝나면) 그만큼 다시 넣을 수 있어요 — 하루에 3만 원 넘게 잃지만 않게. 테이블에 있는 칩은 나갈 때 셈해요. 딴 돈으로 늘어난 한도는 그날만이에요 — 밤 12시가 되면 누구나 다시 3만 원에서 시작해요.';
-/** 같은 인터넷(IP)의 다른 아이디와 하루 한도를 같이 쓸 때 보여 주는 말 (서버가 shared 로 알려 줌) */
-const WON_SHARED_HELP = '같은 인터넷(와이파이)에서 실제 돈 방을 친 다른 아이디와 하루 한도를 같이 써요. 아이디가 여러 개여도 한 인터넷에서는 한도가 하나예요.';
+/** 같은 기기(폰 · 컴퓨터)의 다른 아이디와 하루 한도를 같이 쓸 때 보여 주는 말 (서버가 shared 로 알려 줌) */
+const WON_SHARED_HELP = '이 폰(컴퓨터)에서 실제 돈 방을 친 다른 아이디와 하루 한도를 같이 써요. 아이디가 여러 개여도 한 기기에서는 한도가 하나예요.';
 const wonSharedHTML = (on) => (on ? `<p class="small won-shared">👥 ${WON_SHARED_HELP}</p>` : '');
 function wonTodayHTML(d) {
   if (!d || !d.ok || !d.login) return '';
@@ -2436,7 +2446,7 @@ function wonTodayHTML(d) {
   return `<button type="button" class="panel lobby-cap won-today${out ? ' warn' : ''}" data-won-today>
     <b>${out ? '오늘 한도를 다 썼어요' : `오늘 한도 ${fmt(d.left)}원 남음`}</b>
     <span class="cap-bar"><i style="width:${pct}%"></i></span>
-    <small>${wonNetText(d.used, d.cap)} · 모든 방 합계${d.shared ? ' · 같은 인터넷 아이디와 합침' : ''} · 밤 12시에 다시 ${fmt(d.cap)}원</small>${wonSeatedHTML(d)}</button>`;
+    <small>${wonNetText(d.used, d.cap)} · 모든 방 합계${d.shared ? ' · 이 폰의 다른 아이디와 합침' : ''} · 밤 12시에 다시 ${fmt(d.cap)}원</small>${wonSeatedHTML(d)}</button>`;
 }
 /** 아직 칩을 들고 앉아 있는 방: 나가야(또는 다른 방에 들어가야) 남은 칩이 한도에 돌려 적힌다 */
 function wonSeatedHTML(d) {
