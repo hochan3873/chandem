@@ -2916,6 +2916,11 @@ body.in-room[data-theme="holdem"] .fx-chat { max-width: min(58vw, 150px); word-b
 .won-seated { display: block; color: #f0c674; margin-top: 2px; }
 .won-hist-btn { width: 100%; margin: -4px 0 10px; }
 .cap-box .won-hist-btn { margin: 8px 0 0; }
+/* 사장님 아이디만: 하루 한도 정하기 (12/14) */
+.won-owner { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.12); display: flex; flex-direction: column; gap: 8px; word-break: keep-all; }
+.won-owner h3 { margin: 0; font-size: 1rem; }
+.won-owner .field { margin: 0; }
+.won-owner p { margin: 0; }
 .wh-sums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .wh-sum { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, .06); }
 .wh-sum small { opacity: .8; font-size: .78rem; }
