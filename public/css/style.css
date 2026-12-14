@@ -2333,6 +2333,16 @@ body.in-room[data-theme="holdem"] .blind-lbl { font-size: .68rem; padding: 1px 5
 .card-pop { animation: flipIn .55s cubic-bezier(.3, .7, .3, 1) both, cardPop .9s ease-out .5s both !important; }
 @keyframes cardPop { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 224, 138, .9); } 40% { transform: scale(1.35); box-shadow: 0 0 0 4px rgba(255, 224, 138, .9), 0 0 18px rgba(255, 210, 110, .9); } 100% { transform: scale(1); box-shadow: 0 0 0 2px rgba(255, 224, 138, .7); } }
 .shown-note { width: 100%; text-align: center; font: 800 .82rem/1.4 var(--font); color: #7ee2a0; }
+/* 27 바운티 */
+.fieldset:has(.b27-sw) .switch input { flex: none; }
+.b27-sw span { word-break: keep-all; }
+body.in-room[data-theme="holdem"] .fx-banner.fx-b27 .fx-sub { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.fx-b27 .fx-hand { word-break: keep-all; text-align: center; max-width: 72vw; }
+.fx-b27 .b27-paid { color: #ffb4a8; }
+.shown-note.b27-note { color: #ffd36b; word-break: keep-all; }
+.shown-note.b27-note b { color: #fff2c4; }
+.hh-b27 { font: 700 .8rem/1.4 var(--font); color: #ffd36b; margin: 4px 0 2px; word-break: keep-all; }
+.lr-main small .lr-b27 { font-size: inherit; color: #ffd36b; }
 
 /* ═══ 잘림 점검 ═══ */
 /* 족보 딱지가 붙어도 태그는 줄바꿈 (한 줄로 늘어나 화면 밖으로 잘리던 것) */

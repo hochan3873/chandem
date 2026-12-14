@@ -28,6 +28,7 @@ const DEFAULT_SETTINGS = {
   levelMinutes: 7,       // 토너먼트 블라인드가 오르는 간격(분) — 6명 기준 약 1시간 10분
   blindLevels: [],       // 토너먼트 블라인드 표 직접 지정 [[sb, bb], ...] (비우면 자동)
   ante: 'none',          // none | bb (BB 앤티: 빅 블라인드 자리가 BB만큼 앤티)
+  bounty27: false,       // 27 바운티: 2·7로 이기면 그 판에 카드를 받은 모두에게서 5BB씩 (홀덤 일반 게임 · 게임머니 방만)
   timeBank: 30,          // 1인 타임뱅크(초): 턴 시간이 끝나면 자동으로 이어서 씀 (0 = 없음)
   reentryLevels: 0,      // 토너먼트 리바이·늦은 참가: 이 레벨이 끝나기 전까지 (0 = 없음)
   prizes: ['', '', '', ''], // 토너먼트 순위별 상품·벌칙 [1등, 2등, 3등, 꼴찌] (돈이 아닌 친목용 글)
@@ -111,6 +112,11 @@ function capStartChips(s) {
   }
   return s;
 }
+
+/** 27 바운티를 켤 수 있는 방: 홀덤 일반 게임 · 게임머니 (토너먼트 · 실제 돈 방은 안 됨) */
+const BOUNTY27_BB = 5;
+const bounty27Ok = (s) => (s.game || 'holdem') === 'holdem' && s.mode !== 'tournament' && s.money !== 'won';
+
 function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
   const s = { ...base };
   const src = input || {};
@@ -152,6 +158,7 @@ function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
     if (s.bb > s.startChips) throw new RoomError('블라인드 표 첫 레벨의 빅 블라인드가 시작 칩보다 커요');
   }
   s.ante = src.ante === undefined ? (base.ante || 'none') : src.ante === 'bb' ? 'bb' : 'none';
+  s.bounty27 = src.bounty27 === undefined ? !!base.bounty27 : !!src.bounty27;
   s.timeBank = Math.min(300, Math.max(0, int(src.timeBank, base.timeBank === undefined ? 30 : base.timeBank)));
   s.reentryLevels = Math.min(20, Math.max(0, int(src.reentryLevels, base.reentryLevels || 0)));
   const pz = Array.isArray(src.prizes) ? src.prizes : (base.prizes || []);
@@ -182,6 +189,7 @@ function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
     s.maxPlayers = 2; s.minPlayers = 2; s.mode = 'cash'; s.rebuyEnabled = false; s.ante = 'none';
     s.turnSeconds = Math.max(30, s.turnSeconds); // 오목은 한 수에 최소 30초
   }
+  if (!bounty27Ok(s)) s.bounty27 = false;
   if (s.mode !== 'tournament') s.rebuyMax = Math.max(1, s.rebuyMax); // 노리바인(다시 참가 0번)은 토너먼트만 (12/09)
   return s;
 }
@@ -815,9 +823,10 @@ class Room {
     for (const k of keep) src[k] = cur[k];
     const next = sanitizeSettings(src, cur);
     if (!this.practice && !this.wallet) capStartChips(next);
+    if (this.wallet) next.bounty27 = false;
     if (this.seated.length > next.maxPlayers) throw new RoomError(`지금 앉은 사람(${this.seated.length}명)보다 최대 인원을 적게 할 수 없어요`);
     const label = {
-      startChips: '늦게 온 사람 시작 칩', turnSeconds: '턴 시간', timeBank: '타임뱅크', ante: '앤티', maxPlayers: '최대 인원',
+      startChips: '늦게 온 사람 시작 칩', turnSeconds: '턴 시간', timeBank: '타임뱅크', ante: '앤티', bounty27: '27 바운티', maxPlayers: '최대 인원',
       rebuyEnabled: '리바인', rebuyAmount: '리바인 금액', rebuyMax: '리바인 횟수', rebuyFlex: '리바인 각자 정하기', rebuyLo: '리바인 최소', rebuyHi: '리바인 최대',
       resultSeconds: '결과 보는 시간', sessionMinutes: '게임 시간',
       settlePer: '정산 환산', settleValue: '정산 환산', settleUnit: '정산 단위', password: '비밀번호', approval: '참가 승인',
@@ -1121,6 +1130,7 @@ class Room {
     this.bankUse = null;
     this.clearTimer('next');
     this.clearTimer('reveal');
+    this.clearTimer('bounty');
     // 정한 게임 시간이 지났으면: 판을 더 돌리지 않고 정산
     if (this.phase === 'playing' && this.endsAt && this.now() >= this.endsAt && !this.isTournament) {
       if (this.hand && !this.hand.finished) return false;
@@ -1284,6 +1294,7 @@ class Room {
       // 판 도중 자리를 옮기거나 다시 앉은 사람: 이번 판에 빅 블라인드만큼 (빅 블라인드 자리면 따로 안 냄 · 스몰 블라인드 자리면 빅 블라인드만큼 채움)
       const posts = this.isTournament ? [] : eligible.filter((p) => p.postBB).map((p) => ({ id: p.id, label: p.postBB === 'move' ? '자리 옮김 블라인드' : '다시 앉음 블라인드' }));
       this.hand = new Hand({ players, dealerIndex, sb: b.sb, bb: b.bb, ante: this.settings.ante === 'bb' ? b.bb : 0, posts });
+      if (this.settings.bounty27 && bounty27Ok(this.settings) && !this.isTournament && !this.wallet) this.hand.bounty27 = BOUNTY27_BB; // 판 시작 때 정한 대로 (도중에 설정을 바꾸면 다음 판부터)
       for (const x of posts) {
         const p = this.get(x.id);
         if (p) p.postBB = null;
@@ -1492,6 +1503,7 @@ class Room {
   onHandFinished() {
     const h = this.hand;
     if (this.reveal && this.reveal.handNo === this.handNo) return; // 이미 연출 중
+    if (h.result.type === 'showdown') this.payBounty(); // 칩은 바로 옮기고 (연출 중에 나가도 냄) 화면 · 안내는 연출이 끝난 뒤
     if (h.result.type !== 'showdown') { this.reveal = null; this.finishReveal(); return; }
 
     // 쇼다운 연출 순서 만들기
@@ -1543,7 +1555,78 @@ class Room {
     const delay = (this.hand.kind === 'omok' ? (RESULT_DELAY[this.hand.result.type] || 5000) : this.hand.result.type === 'showdown' ? rs : Math.max(4000, Math.round(rs * 0.6))) * this.pace;
     this.nextHandAt = this.now() + delay;
     this.setTimer('next', delay, () => this.startHand());
+    // 봇이 2·7로 모두 폴드시켰으면 잠깐 뒤 스스로 두 장을 보여 주고 받는다
+    const bw = this.bountyOffer();
+    if (bw && (this.get(bw.id) || {}).isBot) {
+      const h = this.hand;
+      this.setTimer('bounty', 1200 * this.pace, () => { if (this.hand === h) try { this.showCards(bw.id, 'both'); } catch {} });
+    }
     this.touch();
+  }
+
+  // ── 27 바운티 ─────────────────────────────────────
+  /** 이번 판을 2·7로 혼자 이긴 사람 (무늬 상관없음 · 팟을 나누면 없음 · 사이드 팟이 있으면 메인 팟을 이긴 사람) */
+  bountyWinner() {
+    const h = this.hand;
+    if (!h || !h.bounty27 || h.kind || !h.finished || !h.result || this.phase !== 'playing') return null;
+    const main = h.result.type === 'fold' ? h.result.winners : ((h.result.potResults || [])[0] || {}).winners || [];
+    if (main.length !== 1) return null;
+    const p = this.get(main[0]);
+    const hs = h.seatOf(main[0]);
+    if (!p || p.leaving || !hs) return null;
+    return hs.hole.map((c) => c[0]).sort().join('') === '27' ? main[0] : null;
+  }
+
+  /** 누가 얼마씩 내는지: 그 판에 카드를 받은 사람 모두 (폴드했어도) 5BB씩 · 칩이 모자라면 남은 만큼만 · 이미 나간 사람은 빼고 */
+  bountyShare(id) {
+    const h = this.hand;
+    const per = h.bounty27 * h.bb;
+    const paid = {};
+    let total = 0;
+    for (const s of h.seats) {
+      const p = s.id === id ? null : this.get(s.id);
+      if (!p || p.leaving) continue;
+      const n = Math.min(per, Math.max(0, p.stack));
+      if (n > 0) { paid[s.id] = n; total += n; }
+    }
+    return { id, per, total, paid };
+  }
+
+  /** 모두 폴드시키고 2·7로 이겼는데 아직 두 장을 안 보여 줬으면: 보여 주면 받을 바운티 (이긴 사람에게만 알려 줌) */
+  bountyOffer() {
+    const id = this.bountyWinner();
+    if (!id || this.hand.result.type !== 'fold' || this.hand.result.bounty || (this.showIds || []).includes(id)) return null;
+    const b = this.bountyShare(id);
+    return b.total > 0 ? b : null;
+  }
+
+  /** 바운티 칩 옮기기 (한 판에 한 번). 팟 손익(result.deltas)은 그대로 두고 result.bounty 에 따로 적는다 */
+  payBounty() {
+    const id = this.bountyWinner();
+    if (!id || this.hand.result.bounty) return null;
+    const b = this.bountyShare(id);
+    if (!b.total) return null;
+    const move = (pid, d) => {
+      const p = this.get(pid); const hs = this.hand.seatOf(pid);
+      p.stack += d;
+      hs.stack = p.stack;
+    };
+    for (const [pid, n] of Object.entries(b.paid)) move(pid, -n);
+    move(id, b.total);
+    this.hand.result.bounty = b;
+    return b;
+  }
+
+  /** 이 판에서 바운티로 늘거나 준 칩 */
+  bountyDelta(r, id) {
+    const b = r && r.bounty;
+    return !b ? 0 : b.id === id ? b.total : -(b.paid[id] || 0);
+  }
+
+  bountyText(b) {
+    const list = Object.values(b.paid);
+    const same = list.every((n) => n === b.per);
+    return `🎯 27 바운티! ${this.name(b.id)}님이 2·7로 이겨 ${list.length}명에게서 ${same ? `${b.per.toLocaleString()}씩 ` : ''}모두 ${b.total.toLocaleString()}을 받았어요`;
   }
 
   /** 전적 기록용 요약을 만들어 onRecord 로 넘긴다 */
@@ -2397,7 +2480,8 @@ class Room {
     const bbId = h && !h.kind ? seatId(h.bbIndex) : null;
     const rv = this.revealing ? this.reveal : null;           // 쇼다운 연출 중이면 아직 결과를 숨긴다
     const payouts = rv && h.result ? h.result.payouts : {};
-    const shownStack = (p) => p.stack - (payouts[p.id] || 0);
+    const bountyOffer = h && h.finished && !rv ? this.bountyOffer() : null;
+    const shownStack = (p) => p.stack - (payouts[p.id] || 0) - (rv ? this.bountyDelta(h.result, p.id) : 0);
     const aiPeek = !!(this.aiPeekOn(me) && h && !h.kind); // 운영자 연습: AI 패 보기 (이 사람 화면에만 · 조건이 깨지면 aiPeekOn 이 꺼 둠)
     if (aiPeek && !h.finished) { h.aiPeeked = true; if (this.isTournament && this.tourney) this.tourney.aiPeeked = true; } // 패를 보여 준 판 → 전적에 안 남김 (recordResult) · 토너먼트면 우승 기록도
 
@@ -2507,6 +2591,7 @@ class Room {
         timeBank: me.bank === undefined ? this.settings.timeBank : me.bank,
         canShow: !!(h && h.finished && !h.kind && this.handPlayers.includes(me.id) && !this.revealing && !(this.showIds || []).includes(me.id) && !this.shownAtShowdown(me.id)),
         shownOne: (this.showOne && this.showOne[me.id]) || [],
+        bounty27: bountyOffer && bountyOffer.id === me.id ? { per: bountyOffer.per, total: bountyOffer.total } : null, // 2·7로 모두 폴드시키고 이김: 두 장을 보여 주면 받을 칩 (본인에게만)
         sittingOut: me.sittingOut,
         awayReason: me.sittingOut ? me.awayReason || 'timeout' : null,
         masterPeek: !!me.masterPeek, // 운영자 관전(비밀번호·승인 건너뜀) — 자리에 앉을 수 없음
@@ -2583,6 +2668,7 @@ class Room {
       bots: this.players.filter((p) => p.isBot).length,
       hasPassword: !!this.settings.password,
       approval: !!this.settings.approval,
+      bounty27: !!this.settings.bounty27,
       handNo: this.handNo,
       online: humans.some((p) => p.connected),
       touchedAt: this.touchedAt,
@@ -2650,6 +2736,22 @@ class Room {
       this.pushFeed(`${this.name(id)}님이 한 장을 보여 줬어요 · ${cardTxt(hs.hole[idx])}`);
     }
     const last = (this.history || []).slice(-1)[0];
+    // 모두 폴드시키고 이긴 사람이 2·7 두 장을 다 보여 주면 27 바운티
+    const b = next.length >= 2 && h.result.type === 'fold' && this.bountyWinner() === id ? this.payBounty() : null;
+    if (b) {
+      const text = this.bountyText(b);
+      this.pushFeed(text);
+      if (last && last.no === this.handNo) {
+        last.bounty = { name: this.name(id), per: b.per, total: b.total };
+        for (const x of last.deltas) x.d += this.bountyDelta(h.result, x.id);
+        last.lines.push(text);
+      }
+      for (const pid of Object.keys(b.paid)) {
+        const p = this.get(pid);
+        if (p.stack === 0 && !p.pendingRebuy) this.pushFeed(this.canRebuy(p) ? `${p.name}님 칩 소진 · 리바인할 수 있어요` : `${p.name}님 칩 소진`);
+      }
+      this.holdNext(3000); // 볼 시간: 다음 판까지 3초는 남긴다
+    }
     if (last && last.no === this.handNo) {
       const shown = hs.hole.map((c, i) => (next.includes(i) ? c : null));
       last.hands = last.hands.filter((x) => x.id !== id).concat({ id, name: this.name(id), cards: shown, hand: null, self: true });
@@ -2668,12 +2770,16 @@ class Room {
     this.pushFeed(`🐰 ${p.name}님이 남은 카드를 열었어요 · ${h.rabbit.map(cardTxt).join(' ')}`);
     const last = (this.history || []).slice(-1)[0];
     if (last && last.no === this.handNo) last.rabbit = h.rabbit.slice();
-    // 카드를 볼 시간: 다음 판까지 3초는 남긴다
-    if (this.phase === 'playing' && this.nextHandAt && this.nextHandAt - this.now() < 3000) {
-      this.nextHandAt = this.now() + 3000 * this.pace;
-      this.setTimer('next', 3000 * this.pace, () => this.startHand());
-    }
+    this.holdNext(3000); // 카드를 볼 시간: 다음 판까지 3초는 남긴다
     this.touch();
+  }
+
+  /** 다음 판까지 적어도 ms 만큼은 남긴다 */
+  holdNext(ms) {
+    if (this.phase === 'playing' && this.nextHandAt && this.nextHandAt - this.now() < ms) {
+      this.nextHandAt = this.now() + ms * this.pace;
+      this.setTimer('next', ms * this.pace, () => this.startHand());
+    }
   }
 
   /** 핸드 기록: 판마다 바닥 카드 · 공개된 패 · 칩 변화 · 진행 (모두가 볼 수 있음, 공개 안 된 패는 없음) */
@@ -2684,6 +2790,7 @@ class Room {
     if ((this.history || []).some((x) => x.no === this.handNo)) return; // 이미 넣음 (연출 중에 끝내기)
     // 게임이 끝난 뒤에도 각자 자기 마지막 패를 볼 수 있게 (남에게는 안 보냄)
     this.lastHoles = { no: this.handNo, cards: Object.fromEntries((h.seats || []).filter((s) => Array.isArray(s.hole)).map((s) => [s.id, s.hole.slice()])) };
+    if (r.bounty) this.pushFeed(this.bountyText(r.bounty));
     const pr = this.publicResult(r);
     const hands = Object.entries(pr.hands || {}).map(([id, v]) => ({ id, name: this.name(id), cards: v.hole, hand: v.name, won: r.winners.includes(id) }));
     this.history = this.history || [];
@@ -2696,7 +2803,8 @@ class Room {
       pot: h.totalPot,
       winners: r.winners.map((w) => this.name(w)),
       hands,
-      deltas: this.handPlayers.map((id) => ({ id, name: this.name(id), d: (r.deltas || {})[id] || 0 })),
+      deltas: this.handPlayers.map((id) => ({ id, name: this.name(id), d: ((r.deltas || {})[id] || 0) + this.bountyDelta(r, id) })),
+      bounty: r.bounty ? { name: this.name(r.bounty.id), per: r.bounty.per, total: r.bounty.total } : null,
       lines: this.feed.filter((e) => e.hand === this.handNo).map((e) => e.text).filter(Boolean).slice(-40),
       rabbit: r.type === 'fold' && !h.kind && Array.isArray(h.rabbit) ? h.rabbit.slice() : null,
     });
@@ -2749,6 +2857,7 @@ class Room {
       hands,
       pots: r.potResults.map((p) => ({ amount: p.amount, winners: p.winners, returned: p.eligible.length === 1 })),
       deltas: r.deltas,
+      bounty: r.bounty ? { ...r.bounty, name: this.name(r.bounty.id) } : null, // 27 바운티 (deltas 와 따로)
       rabbit: r.type === 'fold' && this.hand && !this.hand.kind && Array.isArray(this.hand.rabbit) ? this.hand.rabbit : [], // 모두 폴드로 끝나면 남은 카드를 흐리게 바로 펼쳐 보여 준다
       shown: (this.showIds || []).slice(),
     };
