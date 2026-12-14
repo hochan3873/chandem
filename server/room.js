@@ -2360,6 +2360,7 @@ class Room {
     if ((this.settings.game || 'holdem') !== 'holdem') return false;
   
 
+    const seated = this.players.filter((x) => x.id !== p.id && !x.leaving && x.role === 'player');
     return this.practice || seated.length > 0; // 일반 방은 AI 가 한 명이라도 앉아 있어야
   }
   /** AI 패 보기가 지금 켜져 있나 — 연습 방은 처음부터 켬 · 조건이 깨지면 꺼 둠 (친구가 나가도 저절로 다시 켜지지 않게) */
@@ -2413,6 +2414,7 @@ class Room {
         else if (!hs.folded) cards = hs.hole.map((c, i) => (hs.open === i ? c : '??')); // 남의 카드는 뒷면 (세 장 섯다 공개 모드: 공개한 한 장만 앞면)
       }
      
+      const aiPeekSeat = !!(aiPeek && p.isBot && hs && (!cards || cards.includes('??')));
       if (aiPeekSeat) cards = hs.hole;
       return {
         id: p.id,
