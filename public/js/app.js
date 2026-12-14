@@ -3557,6 +3557,7 @@ function foldFly(id) {
       { transform: `translate(${dx * 0.8}px,${dy * 0.8}px) rotate(${spin * 0.8}deg) scale(.85)`, opacity: 0.95, offset: 0.6 },
       { transform: `translate(${dx}px,${dy}px) rotate(${spin}deg) scale(.7)`, opacity: 0 },
     ], { duration: 720, delay: i * 70, easing: 'cubic-bezier(.2,.75,.3,1)', fill: 'both' }).onfinish = () => g.remove();
+    setTimeout(() => g.remove(), 1200 + i * 70); // 움직임이 얼어도 남지 않게
   });
 }
 // 체크: 주먹으로 테이블을 탁탁 (자리 아래 물결 두 번)
@@ -3590,6 +3591,7 @@ function dealerBurn(n) {
   card.style.left = (b.left + b.width / 2) + 'px'; card.style.top = (b.top - 30) + 'px';
   fxLayer().appendChild(card);
   card.animate([{ transform: 'translate(-50%,-50%) rotate(0deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) rotate(0deg)', opacity: 1, offset: 0.2 }, { transform: `translate(calc(-50% + ${b.width / 2 + 10}px), -50%) rotate(25deg) scale(.8)`, opacity: 0 }], { duration: 600, easing: 'ease-in', fill: 'both' }).onfinish = () => card.remove();
+  setTimeout(() => card.remove(), 1100);
   const tag = document.createElement('div');
   tag.className = 'fx-street';
   tag.textContent = { 3: '플랍', 4: '턴', 5: '리버' }[n] || '';
@@ -5685,8 +5687,34 @@ function flyChip(from, to, { delay = 0, dur = 420, cls = '' } = {}) {
   fxLayer().appendChild(c);
   c.animate([{ transform: 'translate(0,0) scale(.9)', opacity: 1 }, { transform: `translate(${to.x - from.x}px,${to.y - from.y}px) scale(.7)`, opacity: 0.95 }],
     { duration: dur, delay, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }).onfinish = () => c.remove();
+  setTimeout(() => c.remove(), delay + dur + 500);
 }
+// 카드 움직임이 멈춰도 카드는 꼭 제자리에 (12/14 「가끔 렉 걸려서 안 보일 때가 있대」)
+//  왜: 날아오기 · 뒤집기는 움직임이 끝나야 카드가 제자리에 보인다 → 아이폰이 버벅이거나 다른 앱에 갔다 와서 움직임이 얼면
+//   카드가 팟 위에 걸린 채 다음 화면까지 그대로였다 · 그래서 끝날 시각이 조금 지나면 움직임을 지우고 원래 자리로 놓는다
+const CARD_FX_MS = { 'card-deal': 420, 'card-flip': 550, 'card-pop': 1400, 'card-flip-slow': 1000, 'card-squeeze': 1300 };
+const CARD_FX_SEL = Object.keys(CARD_FX_MS).map((c) => '.game .' + c).join(', ');
+function landCard(card) {
+  clearTimeout(card._landT); card._landT = 0;
+  if (card._fly) { try { card._fly.cancel(); } catch { /* 이미 끝남 */ } card._fly = null; }
+  card.classList.remove(...Object.keys(CARD_FX_MS));
+  card.style.animation = '';
+}
+function landLater(card, ms) { clearTimeout(card._landT); card._landT = setTimeout(() => landCard(card), ms + 350); }
+function landAllCards() { document.querySelectorAll(CARD_FX_SEL).forEach(landCard); }
+function guardCards() {
+  document.querySelectorAll(CARD_FX_SEL).forEach((card) => {
+    if (card._landT) return;
+    const own = Math.max(...Object.entries(CARD_FX_MS).map(([c, ms]) => (card.classList.contains(c) ? ms : 0)));
+    const seat = card.classList.contains('card-deal') && card.closest('.seat-cards, .seat-mycards'); // 돌리는 순서대로 늦게 출발 (tableMotion 이 정확한 시각으로 다시 맞춤)
+    landLater(card, seat ? 1900 : own + (parseInt(card.style.animationDelay, 10) || 0));
+  });
+}
+// 다른 앱에 갔다 오면: 멈춘 움직임을 이어 하지 않고 카드를 바로 보여 준다
+document.addEventListener('visibilitychange', landAllCards);
+window.addEventListener('pageshow', landAllCards);
 function tableMotion(st, before) {
+  guardCards();
   if (gws.reduceMotion()) return;
   const h = st.hand;
   if (!h || h.game === 'seotda') return;
@@ -5707,8 +5735,10 @@ function tableMotion(st, before) {
     const r = card.getBoundingClientRect();
     const dx = c0.x - (r.left + r.width / 2); const dy = c0.y - (r.top + r.height / 2);
     card.style.animation = 'none';
-    card.animate([{ transform: `translate(${dx}px,${dy}px) rotate(-30deg) scale(.5)`, opacity: 0 }, { opacity: 1, offset: 0.2 }, { transform: getComputedStyle(card).transform === 'none' ? 'none' : getComputedStyle(card).transform, opacity: 1 }],
-      { duration: 420, delay: 60 + (i % 20) * 75, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'both' });
+    const delay = 60 + (i % 20) * 75;
+    card._fly = card.animate([{ transform: `translate(${dx}px,${dy}px) rotate(-30deg) scale(.5)`, opacity: 0 }, { opacity: 1, offset: 0.2 }, { transform: getComputedStyle(card).transform === 'none' ? 'none' : getComputedStyle(card).transform, opacity: 1 }],
+      { duration: 420, delay, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'both' });
+    landLater(card, delay + 420);
   });
   // 딜러 버튼: 판이 바뀌면 이전 자리에서 다음 자리로 미끄러진다
   const btn = table.querySelector('.dealer-btn');
@@ -5816,7 +5846,7 @@ function renderTable(st) {
   if (el && !el._tsRo && window.ResizeObserver) { el._tsRo = new ResizeObserver(fitTableScale); el._tsRo.observe(el); }
   fitTableScale();
   const betsBefore = snapBets();
-  try { renderTableInner(st, el); } finally { requestAnimationFrame(() => tableMotion(st, betsBefore)); }
+  try { renderTableInner(st, el); } finally { guardCards(); requestAnimationFrame(() => tableMotion(st, betsBefore)); }
 }
 // 가로 화면: 넓은 타원 둘레에 고르게 (0번 = 아래 가운데, 시계방향)
 function landPositions(n, rx = 43, ry = 38, cy = 48) {
