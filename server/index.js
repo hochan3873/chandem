@@ -6,7 +6,9 @@ const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
-const { Room, RoomError, sanitizeSettings, makeCode, guestNameCheck, botStack, WON_DAILY, capStartChips, wonRateOf } = require('./room');
+const { Room, RoomError, sanitizeSettings, makeCode, guestNameCheck, botStack, capStartChips, wonRateOf } = require('./room');
+const wonLimit = require('./won-limit'); // 실제 돈 하루 한도 — 사장님 아이디만 정함 (12/14)
+const { isOwnerName } = require('./masters');
 const { createMtt } = require('./mtt');
 const { createAccounts, hashPassword } = require('./accounts');
 const { createSite } = require('./site');
@@ -48,7 +50,9 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   const site = createSite({ acct, file: dataFile ? path.join(path.dirname(dataFile), 'site.json') : null, now });
   // 찬덤 홀덤: 지갑 · 연습 테이블 · 실력 티어 (server/holdem-pro.js)
   const pro = createHoldemPro({ kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) }, now });
-  // 실제 돈 방 하루 상한: 한 아이디가 하루(한국 날짜)에 넣는 돈 3만 원(12/12부터 · 전엔 5만) · 모든 방 합산 (server/won-daily.js)
+  // 실제 돈 방 하루 상한: 한 아이디가 하루(한국 날짜)에 넣는 돈 · 모든 방 합산 (server/won-daily.js)
+  //  금액은 server/won-limit.js — 기본 3만 원(12/12) · 12/14부터 사장님 아이디만 모든 사람 한도와 자기 한도를 정함 (저장소 'wonLimit')
+  wonLimit.init({ get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) });
   const wonDaily = createWonDaily({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // 실제 돈 기록: 앉았다 일어날 때마다 넣은 돈 · 가지고 나간 돈 (아이디별 · server/won-history.js)
   const wonHistory = createWonHistory({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
@@ -711,8 +715,11 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     }));
     r.get('/won-today', wrap(async (req) => {
       const id = await who(req);
-      if (!id.user) return { login: false, cap: WON_DAILY };
+      await wonLimit.ready();
+      if (!id.user) return { login: false, cap: wonLimit.allCap(), allCap: wonLimit.allCap() };
       await wonDaily.ready;
+      const owner = isOwnerName(id.user.username); // 사장님 아이디는 자기가 정한 한도 (서버가 로그인 아이디로만 판단)
+      const cap = wonLimit.capFor(owner);
       // 같은 기기에서 실제 돈 방에 돈을 넣은 다른 아이디와 합쳐서 (사장님 12/12 · 12/13 인터넷 주소 → 기기 · 지금 이 화면을 연 기기 기준, x-gw-dev 머리글)
       const dev = String(req.headers['x-gw-dev'] || '');
       let used = wonDaily.groupUsed(id.user.id, dev);
@@ -725,7 +732,19 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       used = Math.round(used);
       const seated = []; // 아직 칩을 들고 앉아 있는 방 (나가면 돌려 적힘)
       for (const x of rooms.values()) { const c = x.seatedChips ? x.seatedChips(id.user.id) : null; if (c) seated.push(c); }
-      return { login: true, cap: WON_DAILY, used, left: Math.max(0, WON_DAILY - used), seated, shared };
+      return { login: true, cap, used, left: Math.max(0, cap - used), seated, shared, allCap: wonLimit.allCap(), ...(owner ? { limit: wonLimit.view() } : {}) };
+    }));
+    // 하루 한도 바꾸기 — 사장님 아이디만 (12/14 사장님 「마스터 계정은 자기가 한도 정할 수 있게 · 유일하게」 · 모든 사람 한도 + 내 한도)
+    r.post('/won-limit', wrap(async (req) => {
+      const id = await who(req);
+      if (!id.user || !isOwnerName(id.user.username)) throw new Error('이 아이디는 하루 한도를 바꿀 수 없어요');
+      await wonLimit.ready();
+      const b = req.body || {};
+      const before = wonLimit.view();
+      const limit = await wonLimit.set({ all: b.all, mine: b.mine });
+      console.log(`[wonLimit] 모든 사람 ${before.all} → ${limit.all} · 사장님 ${before.mine} → ${limit.mine}`);
+      for (const x of rooms.values()) { if (x.wonPerChip && x.wonPerChip() > 0) { try { broadcast(x); } catch { /* 다음 알림 때 */ } } } // 앉아 있는 실제 돈 방 화면도 새 한도로
+      return { limit, cap: wonLimit.capFor(true), allCap: limit.all };
     }));
     // 상대 메모 · 색깔 표시 (나만 보는 것 · 로그인한 사람만 서버에 저장 · 손님은 그 기기에만)
     r.get('/notes', wrap(async (req) => {
@@ -750,7 +769,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     app.use('/api/langbang/ranking', site.decorateRanking); // 랭킹에 마스터 표시만 덧붙임
     app.use('/api/langbang', acct.langbangRouter(express)); // 랑방 대전: 기록·강화·랭킹
     app.use('/api/site', site.router(express));
-    app.use('/api/admin', createAdmin({ acct, site, rooms, api: { closeRoom, kickPlayer }, won: { wonDaily, wonHistory, wonBound, cap: WON_DAILY } }).router(express));
+    app.use('/api/admin', createAdmin({ acct, site, rooms, api: { closeRoom, kickPlayer }, won: { wonDaily, wonHistory, wonBound, cap: (u) => wonLimit.capFor(isOwnerName(u && u.username)) } }).router(express));
     rankings = createRankings({ acct, rooms, now });
     app.use('/api/rank', rankings.router(express)); // 게임별 등급·순위·선수 카드
     // 강성구 키우기(다른 주소의 사이트): 출입증(sgt)으로 진행 상황 저장·불러오기 — 그 사이트만 부를 수 있게(CORS)
@@ -987,8 +1006,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       if (user) payload.name = user.nickname;
       else if (!(payload.code === undefined && payload.bots !== undefined)) { try { guestNameCheck(payload.name); } catch (e) { return fail(ack, e); } } // 손님은 진짜 닉네임 (AI 연습 제외)
       try {
-        const settings = capStartChips(sanitizeSettings(payload.settings || {})); // 실제 돈 방: 시작 칩 3만 원어치까지
-        if (!user && wonRateOf(settings) > 0) throw new RoomError(`실제 돈 방은 하루 ${WON_DAILY.toLocaleString()}원 한도 때문에 로그인해야 만들 수 있어요 · 로그인한 뒤 다시 만들어 주세요`);
+        const settings = capStartChips(sanitizeSettings(payload.settings || {})); // 실제 돈 방: 시작 칩 하루 한도(모든 사람 한도)어치까지
+        if (!user && wonRateOf(settings) > 0) throw new RoomError(`실제 돈 방은 하루 ${wonLimit.allCap().toLocaleString()}원 한도 때문에 로그인해야 만들 수 있어요 · 로그인한 뒤 다시 만들어 주세요`);
         const ip = checkCreate(socket, false, user);
         let code;
         do { code = makeCode(); } while (rooms.has(code));

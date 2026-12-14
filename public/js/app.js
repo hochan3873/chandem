@@ -2501,13 +2501,52 @@ function seatBubble(id, text) {
 
 // ── 손님에게 로그인 권하기 (막지 않음 · 닫으면 이 방에서는 안 뜸) ──
 /** 대기실: 실제 돈 방이면 내 하루 한도를 보여 준다 */
-// 오늘 실제 돈 한도 (한 아이디 하루 3만 원 · 모든 방 합계 · 12/12 5만 → 3만) — 게임월드 첫 화면 · 홀덤 내 정보. 로그인한 사람만 보임
+// 오늘 실제 돈 한도 (한 아이디 하루 · 모든 방 합계 · 기본 3만 원 · 12/14부터 사장님 아이디만 정함) — 게임월드 첫 화면 · 홀덤 내 정보. 로그인한 사람만 보임
 /** 하루 한도(순손실) 한 줄: 쓴 돈이 마이너스면 '딴 돈' 으로 */
 function wonNetText(used, cap) {
   if (used < 0) return `오늘 딴 돈 ${fmt(-used)}원만큼 한도가 늘었어요 (오늘만 · 밤 12시에 다시 ${fmt(cap)}원)`;
   return `하루 ${fmt(cap)}원 중 ${fmt(used)}원 사용`;
 }
-const WON_NET_HELP = '넣은 돈(시작 금액 · 리바인 · 칩 추가)에서 가지고 나간 칩을 뺀 금액이에요. 딴 돈을 가지고 나가면(방을 나가거나 게임이 끝나면) 그만큼 다시 넣을 수 있어요 — 하루에 3만 원 넘게 잃지만 않게. 테이블에 있는 칩은 나갈 때 셈해요. 딴 돈으로 늘어난 한도는 그날만이에요 — 밤 12시가 되면 누구나 다시 3만 원에서 시작해요.';
+const WON_NET_HELP = '넣은 돈(시작 금액 · 리바인 · 칩 추가)에서 가지고 나간 칩을 뺀 금액이에요. 딴 돈을 가지고 나가면(방을 나가거나 게임이 끝나면) 그만큼 다시 넣을 수 있어요 — 하루 한도보다 많이 잃지만 않게. 테이블에 있는 칩은 나갈 때 셈해요. 딴 돈으로 늘어난 한도는 그날만이에요 — 밤 12시가 되면 누구나 다시 하루 한도에서 시작해요.';
+/** 모든 사람의 하루 한도 (원) — 서버가 /won-today 로 알려 줌 (사장님이 바꿀 수 있음 · 기본 3만 원) */
+function wonAllCap() { return S.wonAll || 30000; }
+/** 이 방에서 내 하루 한도 (원) — 방이 알려 준 값, 없으면 모든 사람 한도 */
+function wonMyCap(me) { return (me && me.won && me.won.dailyCap) || wonAllCap(); }
+/** 30000 → '3만 원' · 25000 → '2만 5천 원' · 5000 → '5천 원' */
+function wonKo(v) {
+  const n = Math.round(Number(v) || 0);
+  const man = Math.floor(n / 10000), chun = (n % 10000) / 1000;
+  if (n >= 1000 && n % 1000 === 0) return `${man ? `${fmt(man)}만` : ''}${man && chun ? ' ' : ''}${chun ? `${chun}천` : ''} 원`;
+  return `${fmt(n)}원`;
+}
+/** 사장님 아이디만: 하루 한도 정하기 칸 (서버가 limit 를 보낸 사람만 보임 · 저장도 서버가 아이디로 다시 확인) */
+function wonOwnerHTML(d) {
+  const L = d && d.limit;
+  if (!L) return '';
+  return `<div class="won-owner">
+    <h3>한도 정하기 <small class="muted">(사장님 아이디만 보여요)</small></h3>
+    <label class="field"><span>내 하루 한도 (원)</span><input class="input" type="number" inputmode="numeric" name="wonMine" min="${L.min}" max="${L.max}" step="1000" value="${L.mine}"></label>
+    <label class="field"><span>모든 사람 하루 한도 (원)</span><input class="input" type="number" inputmode="numeric" name="wonAll" min="${L.min}" max="${L.max}" step="1000" value="${L.all}"></label>
+    <p class="muted small">천 원 단위 · ${wonKo(L.min)} ~ ${wonKo(L.max)} · 저장하면 바로 적용돼요 · 모든 사람 한도는 방 만들 때 1인 금액 · 시작 칩의 최대이기도 해요 (기본 ${wonKo(L.def)})</p>
+    <div class="row center"><button type="button" class="btn btn-gold" data-won-save>저장</button></div>
+  </div>`;
+}
+function bindWonOwner(body, d) {
+  const b = body && body.querySelector('[data-won-save]');
+  if (!b) return;
+  b.onclick = async () => {
+    const mine = Number(body.querySelector('[name="wonMine"]').value);
+    const all = Number(body.querySelector('[name="wonAll"]').value);
+    b.disabled = true;
+    const r = await hApi('/won-limit', { all, mine });
+    b.disabled = false;
+    if (!r || !r.ok) { toast((r && r.message) || '저장하지 못했어요', 'warn'); return; }
+    S.wonAll = r.allCap;
+    toast(`저장했어요 · 내 한도 ${wonKo(r.limit.mine)} · 모든 사람 ${wonKo(r.limit.all)}`, 'ok');
+    closeModal();
+    loadWonToday('hl-won-home', 'hl-won', 'hub-won');
+  };
+}
 /** 같은 기기(폰 · 컴퓨터)의 다른 아이디와 하루 한도를 같이 쓸 때 보여 주는 말 (서버가 shared 로 알려 줌) */
 const WON_SHARED_HELP = '이 폰(컴퓨터)에서 실제 돈 방을 친 다른 아이디와 하루 한도를 같이 써요. 아이디가 여러 개여도 한 기기에서는 한도가 하나예요.';
 const wonSharedHTML = (on) => (on ? `<p class="small won-shared">👥 ${WON_SHARED_HELP}</p>` : '');
@@ -2545,7 +2584,8 @@ function openWonToday(d) {
     ${wonSharedHTML(d.shared)}
     <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(d.cap)}원'이에요. ${WON_NET_HELP} (실제 돈 일반 게임과 실제 돈 토너먼트 참가비를 합쳐서 셈해요 · 게임머니 방·연습은 한도 없음)</p>
     ${wonHistBtnHTML()}
-  </div>`);
+    ${wonOwnerHTML(d)}
+  </div>`, (body) => bindWonOwner(body, d));
 }
 /** 오늘 한도 + 기록 버튼 줄을 칸 여러 개에 한 번에 (data-mini 칸은 짧게) */
 async function loadWonToday(...ids) {
@@ -2553,6 +2593,7 @@ async function loadWonToday(...ids) {
   if (!boxes.length) return;
   if (!S.auth) { boxes.forEach((x) => { x.innerHTML = ''; }); return; } // 로그인 정보(S.user)는 늦게 올 수 있어 열쇠만 보고 묻는다 · 열쇠가 틀리면 서버가 login:false
   const d = await hApi('/won-today', null);
+  if (d && d.ok && d.allCap) S.wonAll = d.allCap; // 모든 사람 한도 (방 만들기 금액 · 시작 칩 최대)
   for (const id of ids) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -3993,11 +4034,11 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
       <label class="seg-opt"><input type="radio" name="mode" value="tournament" ${s.mode === 'tournament' ? 'checked' : ''}><span>토너먼트<small>블라인드 상승·탈락·순위</small></span></label>
     </div>
     <label class="field money-won-only"><span><span class="cash-only">1인 금액</span><span class="tourney-only">참가비 <small class="muted">(1인 · 시작 칩 = 참가비 · 다시 참가도 같은 금액)</small></span></span>
-      <select class="input" name="buyWon">${[[1000, '1천 원'], [3000, '3천 원'], [5000, '5천 원'], [10000, '1만 원'], [20000, '2만 원'], [30000, '3만 원']].map(([v, t]) => `<option value="${v}" ${Math.min(30000, Number(s.buyWon || 10000)) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <select class="input" name="buyWon">${(() => { const all = wonAllCap(); const vs = [1000, 3000, 5000, 10000, 20000, 30000, 50000, 100000, 200000, 300000, 500000, 1000000].filter((v) => v <= all); if (!vs.includes(all)) vs.push(all); const pick = Math.min(all, Number(s.buyWon || 10000)); if (!vs.includes(pick)) { vs.push(pick); vs.sort((a, b) => a - b); } return vs.map((v) => `<option value="${v}" ${pick === v ? 'selected' : ''}>${wonKo(v)}</option>`).join(''); })()}</select></label>
     <label class="field money-chips-only"><span>시작 칩 <small class="muted">(1인)</small></span><input class="input" type="number" inputmode="numeric" name="startChips" min="100" value="${s.startChips}"></label>
     <label class="field tourney-won-only"><span>상금 나누기 <small class="muted">(모인 참가비를 순위대로 · 100원 단위, 남는 돈은 1등)</small></span>
       <select class="input" name="payout">${PAYOUTS.map(([v, t]) => `<option value="${v}" ${(s.payout || '60/30/10') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-    <p class="muted tiny money-won-only"><span class="cash-only">칩 1개 = 1원 · 리바인은 1번에 1원~2만 원 중 각자 선택 · 한 사람이 넣는 돈은 시작 금액·리바인·칩 추가 합쳐 최대 3만 원 · 블라인드는 금액에 맞춰 자동 · </span>${S.auth ? '' : '<b>실제 돈 방은 로그인해야 앉을 수 있어요</b> · '}하루 한도: 로그인한 아이디마다 <b>일반 게임과 토너먼트를 합쳐 하루 3만 원</b>까지 잃을 수 있어요 (딴 돈을 가지고 나가면 그날은 그만큼 더 열려요 · 내일 0시에 누구나 3만 원으로 새로 시작)</p>
+    <p class="muted tiny money-won-only"><span class="cash-only">칩 1개 = 1원 · 리바인은 1번에 1원~2만 원 중 각자 선택 · 한 사람이 넣는 돈은 시작 금액·리바인·칩 추가 합쳐 최대 ${wonKo(wonAllCap())} · 블라인드는 금액에 맞춰 자동 · </span>${S.auth ? '' : '<b>실제 돈 방은 로그인해야 앉을 수 있어요</b> · '}하루 한도: 로그인한 아이디마다 <b>일반 게임과 토너먼트를 합쳐 하루 ${wonKo(wonAllCap())}</b>까지 잃을 수 있어요 (딴 돈을 가지고 나가면 그날은 그만큼 더 열려요 · 내일 0시에 누구나 ${wonKo(wonAllCap())}으로 새로 시작)</p>
   </fieldset>
   <fieldset class="fieldset chips-only tourney-only">
     <legend>토너먼트 설정</legend>
@@ -4168,7 +4209,7 @@ function readSettings(form) {
   const num = (k) => Number(fd.get(k));
   // 섯다는 스몰 블라인드가 없다: 기본 판돈(삥) = 빅 블라인드 칸
   if ((fd.get('game') || form.dataset.game) === 'seotda') fd.set('sb', fd.get('bb'));
-  // 실제 돈: 일반 게임 · 토너먼트 둘 다 (오목은 빼요) — 하루 3만 원 한도는 둘을 합쳐서
+  // 실제 돈: 일반 게임 · 토너먼트 둘 다 (오목은 빼요) — 하루 한도는 둘을 합쳐서
   const won = fd.get('money') === 'won' && (fd.get('game') || form.dataset.game) !== 'omok';
   return {
     money: won ? 'won' : 'chips', buyWon: num('buyWon') || 10000, payout: String(fd.get('payout') || '60/30/10'),
@@ -4201,7 +4242,7 @@ function wonRateOf(s) {
 function validateSettings(s) {
   if (!(s.startChips >= 100)) return '시작 칩은 100 이상이어야 해요';
   const rate = wonRateOf(s);
-  if (rate > 0 && s.startChips * rate > 30000 + 1e-6) return `시작 칩은 하루 한도(3만 원) 때문에 ${fmt(Math.floor(30000 / rate + 1e-9))}개까지예요`;
+  if (rate > 0 && s.startChips * rate > wonAllCap() + 1e-6) return `시작 칩은 하루 한도(${wonKo(wonAllCap())}) 때문에 ${fmt(Math.floor(wonAllCap() / rate + 1e-9))}개까지예요`;
   if (!(s.sb >= 1) || !(s.bb >= 1)) return '블라인드는 1 이상이어야 해요';
   if (s.sb > s.bb) return '스몰 블라인드는 빅 블라인드보다 클 수 없어요';
   if (s.bb > s.startChips) return '빅 블라인드는 시작 칩보다 클 수 없어요';
@@ -4485,7 +4526,7 @@ function settingsSummaryHTML(s) {
     <li><span>인원</span><b>${s.minPlayers}~${s.maxPlayers}명</b></li>
     <li><span>턴 제한</span><b>${s.turnSeconds}초</b></li>
     <li><span>${tour ? '다시 참가' : '리바인'}</span><b>${tour ? (s.reentryLevels > 0 && s.rebuyMax === 0 ? `없음 (노리바인) · 늦은 참가는 레벨 ${s.reentryLevels}까지` : s.reentryLevels > 0 ? `레벨 ${s.reentryLevels}까지 · 1인 ${s.rebuyMax >= 99 ? '제한 없음' : `최대 ${s.rebuyMax}번`}${won ? ` · 1번에 참가비 ${fmt(s.startChips)}원` : ''}` : '없음') : s.rebuyEnabled ? `${won ? `1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 선택` : fmt(s.rebuyAmount)} · 최대 ${s.rebuyMax}번${won ? ' · 1인 합계 최대 3만 원' : ''}` : '없음'}</b></li>
-    ${won ? '<li><span>하루 한도</span><b>아이디마다 일반 게임과 토너먼트를 합쳐 하루 3만 원까지 잃을 수 있어요</b></li>' : ''}
+    ${won ? `<li><span>하루 한도</span><b>아이디마다 일반 게임과 토너먼트를 합쳐 하루 ${wonKo(wonAllCap())}까지 잃을 수 있어요</b></li>` : ''}
     ${s.mode !== 'tournament' && s.game !== 'omok' && s.rebuyEnabled ? `<li><span>칩 추가</span><b>리바인 횟수 안에서 언제든 · 한 번에 ${fmt(s.rebuyFlex ? s.rebuyHi : s.rebuyAmount)}까지</b></li>` : ''}
     ${s.game !== 'omok' ? `<li><span>결과 보는 시간</span><b>${s.resultSeconds || 10}초</b></li>` : ''}
     <li><span>게임</span><b>${GAME_NAMES[s.game || 'holdem']}${s.game === 'seotda' ? ` (${s.cards === 3 ? `세 장 · ${s.sdOpen === 'one' ? '한 장 공개' : '공개 없음'}` : '두 장'})` : ''}</b></li>
@@ -4659,7 +4700,7 @@ async function doRebuy(amount) {
 function openAddonModal(st) {
   const me = st.me;
   const s = st.room.settings;
-  if (!me || !me.canAddon) { toast(!s.rebuyEnabled ? '이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요' : me && me.capLeft === 0 ? '더 넣을 수 없어요 — 한 방에서 1인 최대 3만 원, 한 아이디는 하루에 모든 방 합쳐 3만 원까지예요 (내일 0시에 다시 열려요)' : me && me.rebuys >= s.rebuyMax ? `리바인 ${s.rebuyMax}번을 다 썼어요` : me && me.stack === 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요', 'info'); return; }
+  if (!me || !me.canAddon) { toast(!s.rebuyEnabled ? '이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요' : me && me.capLeft === 0 ? `더 넣을 수 없어요 — 한 아이디는 하루에 모든 방 합쳐 ${wonKo(wonMyCap(me))}까지예요 (내일 0시에 다시 열려요)` : me && me.rebuys >= s.rebuyMax ? `리바인 ${s.rebuyMax}번을 다 썼어요` : me && me.stack === 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요', 'info'); return; }
   const hi = me.addonLeft;
   const per = Math.max(1, me.addonPer || hi);
   const left = s.rebuyMax - me.rebuys;
@@ -4680,7 +4721,7 @@ function openAddonModal(st) {
     <p class="small center" id="ad-use"></p>
     <input type="range" id="ad-r" min="${Math.min(Math.max(step, lo), hi)}" max="${hi}" step="${step}" value="${start}">
     <div class="rp-quick">${quick.map((v) => `<button type="button" class="btn btn-sm btn-outline" data-ad="${v}">${label(v)}</button>`).join('')}</div>
-    <p class="muted tiny">${s.money === 'won' ? `실제 돈 방은 리바인·칩 추가를 합쳐 <b>한 번에 최대 ${fmt(Math.min(per, 20000))}원</b> (몰아 사기·겹쳐 신청 없음) · 한 사람 합계 3만 원 · 아이디당 하루 3만 원. 진행 중인 판이 끝나면 칩에 더해지고, 그다음에 또 살 수 있어요` : `리바인 1번 = 최대 ${fmt(per)}. 남은 횟수 안이면 <b>여러 번치를 한 번에</b> 추가할 수 있어요. 진행 중인 판이 끝나면 칩에 더해지고, 정산표에서 내 바이인에 더해져요${me.pendingAdd ? ' · 대기 중인 금액에 합쳐져요' : ''}`}</p>
+    <p class="muted tiny">${s.money === 'won' ? `실제 돈 방은 리바인·칩 추가를 합쳐 <b>한 번에 최대 ${fmt(Math.min(per, 20000))}원</b> (몰아 사기·겹쳐 신청 없음) · 아이디당 하루 ${wonKo(wonMyCap(me))} (모든 방 합계). 진행 중인 판이 끝나면 칩에 더해지고, 그다음에 또 살 수 있어요` : `리바인 1번 = 최대 ${fmt(per)}. 남은 횟수 안이면 <b>여러 번치를 한 번에</b> 추가할 수 있어요. 진행 중인 판이 끝나면 칩에 더해지고, 정산표에서 내 바이인에 더해져요${me.pendingAdd ? ' · 대기 중인 금액에 합쳐져요' : ''}`}</p>
     <button class="btn btn-gold btn-lg" id="ad-go" type="button">칩 추가 신청</button></div>`, (b) => {
     const r = b.querySelector('#ad-r'); const v = b.querySelector('#ad-v'); const u = b.querySelector('#ad-use');
     const set = (x) => { r.value = x; const n = Number(r.value); v.textContent = fmt(n); const k = usesOf(n); u.innerHTML = `리바인 <b>${k}번</b> 사용${left >= 99 ? '' : ` · 남는 리바인 ${left - k}번`}${n % per && k > 1 ? ` <span class="muted tiny">(${fmt(per * k)}까지 같은 횟수)</span>` : ''}`; };
@@ -4708,7 +4749,7 @@ function openRebuyPick(st, then, label) { // then: 관전석에서 '리바인하
   const left = won ? 1 : realLeft; // 실제 돈 방은 몰아 사기 없이 1번에 1원~2만 원
   const flex = s.rebuyFlex;
   const per = flex ? s.rebuyHi : s.rebuyAmount;
-  const cap = me && me.capLeft != null ? me.capLeft : Infinity; // 한 사람 합계 3만 원 상한까지 남은 만큼
+  const cap = me && me.capLeft != null ? me.capLeft : Infinity; // 하루 한도까지 남은 만큼
   const hi = Math.max(1, Math.min(per * Math.min(left, 99), cap));
   const lo0 = flex ? s.rebuyLo : s.rebuyAmount;
   const bbStep = Math.max(1, s.bb || 1);
@@ -4720,7 +4761,7 @@ function openRebuyPick(st, then, label) { // then: 관전석에서 '리바인하
   const quick = [...new Set(won ? [5000, 10000, 20000, hi] : [...(flex ? [lo] : []), ...mult.map((k) => per * k)])].filter((v) => v >= lo && v <= hi).slice(0, 5);
   const usesOf = (v) => Math.max(1, Math.ceil(v / per));
   openModal('리바인 금액', `<div class="rebuy-pick">
-    <p class="muted small">${won ? `리바인 1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 중 골라요 · 한 사람이 넣는 돈은 합계 최대 3만 원 (하루에 모든 방 합쳐서도 3만 원)` : `리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요`}</p>
+    <p class="muted small">${won ? `리바인 1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 중 골라요 · 한 아이디가 넣는 돈은 하루에 모든 방 합쳐 최대 ${wonKo(wonMyCap(me))}` : `리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요`}</p>
     <div class="rp-amt"><b id="rp-v">${fmt(start)}</b> ${unit}</div>
     <p class="small center" id="rp-use"></p>
     <input type="range" id="rp-r" min="${lo}" max="${hi}" step="${step}" value="${start}">
@@ -5376,7 +5417,7 @@ function openCapModal() {
   const st = S.state;
   const w = st && st.me && st.me.won;
   if (!w || w.dayLeft == null) {
-    openModal('실제 돈 방', `<div class="cap-box"><p>실제 돈 방은 <b>로그인한 사람만</b> 앉을 수 있어요. (한 아이디당 하루 ${fmt(30000)}원 한도를 지키려고요)</p><p class="muted small">로그인하면 바로 빈자리에 앉을 수 있어요. 그 전엔 관전만 돼요.</p>
+    openModal('실제 돈 방', `<div class="cap-box"><p>실제 돈 방은 <b>로그인한 사람만</b> 앉을 수 있어요. (한 아이디당 하루 ${fmt(wonAllCap())}원 한도를 지키려고요)</p><p class="muted small">로그인하면 바로 빈자리에 앉을 수 있어요. 그 전엔 관전만 돼요.</p>
       ${S.user ? '' : '<div class="row center"><button class="btn btn-gold" data-nudge="login">로그인</button><button class="btn btn-outline" data-nudge="quick">바로 시작</button></div>'}</div>`);
     return;
   }

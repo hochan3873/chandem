@@ -6,6 +6,7 @@ const { noteKey } = require('./player-notes');
 const { SeotdaHand, bestPair } = require('./games/seotda');
 const { OmokGame, omokAI } = require('./games/omok');
 const { isOwnerName } = require('./masters');
+const wonLimit = require('./won-limit'); // 실제 돈 하루 한도 (사장님만 정함 · 12/14)
 
 class RoomError extends Error {}
 
@@ -68,10 +69,9 @@ const BLIND_VOTE_MS = 60 * 1000;
 const FINAL_HANDS = 3;                // 방장이 게임 끝내기를 누르면 이만큼 더 하고 자동 정산      // 블라인드 변경 투표: 이 시간 안에 모두 동의해야 바뀜
 
 // 실제 돈 상한: 한 방에서 한 사람이 넣을 수 있는 돈(시작 금액 + 리바인 + 칩 추가) 합계, 원 방 리바인 1번 금액
-const WON_CAP = 30000; // 사장님 12/12: 하루 한도와 같이 5만 → 3만
+// 한 사람 상한(WON_CAP) · 하루 한도(WON_DAILY)는 12/14부터 won-limit.js 에서 읽음 (사장님이 정함 · 기본 3만 원)
 const WON_REBUY = 20000;
 const WON_ONE_MSG = '실제 돈 방은 리바인·칩 추가를 합쳐 한 번에 2만 원까지예요 · 신청한 칩이 다음 판에 들어간 뒤에 더 살 수 있어요';
-const WON_DAILY = 30000; // (12/12 사장님: 5만 → 3만) 한 아이디가 하루(한국 날짜)에 잃을 수 있는 돈(넣은 돈 − 가지고 나간 칩) · 방을 바꿔도 이어짐
 // 실제 돈 토너먼트 상금 나누기: 순위별 % (사람이 모자라면 남는 몫은 1등에게)
 const PAYOUTS = { '100': [100], '70/30': [70, 30], '60/30/10': [60, 30, 10], '50/30/20': [50, 30, 20] };
 const payoutOk = (v) => typeof v === 'string' && Object.prototype.hasOwnProperty.call(PAYOUTS, v);
@@ -105,9 +105,9 @@ function wonRateOf(s) {
 function capStartChips(s) {
   const rate = s.mode === 'tournament' ? 0 : wonRateOf(s);
   if (rate > 0) {
-    const maxStart = Math.floor(WON_CAP / rate + 1e-9);
+    const maxStart = Math.floor(wonLimit.allCap() / rate + 1e-9);
     if (s.startChips > maxStart) s.startChips = maxStart;
-    if (s.bb > s.startChips) throw new RoomError(`시작 칩이 하루 한도(${WON_CAP.toLocaleString()}원) 때문에 ${s.startChips.toLocaleString()}개로 줄었는데, 빅 블라인드가 그보다 커요 · 블라인드를 낮춰 주세요`);
+    if (s.bb > s.startChips) throw new RoomError(`시작 칩이 하루 한도(${wonLimit.allCap().toLocaleString()}원) 때문에 ${s.startChips.toLocaleString()}개로 줄었는데, 빅 블라인드가 그보다 커요 · 블라인드를 낮춰 주세요`);
   }
   return s;
 }
@@ -117,7 +117,7 @@ function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
   s.startChips = Math.min(10000000, Math.max(100, int(src.startChips, base.startChips)));
   // 돈 방식: 'chips' 게임머니(칩으로만) · 'won' 실제 금액(모두 같은 금액, 칩 1개 = 1원, 리바인도 같은 금액, 정산표에 원)
   s.money = src.money === undefined ? (base.money || 'chips') : src.money === 'won' ? 'won' : 'chips';
-  s.buyWon = Math.min(WON_CAP, Math.max(1000, int(src.buyWon, base.buyWon || 10000)));
+  s.buyWon = Math.min(wonLimit.allCap(), Math.max(1000, int(src.buyWon, base.buyWon || 10000)));
   if (s.money === 'won') s.startChips = s.buyWon;
   s.sb = Math.max(1, int(src.sb, base.sb));
   s.bb = Math.max(s.sb, int(src.bb, base.bb));
@@ -861,8 +861,8 @@ class Room {
       if (!this.buyInFor(p)) {
         p.role = 'spectator'; p.seat = null; p.ready = false;
         this.pushFeed(this.isTournament
-          ? `${p.name}님은 오늘 남은 한도가 참가비(${this.feeWon().toLocaleString()}원)보다 적어서 관전으로 옮겼어요 (일반 게임·토너먼트 합쳐 하루 ${WON_DAILY.toLocaleString()}원)`
-          : `${p.name}님은 오늘 한도(하루 순손실 ${WON_DAILY.toLocaleString()}원)를 다 써서 관전으로 옮겼어요`);
+          ? `${p.name}님은 오늘 남은 한도가 참가비(${this.feeWon().toLocaleString()}원)보다 적어서 관전으로 옮겼어요 (일반 게임·토너먼트 합쳐${p.ownerOk ? '서 셈해요' : ` 하루 ${wonLimit.allCap().toLocaleString()}원`})`
+          : `${p.name}님은 오늘 한도${p.ownerOk ? '' : `(하루 순손실 ${wonLimit.allCap().toLocaleString()}원)`}를 다 써서 관전으로 옮겼어요`);
       }
     }
     const why = this.startCheck();
@@ -1150,8 +1150,8 @@ class Room {
           if (all) {
             p.rebuys = Math.max(0, (p.rebuys || 0) - (p[uk] || 1)); p[uk] = 0;
             this.pushFeed(this.isTournament
-              ? `${p.name}님 오늘 남은 한도가 참가비(${this.feeWon().toLocaleString()}원)보다 적어서 다시 참가가 취소됐어요 (일반 게임·토너먼트 합쳐 하루 ${WON_DAILY.toLocaleString()}원)`
-              : `${p.name}님 오늘 하루 상한(${WON_DAILY.toLocaleString()}원)을 다 써서 ${label}이 취소됐어요`);
+              ? `${p.name}님 오늘 남은 한도가 참가비(${this.feeWon().toLocaleString()}원)보다 적어서 다시 참가가 취소됐어요 (일반 게임·토너먼트 합쳐${p.ownerOk ? '서 셈해요' : ` 하루 ${wonLimit.allCap().toLocaleString()}원`})`
+              : `${p.name}님 오늘 하루 상한${p.ownerOk ? '' : `(${wonLimit.allCap().toLocaleString()}원)`}을 다 써서 ${label}이 취소됐어요`);
           }
           p[k] = all ? 0 : Math.max(0, dayLeft);
         }
@@ -1833,7 +1833,7 @@ class Room {
   /** 실제 돈 토너먼트: 오늘 남은 한도가 참가비보다 적을 때 안내 */
   feeMsg(p) {
     const left = Math.max(0, Math.floor(Math.min(this.capLeft(p), this.dailyLeft(p)) * this.wonPerChip()));
-    return `오늘 남은 한도(${left.toLocaleString()}원)가 참가비(${this.feeWon().toLocaleString()}원)보다 적어서 참가할 수 없어요 · 하루 한도는 일반 게임과 토너먼트를 합쳐 ${WON_DAILY.toLocaleString()}원 (내일 0시에 새로 시작 · 관전은 돼요)${this.shareNote(p)}`;
+    return `오늘 남은 한도(${left.toLocaleString()}원)가 참가비(${this.feeWon().toLocaleString()}원)보다 적어서 참가할 수 없어요 · 하루 한도는 일반 게임과 토너먼트를 합쳐 ${this.dayCap(p).toLocaleString()}원 (내일 0시에 새로 시작 · 관전은 돼요)${this.shareNote(p)}`;
   }
   /** 상한까지 더 넣을 수 있는 칩 (상한 없는 방은 Infinity) */
   capLeft(p) {
@@ -1843,7 +1843,7 @@ class Room {
     const used = (p.totalBuyIn || 0) + pend;
     // 로그인한 사람은 하루 한도(모든 방 합계 5만)만 본다 — 하루 안에선 방 상한과 같고, 날이 바뀌면 같은 방에서도 새 하루 한도로 이어서 할 수 있게
     //  (방 합계를 날짜 없이 세면, 어제부터 열린 방에선 오늘 한도가 남아도 리바인이 안 됐음 · 사장님 12/08)
-    const roomLeft = this.dailyOn(p) ? Infinity : Math.floor(WON_CAP / r + 1e-9) - used;
+    const roomLeft = this.dailyOn(p) ? Infinity : Math.floor(wonLimit.allCap() / r + 1e-9) - used;
     return Math.max(0, Math.min(roomLeft, this.dailyLeft(p) - pend));
   }
   /** 이 사람은 하루 장부로 한도를 세나 (로그인 + 장부 있음) */
@@ -1861,8 +1861,10 @@ class Room {
   dailyLeft(p) {
     const r = this.wonPerChip();
     if (!r || !p || p.isBot || !p.userId || !this.daily) return Infinity;
-    return Math.max(0, Math.floor((WON_DAILY - this.dayUsedOf(p)) / r + 1e-9));
+    return Math.max(0, Math.floor((this.dayCap(p) - this.dayUsedOf(p)) / r + 1e-9));
   }
+  /** 이 사람의 하루 한도 (원) — 사장님 아이디는 사장님이 정한 자기 한도 · 다른 사람은 모두 한도 (12/14) */
+  dayCap(p) { return wonLimit.capFor(!!(p && p.ownerOk)); }
   /** 오늘 이 아이디가 쓴 한도 (원, 순손실) — 같은 기기(폰 · 컴퓨터의 같은 브라우저)에서 실제 돈 방에 돈을 넣은 다른 아이디와 합쳐서 (사장님 12/12 · 12/13 IP → 기기) */
   dayUsedOf(p) {
     if (!this.daily || !p || !p.userId) return 0;
@@ -1928,22 +1930,23 @@ class Room {
     return { code: this.code, game: this.settings.game || 'holdem', chips: Math.max(0, p.stack || 0), won: Math.round(Math.max(0, p.stack || 0) * this.wonPerChip()), in: Math.round(inn * this.wonPerChip()) };
   }
   capMsg(p) {
-    if (p && this.dailyLeft(p) - (p.pendingRebuy || 0) - (p.pendingAdd || 0) <= 0) return `오늘은 한 아이디당 ${WON_DAILY.toLocaleString()}원까지만 잃을 수 있어요 (모든 방 합계 · 딴 칩을 가지고 나가면 그날은 그만큼 다시 열려요 · 내일 0시에 새로 시작)${this.shareNote(p)}`;
-    return `한 사람당 최대 ${WON_CAP.toLocaleString()}원까지만 넣을 수 있어요 (시작 금액 + 리바인 + 칩 추가)`;
+    if (p && this.dailyLeft(p) - (p.pendingRebuy || 0) - (p.pendingAdd || 0) <= 0) return `오늘은 이 아이디로 ${this.dayCap(p).toLocaleString()}원까지만 잃을 수 있어요 (모든 방 합계 · 딴 칩을 가지고 나가면 그날은 그만큼 다시 열려요 · 내일 0시에 새로 시작)${this.shareNote(p)}`;
+    return `한 사람당 최대 ${wonLimit.allCap().toLocaleString()}원까지만 넣을 수 있어요 (시작 금액 + 리바인 + 칩 추가)`;
   }
   /** 하루 상한이 걸리는 방(친구 방 일반 게임 전부)은 로그인한 사람만 앉는다 — 손님은 하루 상한에 안 걸리므로 */
   needLogin() { return this.wonPerChip() > 0; }
-  loginMsg() { return `실제 돈 방은 로그인해야 앉을 수 있어요 (하루 ${WON_DAILY.toLocaleString()}원 한도 때문에) · 로그인하면 바로 앉을 수 있어요 (손님은 관전만)`; }
+  loginMsg() { return `실제 돈 방은 로그인해야 앉을 수 있어요 (하루 ${wonLimit.allCap().toLocaleString()}원 한도 때문에) · 로그인하면 바로 앉을 수 있어요 (손님은 관전만)`; }
   /** 화면에 보여 줄 실제 돈 한도 (원) — 상한 없는 방이면 null */
   wonInfo(p) {
     const r = this.wonPerChip();
     if (!r || !p || p.isBot) return null;
     const pend = (p.pendingRebuy || 0) + (p.pendingAdd || 0);
     const roomUsed = Math.round(((p.totalBuyIn || 0) + pend) * r);
-    const out = { roomCap: WON_CAP, roomUsed, roomLeft: Math.max(0, WON_CAP - roomUsed), dailyCap: WON_DAILY, login: !!p.userId };
+    const cap = wonLimit.allCap(); const dcap = this.dayCap(p);
+    const out = { roomCap: cap, roomUsed, roomLeft: Math.max(0, cap - roomUsed), dailyCap: dcap, login: !!p.userId };
     if (p.userId) {
       const dayUsed = Math.round(this.dayUsedOf(p) + pend * r);
-      Object.assign(out, { dayUsed, dayLeft: Math.max(0, WON_DAILY - dayUsed), shared: this.dayShared(p) }); // dayUsed 는 순손실이라 딴 돈을 가지고 나가면 마이너스도 됨 (그날만 · 0시에 0으로)
+      Object.assign(out, { dayUsed, dayLeft: Math.max(0, dcap - dayUsed), shared: this.dayShared(p) }); // dayUsed 는 순손실이라 딴 돈을 가지고 나가면 마이너스도 됨 (그날만 · 0시에 0으로)
       if (this.dailyOn(p)) Object.assign(out, { roomCap: null, roomLeft: out.dayLeft }); // 로그인한 사람은 하루 한도만 (방 따로 상한 없음)
     }
     return out;
@@ -1981,7 +1984,7 @@ class Room {
     const max = Math.min(s.startChips, this.dailyLeft(p));
     return { min: lo, max: max >= lo ? max : 0, want: p.buyWant > 0 ? p.buyWant : null, now: this.buyInFor(p), start: s.startChips, open: this.phase !== 'playing' || !((p.totalBuyIn || 0) > 0), unit: s.money === 'won' ? '원' : '칩' };
   }
-  dailyMsg(p) { return `오늘은 이 아이디로 잃을 수 있는 돈(하루 ${WON_DAILY.toLocaleString()}원)을 다 써서 앉을 수 없어요 · 다른 방에서 칩을 가지고 나가면 그만큼 열려요 · 내일 0시에 새로 시작 (관전은 돼요)${this.shareNote(p)}`; }
+  dailyMsg(p) { return `오늘은 이 아이디로 잃을 수 있는 돈(하루 ${this.dayCap(p).toLocaleString()}원)을 다 써서 앉을 수 없어요 · 다른 방에서 칩을 가지고 나가면 그만큼 열려요 · 내일 0시에 새로 시작 (관전은 돼요)${this.shareNote(p)}`; }
 
   // ── 리바인 ──────────────────────────────────────────
   canRebuy(p) {
@@ -2816,4 +2819,4 @@ class Room {
   }
 }
 
-module.exports = { WON_DAILY, wonRateOf, capStartChips, botStack, guestNameCheck, levelBlinds, cleanPhoto, EMOTES, Room, RoomError, sanitizeSettings, DEFAULT_SETTINGS, makeCode, cleanName };
+module.exports = { wonRateOf, capStartChips, botStack, guestNameCheck, levelBlinds, cleanPhoto, EMOTES, Room, RoomError, sanitizeSettings, DEFAULT_SETTINGS, makeCode, cleanName };
