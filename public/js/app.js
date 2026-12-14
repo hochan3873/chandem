@@ -592,12 +592,14 @@ fitAppHeight();
 //  설치 정보는 설치할 때 폰에 새겨진다 — 바꾸면 크롬이 앱을 켤 때(하루 한 번) 살펴보고 충전 중 · 와이파이일 때 고쳐 깐다 (바로는 다시 설치)
 //  'portrait-primary' = 똑바로 세운 세로 하나(거꾸로도 안 돌아감) · 'landscape' = 가로(어느 쪽으로 눕혀도 바로 보이게)
 //  아이폰은 웹 앱이 방향을 정할 수 없어서(폰 설정대로) 건드리지 않음 · 브라우저 탭은 폰 설정대로
+// 가로는 홀덤을 치는 동안만 (대기실 · 홈 · 섯다 · 오목은 세로)
+function landRoom() { return S.view === 'room' && !!S.state && S.state.room.phase !== 'lobby' && gameOf(S.state) === 'holdem'; }
+function wantDir() { return S.landLock && landRoom() ? 'landscape' : 'portrait-primary'; }
 function applyOrient(force) {
   if (!isStandalone() || !IS_ANDROID) return Promise.resolve(false);
   const so = screen.orientation;
-  if (!so || !so.lock) return Promise.resolve(false);
-  if (S.view !== 'room') S.landPick = false; // 게임방을 나오면 다시 세로
-  const want = S.landPick ? 'landscape' : 'portrait-primary';
+  if (!so || !so.lock || S.plBusy) return Promise.resolve(false); // 고정을 거는 중엔 끼어들지 않음 (나중 잠금이 앞 잠금을 취소시킴)
+  const want = wantDir(); // 게임방을 나오면 다시 세로
   if (!force && S.orientLock === want) return Promise.resolve(true);
   S.orientLock = want;
   try { return so.lock(want).then(() => true, () => false); } catch { return Promise.resolve(false); }
@@ -612,16 +614,18 @@ document.addEventListener('fullscreenchange', () => setTimeout(() => applyOrient
 //   조금만 기울여도 가로 ↔ 세로가 왔다 갔다 · 가로로 돌아간 채 가로 · 세로 버튼을 눌러도 「폰을 세로로 세워 주세요」만 떴다
 //  웹페이지는 전체 화면일 때만 방향을 잠글 수 있어서(안드로이드 크롬 · 삼성 인터넷 · 위 applyOrient 주석) → 켜면 전체 화면으로 바꾸고 세로로 잠근다
 //  전체 화면이 풀리면(뒤로 가기 · 다른 앱 다녀오기) 다음에 화면을 누를 때 다시 건다 (전체 화면은 누름이 있어야만 켜짐)
-//  게임방에서 가로 · 세로 버튼을 누르면 그 방에서만 가로 (S.landPick) · 방을 나오면 다시 세로 · 전체 화면 끄기를 누르면 세로 고정도 꺼짐
+//  12/14 j: 게임방 위 방향 버튼 → 「화면 방향」 창에서 세로로 고정 · 가로로 고정(S.landLock · 홀덤 치는 동안만) · 고정 안 함 · 전체 화면 끄기를 누르면 고정도 꺼짐
 //  아이폰 · 잠금이 안 되는 브라우저(카톡 안 등)는 폰에서 직접 고정하는 법을 안내 · PC 는 안 보임
 S.portLock = LS.get('chandem:portLock', false) === true;
+S.landLock = !S.portLock && LS.get('chandem:landLock', false) === true;
+const dirLocked = () => S.portLock || S.landLock; // 세로든 가로든 고정 중
+function saveDirLock(dir) { S.portLock = dir === 'port'; S.landLock = dir === 'land'; LS.set('chandem:portLock', S.portLock); LS.set('chandem:landLock', S.landLock); }
 const canPortLock = () => !IS_PC && !IS_IOS && !!(screen.orientation && screen.orientation.lock) && !!document.documentElement.requestFullscreen;
 // 브라우저가 대답을 안 하고 붙잡고 있으면(앱 안 화면 등) 2.5초 뒤 실패로 친다 — 스위치가 켜진 채 멈춰 있지 않게
 const plWithin = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 2500))]);
 async function portLockApply() {
-  if (!S.portLock || !canPortLock() || S.plBusy) return false;
-  if (S.view !== 'room') S.landPick = false;
-  const want = S.landPick ? 'landscape' : 'portrait-primary';
+  if (!dirLocked() || !canPortLock() || S.plBusy) return false;
+  const want = wantDir();
   S.plBusy = true;
   try {
     if (!document.fullscreenElement) await plWithin(document.documentElement.requestFullscreen({ navigationUI: 'hide' }));
@@ -631,23 +635,23 @@ async function portLockApply() {
   } catch { return false; } finally { S.plBusy = false; }
 }
 function refreshOrientUI() { if (S.view === 'room' && S.state && document.getElementById('g-top')) renderTop(S.state); }
-async function setPortLock(on) {
-  if (on && !canPortLock()) { openPortLockHelp(); return false; }
-  S.portLock = !!on; LS.set('chandem:portLock', S.portLock);
-  if (on) {
-    S.fsOn = false; // 가로 보기로 켠 전체 화면도 이제 세로 고정이 쥔다 (방을 나와도 안 풀림)
+const setPortLock = (on) => setDirLock(on ? 'port' : '');
+// dir: 'port' 세로로 고정 · 'land' 가로로 고정 · '' 고정 안 함
+async function setDirLock(dir) {
+  if (dir && !canPortLock()) { openPortLockHelp(); return false; }
+  saveDirLock(dir);
+  if (dir) {
     if (!(await portLockApply())) {
-      S.portLock = false; LS.set('chandem:portLock', false);
+      saveDirLock('');
       if (document.fullscreenElement && !S.userFs) document.exitFullscreen().catch(() => {});
       refreshOrientUI(); openPortLockHelp(); return false;
     }
-    toast('화면을 세로로 고정했어요 · 설정에서 끌 수 있어요', 'ok');
+    toast(dir === 'land' ? '화면을 가로로 고정했어요 · 홀덤을 치는 동안만 가로예요' : '화면을 세로로 고정했어요 · 설정에서 끌 수 있어요', 'ok');
   } else {
-    S.landPick = false;
     try { screen.orientation.unlock(); } catch {}
     if (document.fullscreenElement && !S.userFs) document.exitFullscreen().catch(() => {});
     setTimeout(() => applyOrient(true), 400);
-    toast('세로 고정을 껐어요 · 폰 설정대로 돌아가요', 'info');
+    toast(isStandalone() ? '화면 고정을 풀었어요' : '화면 고정을 풀었어요 · 폰 설정대로 움직여요', 'info');
   }
   refreshOrientUI();
   return true;
@@ -657,19 +661,36 @@ function openPortLockHelp() {
     <ol class="install-steps small">${IS_IOS
       ? '<li>화면 <b>오른쪽 위 모서리</b>를 아래로 쓸어내려 <b>제어 센터</b>를 열어요 <small class="muted">(홈 버튼 있는 아이폰은 아래에서 위로)</small></li><li><b>자물쇠 버튼</b>(화살표가 둘러싼 자물쇠)을 눌러 켜요</li>'
       : '<li>화면 <b>맨 위</b>를 아래로 쓸어내려 <b>빠른 설정</b>을 열어요</li><li><b>「자동 회전」</b>을 눌러 꺼요</li>'}</ol>
-    ${IS_IOS ? '' : '<p class="muted tiny">크롬이나 삼성 인터넷으로 열면 찬덤의 「세로 고정」 버튼 하나로 고정돼요.</p>'}
+    ${IS_IOS ? '<p class="muted small">가로로 넓게 보려면 자물쇠를 끄고 폰을 눕히면 돼요.</p>' : '<p class="muted tiny">크롬이나 삼성 인터넷으로 열면 찬덤의 「세로 고정」 버튼 하나로 고정돼요.</p>'}
     <button class="btn btn-gold grow" type="button" data-close style="width:100%;margin-top:6px">알겠어요</button>`);
+}
+// 게임방 위 방향 버튼 (폰): 세로로 고정 · 가로로 고정 · 고정 안 함 (12/14 j 사장님 「애들이 세로고정 안되는 게 있다고 고정버튼좀」)
+function openOrientModal() {
+  if (!canPortLock()) { openPortLockHelp(); return; }
+  const cur = S.portLock ? 'port' : S.landLock ? 'land' : '';
+  const opt = (k, ico, t, sub) => `<button type="button" class="dir-opt${cur === k ? ' on' : ''}" data-dir="${k}" aria-pressed="${cur === k}">${ico}<span><b>${t}</b><small>${sub}</small></span>${cur === k && k ? `<i class="dir-lock" aria-hidden="true">${TI.lock}</i>` : ''}</button>`;
+  openModal('화면 방향', `<div class="dir-list">
+    ${opt('port', TI.phoneV, '세로로 고정', '폰을 기울여도 안 돌아가요')}
+    ${opt('land', TI.phoneH, '가로로 고정', '홀덤 칠 때 넓게 봐요')}
+    ${opt('', TI.rotate, '고정 안 함', isStandalone() ? '평소대로 움직여요' : '폰 설정대로 움직여요')}
+    </div><p class="muted small">고정하면 전체 화면으로 바뀌어요.</p>`, (b) => {
+    b.querySelectorAll('[data-dir]').forEach((x) => {
+      x.onclick = () => { const d = x.dataset.dir; closeModal(); sound.play('tap'); if (d || cur) setDirLock(d); };
+    });
+  });
 }
 // 켜 둔 채 전체 화면이 풀렸으면 다음 누름에 다시 건다 (버튼 · 메뉴 칸 · 스위치는 제 일을 하게 빼 둠)
 document.addEventListener('click', (e) => {
-  if (!S.portLock || document.fullscreenElement || !canPortLock()) return;
+  if (!dirLocked() || document.fullscreenElement || !canPortLock()) return;
+  if (S.landLock && !landRoom()) return; // 가로 고정은 홀덤 판에 들어가서 처음 누를 때 건다
   if (e.target && e.target.closest && e.target.closest('[data-nolock], [data-m], .switch, .set-row, input, textarea, select, a[href]')) return;
   portLockApply();
 });
 // 다른 길(전체 화면 버튼 등)로 전체 화면이 켜져도 켜 둔 방향으로 잠근다
 document.addEventListener('fullscreenchange', () => {
-  if (!S.portLock || !document.fullscreenElement || !canPortLock()) return;
-  setTimeout(() => { if (document.fullscreenElement) screen.orientation.lock(S.landPick ? 'landscape' : 'portrait-primary').catch(() => {}); }, 120);
+  if (!dirLocked() || !document.fullscreenElement || !canPortLock()) return;
+  // 고정을 거는 중이면 건너뜀: 폰이 도는 사이(0.12초 뒤) 또 잠그면 브라우저가 앞 잠금을 취소해서 「안 돼요」 안내가 뜨고 고정이 풀렸다 (12/14 j)
+  setTimeout(() => { if (document.fullscreenElement && !S.plBusy) screen.orientation.lock(wantDir()).catch(() => {}); }, 120);
 });
 // 아이폰 사파리·카카오톡 안 브라우저: 아래 도구 막대가 화면을 덮을 수 있어서 '실제로 보이는 높이'로 게임 화면을 맞춘다
 function fitVisibleHeight() {
@@ -3641,8 +3662,8 @@ function render() {
   const vkey = S.view === 'room' ? 'room:' + (S.state ? S.state.room.phase : '-') : S.view;
   if (vkey !== S.lastVKey) { const first = !S.lastVKey || S.lastVKey === 'boot'; S.lastVKey = vkey; if (!first || vkey !== 'home') animateIn(S.view === 'room'); }
   if (S.view !== 'room') S.gameMounted = false;
-  if (S.view !== 'room' && S.fsOn) { S.fsOn = false; if (document.fullscreenElement && !S.portLock) document.exitFullscreen().catch(() => {}); setTimeout(() => applyOrient(true), 400); }
-  if (S.view !== 'room' && S.landPick && S.portLock) { S.landPick = false; portLockApply(); } // 세로 고정: 방을 나오면 다시 세로 (전체 화면은 그대로)
+  if (S.view !== 'room' && S.fsOn) { S.fsOn = false; if (document.fullscreenElement && !dirLocked()) document.exitFullscreen().catch(() => {}); setTimeout(() => applyOrient(true), 400); }
+  if (S.landLock && document.fullscreenElement && S.orientLock !== wantDir()) portLockApply(); // 가로 고정: 홀덤 판이 열리면 가로 · 방을 나오면 다시 세로 (전체 화면은 그대로)
   applyOrient(); // 설치한 앱: 게임방을 나오면 다시 세로로 (바뀔 때만 잠금)
   document.body.dataset.theme = S.view === 'room' && S.state ? gameOf(S.state) : S.view === 'home' || S.view === 'admin' ? 'hub' : (S.game || 'holdem');
   document.body.classList.toggle('in-room', S.view === 'room');
@@ -5059,7 +5080,7 @@ function openSoundModal() {
       </section>
       ${!S.state || gameOf(S.state) === 'holdem' ? `<section class="set-group"><h3>홀덤 베팅</h3>
       ${betSizesHTML()}
-      <label class="switch"><input type="checkbox" id="snd-hk" ${S.hotkeys ? 'checked' : ''}><span>PC 단축키 · 마우스 휠 <small class="muted">(F 폴드 · D 콜 · S 레이즈 · QWER 금액 버튼 · 휠로 금액 조절)</small></span></label>
+      <label class="switch"><input type="checkbox" id="snd-hk" ${S.hotkeys ? 'checked' : ''}><span>PC 단축키 · 마우스 휠 <small class="muted">(F 폴드 · D 콜 · S 레이즈 · QWER 금액 버튼 · 휠로 금액 조절 · 남의 차례엔 F · D로 미리 고르기)</small></span></label>
       </section>` : ''}
       <p class="muted small">휴대폰 무음 모드에서는 소리가 나지 않을 수 있어요.</p>
     </div>`, (body) => {
@@ -5177,48 +5198,32 @@ function releaseActH() {
   const a = document.getElementById('g-actions');
   if (a) { a.style.minHeight = ''; if (a.parentElement) a.parentElement.style.minHeight = ''; }
 }
-// 가로/세로 바꾸기: ① 방향만 바로 잠가 본다 (이미 전체 화면일 때만 됨 — 안드로이드 크롬은 전체 화면에서만 잠금을 받아 줌)
-// ② 안 되면(설치한 앱도 평소엔 여기로 옴) 전체 화면으로 바꾼 뒤 잠근다 — 크롬이 '전체 화면 종료하려면…' 알림을 띄우지만 확실히 돌아간다
+// 가로/세로 바꾸기 — 폰: 「화면 방향」 창 · PC(폰의 「PC 화면으로 보기」도): ① 방향만 바로 잠가 본다 ② 안 되면 전체 화면으로 바꾼 뒤 잠근다
 // 세로로 돌아갈 땐 전체 화면을 풀어 원래대로
 async function toggleOrient() {
+  if (!IS_PC) { openOrientModal(); return; }
   const wantLand = !isLand();
   const so = screen.orientation;
-  // 세로 고정이 켜져 있으면: 전체 화면은 그대로 두고 이 방에서만 가로 ↔ 다시 세로 (12/14)
-  if (S.portLock && canPortLock()) {
-    S.landPick = wantLand;
-    if (await portLockApply()) return;
-    S.landPick = false;
-  }
-  // 설치한 앱(안드로이드)은 앱이 방향을 쥐고 있다 — 고른 방향을 기억해 두고 잠근다 (게임방을 나오면 다시 세로 · applyOrient)
-  const appLock = !!(isStandalone() && IS_ANDROID && so && so.lock);
-  if (appLock) S.landPick = wantLand;
   if (!wantLand && document.fullscreenElement) {
-    if (!appLock) { try { so.unlock(); } catch {} }
+    try { so.unlock(); } catch {}
     document.exitFullscreen().catch(() => {});
     S.fsOn = false;
-    if (appLock) applyOrient(true);
-    setTimeout(() => applyOrient(true), 400);
     return;
   }
-  if (appLock && await applyOrient(true)) return;
-  // 폰이 저절로 가로로 돌아가 있을 때(자동 회전) 누르면 → 세로 고정을 켠다 (12/14: 전엔 「폰을 세로로 세워 주세요」만 떴음)
-  if (!wantLand && !document.fullscreenElement && !S.portLock && canPortLock()) { await setPortLock(true); return; }
   const dir = wantLand ? 'landscape' : 'portrait';
   if (so && so.lock) {
-    try { await so.lock(dir); S.fsOn = true; if (appLock) S.orientLock = dir; return; } catch {}
+    try { await so.lock(dir); S.fsOn = true; return; } catch {}
     const root = document.documentElement;
     if (wantLand && root.requestFullscreen) {
       try {
         await root.requestFullscreen({ navigationUI: 'hide' });
         await so.lock(dir);
         S.fsOn = true;
-        if (appLock) S.orientLock = dir;
         return;
       } catch { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
     }
   }
-  if (appLock) { S.landPick = false; applyOrient(true); }
-  toast(wantLand ? (IS_IOS ? '아이폰은 제어 센터에서 세로 고정을 끄고 폰을 가로로 돌려 주세요' : '폰을 가로로 돌려 주세요 (자동 회전 켜기)') : '폰을 세로로 세워 주세요', 'info');
+  toast(wantLand ? '폰을 가로로 돌려 주세요 (자동 회전 켜기)' : '폰을 세로로 세워 주세요', 'info');
 }
 
 function renderGame() {
@@ -5273,6 +5278,8 @@ const TI = {
   door: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8"/><path d="M11 12h10M18 9l3 3-3 3"/></svg>',
   crown: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17.5L3 7.5l5 4 4-6.5 4 6.5 5-4-1 10z"/><path d="M5 20.5h14"/></svg>',
   phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
+  phoneV: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/></svg>',
+  phoneH: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2"/></svg>',
   smile: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.2a4.6 4.6 0 0 0 7 0"/><path d="M9 9.6v.8M15 9.6v.8"/></svg>',
   palette: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.5-1.8-.4-1.2.3-2.2 1.6-2.2h1.9a3.5 3.5 0 0 0 3.5-3.5c0-5.2-3.8-9.5-8.5-9.5z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/></svg>',
 };
@@ -5282,8 +5289,8 @@ const fsEl = () => document.fullscreenElement || document.webkitFullscreenElemen
 const canFullscreen = () => !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen) && !(IS_IOS && /iPhone|iPod/i.test(UA));
 async function toggleFullscreen() {
   if (fsEl()) {
-    // 세로 고정은 전체 화면이어야 걸려서, 전체 화면을 끄면 세로 고정도 같이 끈다 (12/14)
-    if (S.portLock) { S.portLock = false; LS.set('chandem:portLock', false); S.landPick = false; toast('전체 화면을 끄면서 세로 고정도 껐어요', 'info'); }
+    // 방향 고정은 전체 화면이어야 걸려서, 전체 화면을 끄면 고정도 같이 푼다 (12/14)
+    if (dirLocked()) { saveDirLock(''); toast('전체 화면을 끄면서 화면 고정도 풀었어요', 'info'); }
     try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch {} S.userFs = false; setTimeout(() => { if (S.state) renderTop(S.state); }, 300); return; }
   if (isStandalone() && IS_IOS) { toast('이미 앱으로 열려 있어서 전체 화면이에요', 'info'); return; }
   if (!canFullscreen()) { openFullscreenHelp(); return; }
@@ -5320,7 +5327,7 @@ function renderTop(st) {
       ${finishBtnHTML(st)}
       <div class="tb-mid">${mid}${capPillHTML(st) || specBtn ? `<div class="tb-pills">${capPillHTML(st)}${specBtn}</div>` : ''}</div>
       <button class="tb-ico" id="log-btn" aria-label="기록 · 칩 장부">${TI.list}</button>
-      <button class="tb-ico" id="orient-btn" data-nolock aria-label="${S.portLock ? '가로 세로 바꾸기 (세로 고정 켜짐)' : '가로 세로 바꾸기'}">${TI.rotate}${S.portLock ? `<i class="tb-lockb" aria-hidden="true">${TI.lock}</i>` : ''}</button>
+      <button class="tb-ico" id="orient-btn" data-nolock aria-label="${S.portLock ? '화면 방향 (세로로 고정됨)' : S.landLock ? '화면 방향 (가로로 고정됨)' : '화면 방향'}">${TI.rotate}${dirLocked() ? `<i class="tb-lockb" aria-hidden="true">${TI.lock}</i>` : ''}</button>
       ${isStandalone() && IS_IOS ? '' : `<button class="tb-ico" id="fs-btn" data-nolock aria-label="${fsEl() ? '전체 화면 끄기' : '전체 화면'}">${fsEl() ? TI.unfull : TI.full}</button>`}
       <button class="tb-ico" id="sound-btn" aria-label="설정">${setIcoHTML()}</button>`;
     bindCommon();
@@ -6316,6 +6323,7 @@ function renderMe(st) {
   syncChatFab();
 }
 
+const kb = (k) => `<i class="kb" aria-hidden="true">${k}</i>`; // PC 단축키 글자 (단축키 켜고 마우스 쓰는 화면에서만 보임)
 function renderActions(st) {
   const el = document.getElementById('g-actions');
   const h = st.hand;
@@ -6325,7 +6333,7 @@ function renderActions(st) {
   S.actionSig = sig;
   // 버튼 판이 바뀐 직후(내 차례가 옴·판이 끝남 등) 0.4초는 안 눌리게 — 바뀌기 직전에 누르던 손가락이 새 버튼(폴드 등)을 누르는 실수 방지
   const actMode = !h || h.finished ? 'end' : h.phase ? 'phase:' + h.phase.kind : la ? 'act' : 'wait';
-  if (actMode !== S.actMode) { const prev = S.actMode; S.actMode = actMode; if (prev) armActGuard(el); }
+  if (actMode !== S.actMode) { const prev = S.actMode; S.actMode = actMode; if (prev) armActGuard(el); S.turnAt = prev === 'wait' && actMode === 'act' ? performance.now() : 0; }
   { const g = el.closest('.game'); if (g) { g.classList.toggle('act-mine', actMode === 'act' && gameOf(st) === 'holdem'); g.classList.toggle('no-hand', !h && gameOf(st) === 'holdem'); } } // 홀덤 세로: 내 차례엔 아래 도구 줄을 숨기고 그 자리를 버튼이 씀 · 판이 없으면(참가자 기다림) 아래 칸을 글 높이만큼만
 
   if (!h || h.finished) {
@@ -6351,7 +6359,7 @@ function renderActions(st) {
     if (!canPre || (S.pre && S.pre.hand !== h.no)) S.pre = null;
     el.innerHTML = `<div class="wait-line"><b>${esc(turnName)}</b>님 차례예요 · <span data-deadline-text>남은 시간 -</span>${hurryBtnHTML(st, h)}</div>
       <div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div>
-      ${canPre ? `<div class="pre-row"><button class="pre-btn ${S.pre && S.pre.kind === 'cf' ? 'on' : ''}" data-pre="cf">체크 / 폴드</button><button class="pre-btn ${S.pre && S.pre.kind === 'cc' ? 'on' : ''}" data-pre="cc">체크 / 콜</button></div>` : ''}`;
+      ${canPre ? `<div class="pre-row"><button class="pre-btn ${S.pre && S.pre.kind === 'cf' ? 'on' : ''}" data-pre="cf" aria-keyshortcuts="F">${kb('F')}체크 / 폴드</button><button class="pre-btn ${S.pre && S.pre.kind === 'cc' ? 'on' : ''}" data-pre="cc" aria-keyshortcuts="D">${kb('D')}체크 / 콜</button></div>` : ''}`;
     el.querySelectorAll('[data-pre]').forEach((b) => {
       b.onclick = () => { sound.play('tap'); const k = b.dataset.pre; S.pre = S.pre && S.pre.kind === k ? null : { kind: k, hand: h.no, bet: h.currentBet }; S.actionSig = ''; renderActions(S.state); };
     });
@@ -6493,7 +6501,6 @@ function renderHoldemActions(el, st, la, o) {
     const p = BS.parseBetSize(t) || { allin: true, label: '올인' };
     return [p.label, p.allin ? la.maxTo : nice(BS.potBetTo(p.f, { canBet: la.canBet, totalPot: h.totalPot, currentBet: h.currentBet, potAfterCall }))];
   }) : [];
-  const kb = (k) => `<i class="kb" aria-hidden="true">${k}</i>`; // PC 단축키 글자 (단축키 켜고 마우스 쓰는 화면에서만 보임)
   const od = oddsFor(st, la); // 연습 테이블: 이길 확률 + 들어갈지 말지
   el.innerHTML = `${awayNote}
     <div class="act2">
@@ -6646,9 +6653,12 @@ async function doAct(action) {
 
 // ── 홀덤 PC 단축키 · 마우스 휠 (12/12 a · 혁희 님 요청) ──
 //  F 폴드 · D 콜(체크) · S 레이즈(올인이면 두 번 눌러 확정 그대로) · Q W E R 첫째~넷째 금액 버튼
-//  내 차례 홀덤 버튼이 떠 있을 때만 · 글 쓰는 칸에 있거나 창이 열려 있으면 안 씀 · 한글 자판이어도 같은 자리 키
+//  남의 차례엔 F 체크/폴드 · D 체크/콜 미리 고르기 (같은 키를 다시 누르면 취소 · 12/14 j 혁희 님 요청)
+//  글 쓰는 칸에 있거나 창이 열려 있으면 안 씀 · 한글 자판이어도 같은 자리 키
 const HK_ACT = { KeyF: '.ab-fold', KeyD: '.ab-call', KeyS: '#raise-go' };
 const HK_SIZE = { KeyQ: 0, KeyW: 1, KeyE: 2, KeyR: 3 };
+const HK_PRE = { KeyF: 'cf', KeyD: 'cc' };
+const PRE_LATE_MS = 500; // 미리 누르려던 F 가 내 차례로 막 바뀐 뒤에 들어와도 「체크 / 폴드」로 (공짜로 볼 수 있는데 폴드되지 않게)
 function typingIn(t) {
   if (!t || !t.tagName) return false;
   if (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true;
@@ -6658,7 +6668,23 @@ document.addEventListener('keydown', (e) => {
   if (!S.hotkeys || e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target) || $modal.children.length) return;
   if (!(e.code in HK_ACT) && !(e.code in HK_SIZE)) return;
   const box = document.querySelector('#g-actions .act2');
-  if (!box) return;
+  if (!box) { // 남의 차례: 미리 고르기
+    const pb = e.code in HK_PRE && document.querySelector(`#g-actions [data-pre="${HK_PRE[e.code]}"]`);
+    if (!pb) return;
+    e.preventDefault();
+    // 버튼 판이 막 바뀐 직후(0.4초)와 미리 고른 게 처리되는 중엔 안 받음 · 누름 막이는 마우스용이라 거치지 않고 바로 부른다
+    if (e.repeat || pb.disabled || S.actMode !== 'wait' || (S.actGuard && performance.now() < S.actGuard.until)) return;
+    pb.onclick();
+    return;
+  }
+  const la = S.state && S.state.hand && S.state.hand.legal;
+  if (e.code === 'KeyF' && la && S.turnAt && performance.now() - S.turnAt < PRE_LATE_MS) {
+    e.preventDefault();
+    if (e.repeat) return;
+    S.turnAt = 0;
+    doAct({ type: la.canCheck ? 'check' : 'fold' });
+    return;
+  }
   const b = e.code in HK_ACT ? box.querySelector(HK_ACT[e.code]) : box.querySelectorAll('[data-size]')[HK_SIZE[e.code]];
   if (!b) return;
   e.preventDefault();
@@ -6884,7 +6910,7 @@ function openMenuModal() {
   }
   const view = [
     isStandalone() && IS_IOS ? '' : tile('fullscreen', fsEl() ? 'unfull' : 'full', fsEl() ? '전체 화면 끄기' : '전체 화면'),
-    g === 'holdem' ? tile('orient', 'rotate', '가로 · 세로') : '',
+    g === 'holdem' ? tile('orient', 'rotate', IS_PC ? '가로 · 세로' : '화면 방향') : '',
     IS_PC ? '' : tile('portlock', 'lock', S.portLock ? '세로 고정 끄기' : '세로 고정', IS_IOS ? '하는 법' : S.portLock ? '지금 켜 둠' : '흔들림 막기', S.portLock ? 'gold' : ''),
     tile('sound', 'setgear', '설정', '소리 · 화면'),
     tile('emote', 'smile', S.emoteOff ? '표정 켜기' : '표정 끄기', S.emoteOff ? '지금 꺼 둠' : '남의 표정 안 보기'),

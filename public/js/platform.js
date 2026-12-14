@@ -213,7 +213,7 @@ export function openSettings() {
       ${sw('st-odds', !C.S.oddsOff, '이길 확률 · 추천 보기', 'AI하고만 치는 연습 방에서 떠요 · 친구랑 칠 땐 안 떠요')}
       ${sw('st-bb', C.S.bbView, '칩 숫자를 BB로 보기', '칩 · 베팅 · 팟을 빅블라인드 몇 배로 보여 줘요')}
       ${C.betSizesHTML()}
-      ${sw('st-hk', C.S.hotkeys, 'PC 단축키 · 마우스 휠', 'F 폴드 · D 콜 · S 레이즈 · QWER 금액 버튼 · 휠로 금액 조절')}
+      ${sw('st-hk', C.S.hotkeys, 'PC 단축키 · 마우스 휠', 'F 폴드 · D 콜 · S 레이즈 · QWER 금액 버튼 · 휠로 금액 조절 · 남의 차례엔 F · D로 미리 고르기')}
     </section>
     <section class="set-group"><h3>계정</h3>
       ${loggedIn() ? `<button class="set-link" id="st-acct"><span>계정 관리</span><small>${esc(C.S.user.nickname)} · 닉네임·비밀번호·탈퇴</small><i>›</i></button>`

@@ -82,3 +82,27 @@ test('화면: 버튼은 설정값으로 · 단축키 F D S Q W E R · 휠', () =
   const sw = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
   assert.ok(sw.includes("'/js/betsize.js'"), '앱 설치본에도 새 파일');
 });
+
+// 12/14 j: 남의 차례엔 F 체크/폴드 · D 체크/콜 미리 고르기 (PC)
+test('화면: 남의 차례 미리 누르기도 F · D · 막 내 차례가 된 F 는 체크 되면 체크', () => {
+  assert.ok(APP.includes("const HK_PRE = { KeyF: 'cf', KeyD: 'cc' };"));
+  assert.ok(/data-pre="cf" aria-keyshortcuts="F">\$\{kb\('F'\)\}체크 \/ 폴드/.test(APP), 'F 글자');
+  assert.ok(/data-pre="cc" aria-keyshortcuts="D">\$\{kb\('D'\)\}체크 \/ 콜/.test(APP), 'D 글자');
+  const key = APP.slice(APP.indexOf('const HK_PRE ='), APP.indexOf("document.addEventListener('wheel'"));
+  assert.ok(key.indexOf('!S.hotkeys') < key.indexOf('HK_PRE[e.code]'), '단축키를 끄면 같이 꺼짐');
+  assert.ok(key.includes("e.repeat || pb.disabled || S.actMode !== 'wait'"), '꾹 눌러도 한 번 · 남의 차례에만');
+  assert.ok(key.includes("performance.now() - S.turnAt < PRE_LATE_MS"));
+  assert.ok(key.includes("doAct({ type: la.canCheck ? 'check' : 'fold' })"), '공짜로 볼 수 있으면 폴드 안 함');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'style.css'), 'utf8');
+  assert.ok(css.includes('.act2 .kb, .pre-btn .kb { display: none; }'), '휴대폰엔 자판 글자 없음');
+  assert.ok(css.includes('body.hk-on .pre-btn .kb'));
+});
+
+// 12/14 j: 게임방 위 방향 버튼 → 「화면 방향」 창 (폰)
+test('화면: 방향 버튼은 세로로 고정 · 가로로 고정 · 고정 안 함 창', () => {
+  for (const t of ["opt('port', TI.phoneV, '세로로 고정'", "opt('land', TI.phoneH, '가로로 고정'", "opt('', TI.rotate, '고정 안 함'"]) assert.ok(APP.includes(t), t);
+  assert.ok(/async function toggleOrient\(\) \{\s*if \(!IS_PC\) \{ openOrientModal\(\); return; \}/.test(APP), '폰은 창 · PC 는 전처럼');
+  assert.ok(APP.includes("LS.set('chandem:portLock', S.portLock); LS.set('chandem:landLock', S.landLock);"), '고른 것을 폰이 기억');
+  assert.ok(APP.includes("return S.landLock && landRoom() ? 'landscape' : 'portrait-primary';"), '가로는 홀덤 치는 동안만');
+  assert.ok(!APP.includes('landPick'), '예전 방식은 없앰');
+});
