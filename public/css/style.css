@@ -3249,7 +3249,15 @@ body.in-room[data-theme="holdem"] .game[data-orient="land"] .table { bottom: max
 .act2 .kb { display: none; }
 @media (hover: hover) and (pointer: fine) {
   body.hk-on .act2 .ab, body.hk-on .act2 .sz { position: relative; }
-  body.hk-on .act2 .kb { display: block; position: absolute; top: 4px; left: 6px; font: 800 .62rem/1 ui-monospace, Consolas, monospace; font-style: normal; opacity: .6; pointer-events: none; }
+  /* 흰 자판 모양 글자 — 버튼 색이 달라도 바로 보이게 */
+  body.hk-on .act2 .kb {
+    display: flex; align-items: center; justify-content: center; position: absolute; top: 8px; left: 8px; box-sizing: border-box;
+    min-width: 34px; height: 34px; padding: 0 6px; border-radius: 8px; border: 1px solid #b9b2a4; border-bottom-width: 4px;
+    background: #fffdf6; color: #1c1410; font: 900 1.25rem/1 Pretendard, system-ui, sans-serif; text-shadow: none; box-shadow: 0 2px 5px rgba(0, 0, 0, .45); pointer-events: none;
+  }
+  /* 금액 버튼은 작아서 위 모서리에 걸친다 */
+  body.hk-on .act2 .act2-sizes { margin-top: 18px; overflow: visible; }
+  body.hk-on .act2 .sz .kb { top: -19px; left: -4px; min-width: 25px; height: 25px; padding: 0 4px; border-radius: 6px; border-bottom-width: 3px; font-size: .95rem; }
 }
 
 .seat-cards.lens { position: relative; }
