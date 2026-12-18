@@ -17,6 +17,9 @@ const bot = require('./bot');
 const BASE = 10000;          // 기본금 (처음 지갑 · 하루 충전 금액)
 const REFILLS_PER_DAY = 3;   // 기본금 아래로 떨어졌을 때 하루 충전 횟수
 const KV_KEY = 'holdem:pro';
+// 다시보기(최대 500개)는 따로 저장 — 프로필 묶음과 같이 두면 한 판마다 통째로(1MB 넘게) 다시 보내야 해서 (12/18 Render 전송량)
+//  예전 서버가 holdem:pro 안에 같이 넣어 둔 다시보기도 읽어서 합친다 (처음 한 번 옮겨 저장)
+const RKEY = 'holdem:replays';
 const SAVE_MS = 30000; // 묶음이 1MB 넘음 — 한 판마다 통째로 저장하면 전송량이 큼 (12/18: 4초 → 30초 · 꺼질 때는 바로 저장)
 
 // 연습 테이블 (상주 플레이어와 치는 판). buy = [최소, 최대] 바이인
@@ -322,23 +325,38 @@ function evaluate(st, { prior = 300 } = {}) {
 function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}) {
   let data = { profiles: {} };
   let dirty = false; let timer = null;
+  let rdirty = false; // 다시보기가 바뀌었나 (바뀐 때만 다시보기 묶음을 저장)
   // 저장소에서 제대로 읽어 왔나: 못 읽었으면 저장하지 않는다 (빈 지갑들로 저장소 전체를 덮어 모두의 기록이 지워지지 않게).
   // 못 읽었으면 30초마다 다시 읽어 보고, 읽히면 저장소 것을 바탕으로 그사이 처음 온 사람만 더해서 다시 저장하기 시작한다.
   let loadOk = !kv;
   let loadTimer = null;
   async function load(first) {
     let v;
-    try { v = await kv.get(KV_KEY); } catch (e) {
+    try { v = await readBoth(); } catch (e) {
       console.error('[holdem-pro] 불러오기 실패 — 읽힐 때까지 저장하지 않음', e.message);
       if (!loadTimer) { loadTimer = setTimeout(() => { loadTimer = null; load(false); }, loadRetryMs); if (loadTimer.unref) loadTimer.unref(); }
       return;
     }
     if (v && v.profiles && typeof v.profiles === 'object') {
       if (first) data = v;
-      else { const mine = data; data = v; adopt(data, mine); rankCache = null; }
+      else { const mine = data; data = v; if (adopt(data, mine)) rdirty = true; rankCache = null; }
     }
     loadOk = true;
     if (!first) { console.log('[holdem-pro] 다시 불러옴 — 이제 저장함'); save(); }
+  }
+  /** 프로필 묶음 + 다시보기 묶음을 읽어 하나로 (다시보기는 둘 다 합침 — 예전 방식으로 묶음 안에 든 것도) */
+  async function readBoth() {
+    const [v, r] = await Promise.all([kv.get(KV_KEY), kv.get(RKEY)]);
+    if (!v || typeof v !== 'object') return v;
+    const inside = v.replays && typeof v.replays === 'object' ? v.replays : null;
+    if (inside && Object.keys(inside).length) rdirty = true; // 예전 방식 → 따로 옮겨 저장
+    return { ...v, replays: { ...(r && typeof r === 'object' ? r : {}), ...(inside || {}) } }; // 저장소 물건은 건드리지 않게 새로 만듦
+  }
+  /** 저장: 다시보기가 바뀌었으면 다시보기 묶음 먼저, 그다음 프로필 묶음(다시보기 빼고) */
+  async function writeAll() {
+    const { replays, ...rest } = data;
+    if (rdirty) { rdirty = false; try { await kv.set(RKEY, replays || {}); } catch (e) { rdirty = true; throw e; } }
+    await kv.set(KV_KEY, rest);
   }
   const ready = kv ? load(true) : Promise.resolve();
   /** from 에만 있는 프로필(과 그 다시보기) · 초대 코드 · 지난 시즌 기록을 into 에 더한다 (둘 다 있으면 into 것) · 더한 프로필 수 */
@@ -357,11 +375,11 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   function save() {
     dirty = true;
     if (!kv || timer) return;
-    timer = setTimeout(async () => { timer = null; if (!dirty || !loadOk) return; dirty = false; try { await kv.set(KV_KEY, data); } catch (e) { console.error('[holdem-pro] 저장 실패', e.message); dirty = true; } }, SAVE_MS);
+    timer = setTimeout(async () => { timer = null; if (!dirty || !loadOk) return; dirty = false; try { await writeAll(); } catch (e) { console.error('[holdem-pro] 저장 실패', e.message); dirty = true; } }, SAVE_MS);
   }
   async function flush() {
     if (timer) { clearTimeout(timer); timer = null; }
-    if (kv && dirty && loadOk) { dirty = false; try { await kv.set(KV_KEY, data); } catch (e) { dirty = true; throw e; } }
+    if (kv && (dirty || rdirty) && loadOk) { dirty = false; try { await writeAll(); } catch (e) { dirty = true; throw e; } }
   }
   /**
    * 배포 뒤 새 서버가 다시 저장 (server/index.js 가 켜고 45초 · 2분 · 5분 뒤에 부름).
@@ -371,14 +389,14 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   async function sync() {
     if (!kv || !loadOk) return false;
     let v;
-    try { v = await kv.get(KV_KEY); } catch (e) { return false; }
+    try { v = await readBoth(); } catch (e) { return false; }
     if (v && v !== data && v.profiles && typeof v.profiles === 'object') {
       const n = adopt(data, v);
-      if (n) { rankCache = null; console.log(`[holdem-pro] 배포 때 예전 서버가 만든 프로필 ${n}개를 가져옴`); }
+      if (n) { rdirty = true; rankCache = null; console.log(`[holdem-pro] 배포 때 예전 서버가 만든 프로필 ${n}개를 가져옴`); }
     }
     if (timer) { clearTimeout(timer); timer = null; }
     dirty = false;
-    try { await kv.set(KV_KEY, data); return true; } catch (e) { dirty = true; console.error('[holdem-pro] 다시 저장 실패', e.message); return false; }
+    try { await writeAll(); return true; } catch (e) { dirty = true; console.error('[holdem-pro] 다시 저장 실패', e.message); return false; }
   }
 
   function fresh(name) { return { name: name || '', wallet: BASE, refill: { day: '', used: 0 }, st: emptyStats(), recent: '', created: now(), updated: now(), checkin: { last: '', streak: 0 }, mis: { day: '', prog: {}, done: [] }, ach: {}, season: { id: '', st: emptyStats() }, titles: [], items: { owned: ['back-red', 'felt-red'], back: 'back-red', felt: 'felt-red' }, replays: [], ref: null, refCount: 0, streak: 0 }; }
@@ -718,6 +736,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     p.replays.push(rid);
     if (p.replays.length > 20) { const old = p.replays.shift(); delete data.replays[old]; }
     // 전체 보관은 500개까지
+    rdirty = true;
     const ids = Object.keys(data.replays);
     if (ids.length > 500) { ids.sort((a, b) => data.replays[a].at - data.replays[b].at); for (const x of ids.slice(0, ids.length - 500)) delete data.replays[x]; }
   }
