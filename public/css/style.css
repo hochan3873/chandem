@@ -1974,6 +1974,15 @@ body[data-theme="holdem"] .game-home .gh-shade, body[data-theme="holdem"] .game-
 /* 12/14 세로 고정 켜짐: 가로 · 세로 버튼 귀퉁이에 작은 금색 자물쇠 */
 .tb-ico .tb-lockb { position: absolute; right: 1px; bottom: 1px; width: 15px; height: 15px; border-radius: 99px; background: #e0b24a; display: grid; place-items: center; }
 .tb-ico .tb-lockb svg { width: 10px; height: 10px; stroke: #1a1206; stroke-width: 2.6; }
+/* 12/14 j 「화면 방향」 창: 세로로 고정 · 가로로 고정 · 고정 안 함 */
+.dir-list { display: grid; gap: 10px; margin-bottom: 12px; }
+.dir-opt { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 72px; padding: 12px 16px; border-radius: 14px; border: 2px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .05); color: #fff; text-align: left; cursor: pointer; }
+.dir-opt svg { flex: none; width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.dir-opt span { flex: 1; min-width: 0; display: grid; gap: 2px; word-break: keep-all; }
+.dir-opt b { font-size: 1.1rem; }
+.dir-opt small { font-size: .86rem; color: rgba(255, 255, 255, .72); }
+.dir-opt.on { border-color: #e0b24a; background: rgba(224, 178, 74, .16); color: #ffe08a; }
+.dir-opt .dir-lock svg { width: 24px; height: 24px; }
 .hl-more .btn { font-size: .84rem; padding-left: 4px; padding-right: 4px; word-break: keep-all; } /* 글자 중간에서 끊겨 두 줄 되지 않게 (낱말 단위로만 줄바꿈) */
 .hl-more .btn { border: 1px solid rgba(255, 220, 150, .35) !important; background: rgba(0, 0, 0, .25) !important; color: #ffe8a8 !important; }
 
@@ -2333,6 +2342,16 @@ body.in-room[data-theme="holdem"] .blind-lbl { font-size: .68rem; padding: 1px 5
 .card-pop { animation: flipIn .55s cubic-bezier(.3, .7, .3, 1) both, cardPop .9s ease-out .5s both !important; }
 @keyframes cardPop { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 224, 138, .9); } 40% { transform: scale(1.35); box-shadow: 0 0 0 4px rgba(255, 224, 138, .9), 0 0 18px rgba(255, 210, 110, .9); } 100% { transform: scale(1); box-shadow: 0 0 0 2px rgba(255, 224, 138, .7); } }
 .shown-note { width: 100%; text-align: center; font: 800 .82rem/1.4 var(--font); color: #7ee2a0; }
+/* 27 바운티 */
+.fieldset:has(.b27-sw) .switch input { flex: none; }
+.b27-sw span { word-break: keep-all; }
+body.in-room[data-theme="holdem"] .fx-banner.fx-b27 .fx-sub { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.fx-b27 .fx-hand { word-break: keep-all; text-align: center; max-width: 72vw; }
+.fx-b27 .b27-paid { color: #ffb4a8; }
+.shown-note.b27-note { color: #ffd36b; word-break: keep-all; }
+.shown-note.b27-note b { color: #fff2c4; }
+.hh-b27 { font: 700 .8rem/1.4 var(--font); color: #ffd36b; margin: 4px 0 2px; word-break: keep-all; }
+.lr-main small .lr-b27 { font-size: inherit; color: #ffd36b; }
 
 /* ═══ 잘림 점검 ═══ */
 /* 족보 딱지가 붙어도 태그는 줄바꿈 (한 줄로 늘어나 화면 밖으로 잘리던 것) */
@@ -2916,6 +2935,11 @@ body.in-room[data-theme="holdem"] .fx-chat { max-width: min(58vw, 150px); word-b
 .won-seated { display: block; color: #f0c674; margin-top: 2px; }
 .won-hist-btn { width: 100%; margin: -4px 0 10px; }
 .cap-box .won-hist-btn { margin: 8px 0 0; }
+/* 사장님 아이디만: 하루 한도 정하기 (12/14) */
+.won-owner { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.12); display: flex; flex-direction: column; gap: 8px; word-break: keep-all; }
+.won-owner h3 { margin: 0; font-size: 1rem; }
+.won-owner .field { margin: 0; }
+.won-owner p { margin: 0; }
 .wh-sums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .wh-sum { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, .06); }
 .wh-sum small { opacity: .8; font-size: .78rem; }
@@ -3231,10 +3255,21 @@ body.in-room[data-theme="holdem"] .game[data-orient="land"] .table { bottom: max
 .bs-msg { margin: 0; font-size: .76rem; color: #ff9a8a; }
 .bs-reset { align-self: flex-start; }
 @media (hover: none) { .bs-key { display: none; } }
-.act2 .kb { display: none; }
+.act2 .kb, .pre-btn .kb { display: none; }
 @media (hover: hover) and (pointer: fine) {
   body.hk-on .act2 .ab, body.hk-on .act2 .sz { position: relative; }
-  body.hk-on .act2 .kb { display: block; position: absolute; top: 4px; left: 6px; font: 800 .62rem/1 ui-monospace, Consolas, monospace; font-style: normal; opacity: .6; pointer-events: none; }
+  /* 흰 자판 모양 글자 — 버튼 색이 달라도 바로 보이게 */
+  body.hk-on .act2 .kb, body.hk-on .pre-btn .kb {
+    display: flex; align-items: center; justify-content: center; position: absolute; top: 8px; left: 8px; box-sizing: border-box;
+    min-width: 34px; height: 34px; padding: 0 6px; border-radius: 8px; border: 1px solid #b9b2a4; border-bottom-width: 4px;
+    background: #fffdf6; color: #1c1410; font: 900 1.25rem/1 Pretendard, system-ui, sans-serif; text-shadow: none; box-shadow: 0 2px 5px rgba(0, 0, 0, .45); pointer-events: none;
+  }
+  /* 남의 차례 미리 누르기(F · D): 자판 글자는 왼쪽 가운데, 버튼 글자는 비켜서 */
+  body.hk-on .pre-btn { position: relative; height: 52px; padding: 0 12px 0 52px; font-size: 1rem; }
+  body.hk-on .pre-btn .kb { top: 50%; left: 10px; transform: translateY(-50%); }
+  /* 금액 버튼은 작아서 위 모서리에 걸친다 */
+  body.hk-on .act2 .act2-sizes { margin-top: 18px; overflow: visible; }
+  body.hk-on .act2 .sz .kb { top: -19px; left: -4px; min-width: 25px; height: 25px; padding: 0 4px; border-radius: 6px; border-bottom-width: 3px; font-size: .95rem; }
 }
 
 .seat-cards.lens { position: relative; }

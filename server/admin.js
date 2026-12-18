@@ -88,6 +88,15 @@ function createAdmin({ acct, site, rooms, api, won = null }) {
       maintenance: site.maintenance(),
     }), false);
 
+    // DB 계량기: 서버가 켜진 뒤 어떤 읽기가 DB 에서 얼마나 받아 왔나 (?reset=1 이면 보고 나서 0 부터 다시)
+    route('get', '/dbmeter', async (req) => {
+      const m = acct.store && acct.store.meter;
+      if (!m) return { meter: null };
+      const out = m.snapshot(40);
+      if (req.query && req.query.reset === '1') m.reset();
+      return { meter: out };
+    }, false);
+
     // ── 공지 · 점검 ──
     route('get', '/notices', async () => ({ notices: await site.listNotices() }), false);
     route('post', '/notices', async (req, me) => {
@@ -173,15 +182,16 @@ function createAdmin({ acct, site, rooms, api, won = null }) {
     // ── 실제 돈 하루 한도 장부 (원) ──
     // 서버를 바꿔 켤 때 예전 서버가 옛 장부를 덮어써서, 안 쓴 사람이 '오늘 한도 다 씀'으로 남은 일이 있었음 (12/08)
     // → 장부 · 기록(넣은 돈 − 가지고 나간 돈) · 지금 앉아 있는 방을 같이 보고, 장부가 더 크면 낮출 수 있게 (올리지는 않음)
+    const capOf = (u) => Number(typeof won.cap === 'function' ? won.cap(u) : won.cap) || 30000; // 그 사람의 하루 한도 (사장님 아이디는 사장님이 정한 값)
     const wonView = (u) => {
       const day = won.wonDaily.today();
       const seated = [];
       for (const x of rooms.values()) { const c = x.seatedChips ? x.seatedChips(u.id) : null; if (c) seated.push(c); }
       const stored = Math.round(won.wonDaily.raw(u.id));
       return {
-        day, cap: won.cap || 30000, stored,
+        day, cap: capOf(u), stored,
         bound: Math.round(won.wonBound(u.id, day)),
-        left: Math.max(0, (won.cap || 30000) - stored),
+        left: Math.max(0, capOf(u) - stored),
         history: won.wonHistory.view(u.id).today,
         seated,
         heals: won.wonDaily.heals().filter((h) => h.id === u.id).slice(0, 10),

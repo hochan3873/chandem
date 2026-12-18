@@ -91,7 +91,8 @@ function createRankings({ acct, rooms, now = Date.now }) {
     await acct.ready;
     if (store.pool) {
       const col = game === 'omok' ? 'games' : 'hands';
-      const r = await store.pool.query(`SELECT id, username, nickname, created_at, stats FROM users WHERE COALESCE((stats->$1->>$2)::int, 0) > 0 LIMIT 5000`, [game, col]);
+      // 그 게임 기록만 (사진 · 랑방 기록까지 다 읽으면 DB 에서 나가는 양이 커진다)
+      const r = await store.pool.query(`SELECT id, username, nickname, created_at, jsonb_build_object($1::text, stats->$1) AS stats FROM users WHERE COALESCE((stats->$1->>$2)::int, 0) > 0 LIMIT 5000`, [game, col]);
       return r.rows.map((x) => ({ id: x.id, username: x.username, nickname: x.nickname, createdAt: Number(x.created_at), stats: x.stats || {} }));
     }
     return Object.values(store.data.users).filter((u) => played((u.stats && u.stats[game]) || {}, game) > 0) // 연습 판 포함 (순위는 board 에서 거름)
@@ -126,10 +127,17 @@ function createRankings({ acct, rooms, now = Date.now }) {
     const g = GAMES.includes(game) ? game : room.settings.game || 'holdem';
     const b = await board(g);
     const out = {};
+    // 방 사람들 기록을 한 번에 · 그 게임 칸만 읽는다 (화면마다 30초에 한 번씩 불러서, 예전엔 사람 수만큼 기록 전체를 읽었다)
+    const ids = room.players.filter((p) => !p.leaving && !p.isBot && p.userId).map((p) => String(p.userId));
+    const users = new Map();
+    if (store.pool && ids.length) {
+      const r = await store.pool.query(`SELECT id, username, jsonb_build_object($2::text, stats->$2) AS stats FROM users WHERE id = ANY($1::text[])`, [[...new Set(ids)], g]);
+      for (const x of r.rows) users.set(x.id, { id: x.id, username: x.username, stats: x.stats || {} });
+    }
     for (const p of room.players) {
       if (p.leaving) continue;
       if (p.isBot || !p.userId) { out[p.id] = { guest: true, bot: !!p.isBot }; continue; }
-      const u = await store.byId(p.userId);
+      const u = store.pool ? users.get(String(p.userId)) : await store.byId(p.userId);
       if (!u) { out[p.id] = { guest: true }; continue; }
       const master = isMasterName(u.username);
       const tr = tierFor(g, u.stats);

@@ -592,12 +592,14 @@ fitAppHeight();
 //  설치 정보는 설치할 때 폰에 새겨진다 — 바꾸면 크롬이 앱을 켤 때(하루 한 번) 살펴보고 충전 중 · 와이파이일 때 고쳐 깐다 (바로는 다시 설치)
 //  'portrait-primary' = 똑바로 세운 세로 하나(거꾸로도 안 돌아감) · 'landscape' = 가로(어느 쪽으로 눕혀도 바로 보이게)
 //  아이폰은 웹 앱이 방향을 정할 수 없어서(폰 설정대로) 건드리지 않음 · 브라우저 탭은 폰 설정대로
+// 가로는 홀덤을 치는 동안만 (대기실 · 홈 · 섯다 · 오목은 세로)
+function landRoom() { return S.view === 'room' && !!S.state && S.state.room.phase !== 'lobby' && gameOf(S.state) === 'holdem'; }
+function wantDir() { return S.landLock && landRoom() ? 'landscape' : 'portrait-primary'; }
 function applyOrient(force) {
   if (!isStandalone() || !IS_ANDROID) return Promise.resolve(false);
   const so = screen.orientation;
-  if (!so || !so.lock) return Promise.resolve(false);
-  if (S.view !== 'room') S.landPick = false; // 게임방을 나오면 다시 세로
-  const want = S.landPick ? 'landscape' : 'portrait-primary';
+  if (!so || !so.lock || S.plBusy) return Promise.resolve(false); // 고정을 거는 중엔 끼어들지 않음 (나중 잠금이 앞 잠금을 취소시킴)
+  const want = wantDir(); // 게임방을 나오면 다시 세로
   if (!force && S.orientLock === want) return Promise.resolve(true);
   S.orientLock = want;
   try { return so.lock(want).then(() => true, () => false); } catch { return Promise.resolve(false); }
@@ -612,16 +614,18 @@ document.addEventListener('fullscreenchange', () => setTimeout(() => applyOrient
 //   조금만 기울여도 가로 ↔ 세로가 왔다 갔다 · 가로로 돌아간 채 가로 · 세로 버튼을 눌러도 「폰을 세로로 세워 주세요」만 떴다
 //  웹페이지는 전체 화면일 때만 방향을 잠글 수 있어서(안드로이드 크롬 · 삼성 인터넷 · 위 applyOrient 주석) → 켜면 전체 화면으로 바꾸고 세로로 잠근다
 //  전체 화면이 풀리면(뒤로 가기 · 다른 앱 다녀오기) 다음에 화면을 누를 때 다시 건다 (전체 화면은 누름이 있어야만 켜짐)
-//  게임방에서 가로 · 세로 버튼을 누르면 그 방에서만 가로 (S.landPick) · 방을 나오면 다시 세로 · 전체 화면 끄기를 누르면 세로 고정도 꺼짐
+//  12/14 j: 게임방 위 방향 버튼 → 「화면 방향」 창에서 세로로 고정 · 가로로 고정(S.landLock · 홀덤 치는 동안만) · 고정 안 함 · 전체 화면 끄기를 누르면 고정도 꺼짐
 //  아이폰 · 잠금이 안 되는 브라우저(카톡 안 등)는 폰에서 직접 고정하는 법을 안내 · PC 는 안 보임
 S.portLock = LS.get('chandem:portLock', false) === true;
+S.landLock = !S.portLock && LS.get('chandem:landLock', false) === true;
+const dirLocked = () => S.portLock || S.landLock; // 세로든 가로든 고정 중
+function saveDirLock(dir) { S.portLock = dir === 'port'; S.landLock = dir === 'land'; LS.set('chandem:portLock', S.portLock); LS.set('chandem:landLock', S.landLock); }
 const canPortLock = () => !IS_PC && !IS_IOS && !!(screen.orientation && screen.orientation.lock) && !!document.documentElement.requestFullscreen;
 // 브라우저가 대답을 안 하고 붙잡고 있으면(앱 안 화면 등) 2.5초 뒤 실패로 친다 — 스위치가 켜진 채 멈춰 있지 않게
 const plWithin = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 2500))]);
 async function portLockApply() {
-  if (!S.portLock || !canPortLock() || S.plBusy) return false;
-  if (S.view !== 'room') S.landPick = false;
-  const want = S.landPick ? 'landscape' : 'portrait-primary';
+  if (!dirLocked() || !canPortLock() || S.plBusy) return false;
+  const want = wantDir();
   S.plBusy = true;
   try {
     if (!document.fullscreenElement) await plWithin(document.documentElement.requestFullscreen({ navigationUI: 'hide' }));
@@ -631,23 +635,23 @@ async function portLockApply() {
   } catch { return false; } finally { S.plBusy = false; }
 }
 function refreshOrientUI() { if (S.view === 'room' && S.state && document.getElementById('g-top')) renderTop(S.state); }
-async function setPortLock(on) {
-  if (on && !canPortLock()) { openPortLockHelp(); return false; }
-  S.portLock = !!on; LS.set('chandem:portLock', S.portLock);
-  if (on) {
-    S.fsOn = false; // 가로 보기로 켠 전체 화면도 이제 세로 고정이 쥔다 (방을 나와도 안 풀림)
+const setPortLock = (on) => setDirLock(on ? 'port' : '');
+// dir: 'port' 세로로 고정 · 'land' 가로로 고정 · '' 고정 안 함
+async function setDirLock(dir) {
+  if (dir && !canPortLock()) { openPortLockHelp(); return false; }
+  saveDirLock(dir);
+  if (dir) {
     if (!(await portLockApply())) {
-      S.portLock = false; LS.set('chandem:portLock', false);
+      saveDirLock('');
       if (document.fullscreenElement && !S.userFs) document.exitFullscreen().catch(() => {});
       refreshOrientUI(); openPortLockHelp(); return false;
     }
-    toast('화면을 세로로 고정했어요 · 설정에서 끌 수 있어요', 'ok');
+    toast(dir === 'land' ? '화면을 가로로 고정했어요 · 홀덤을 치는 동안만 가로예요' : '화면을 세로로 고정했어요 · 설정에서 끌 수 있어요', 'ok');
   } else {
-    S.landPick = false;
     try { screen.orientation.unlock(); } catch {}
     if (document.fullscreenElement && !S.userFs) document.exitFullscreen().catch(() => {});
     setTimeout(() => applyOrient(true), 400);
-    toast('세로 고정을 껐어요 · 폰 설정대로 돌아가요', 'info');
+    toast(isStandalone() ? '화면 고정을 풀었어요' : '화면 고정을 풀었어요 · 폰 설정대로 움직여요', 'info');
   }
   refreshOrientUI();
   return true;
@@ -657,19 +661,36 @@ function openPortLockHelp() {
     <ol class="install-steps small">${IS_IOS
       ? '<li>화면 <b>오른쪽 위 모서리</b>를 아래로 쓸어내려 <b>제어 센터</b>를 열어요 <small class="muted">(홈 버튼 있는 아이폰은 아래에서 위로)</small></li><li><b>자물쇠 버튼</b>(화살표가 둘러싼 자물쇠)을 눌러 켜요</li>'
       : '<li>화면 <b>맨 위</b>를 아래로 쓸어내려 <b>빠른 설정</b>을 열어요</li><li><b>「자동 회전」</b>을 눌러 꺼요</li>'}</ol>
-    ${IS_IOS ? '' : '<p class="muted tiny">크롬이나 삼성 인터넷으로 열면 찬덤의 「세로 고정」 버튼 하나로 고정돼요.</p>'}
+    ${IS_IOS ? '<p class="muted small">가로로 넓게 보려면 자물쇠를 끄고 폰을 눕히면 돼요.</p>' : '<p class="muted tiny">크롬이나 삼성 인터넷으로 열면 찬덤의 「세로 고정」 버튼 하나로 고정돼요.</p>'}
     <button class="btn btn-gold grow" type="button" data-close style="width:100%;margin-top:6px">알겠어요</button>`);
+}
+// 게임방 위 방향 버튼 (폰): 세로로 고정 · 가로로 고정 · 고정 안 함 (12/14 j 사장님 「애들이 세로고정 안되는 게 있다고 고정버튼좀」)
+function openOrientModal() {
+  if (!canPortLock()) { openPortLockHelp(); return; }
+  const cur = S.portLock ? 'port' : S.landLock ? 'land' : '';
+  const opt = (k, ico, t, sub) => `<button type="button" class="dir-opt${cur === k ? ' on' : ''}" data-dir="${k}" aria-pressed="${cur === k}">${ico}<span><b>${t}</b><small>${sub}</small></span>${cur === k && k ? `<i class="dir-lock" aria-hidden="true">${TI.lock}</i>` : ''}</button>`;
+  openModal('화면 방향', `<div class="dir-list">
+    ${opt('port', TI.phoneV, '세로로 고정', '폰을 기울여도 안 돌아가요')}
+    ${opt('land', TI.phoneH, '가로로 고정', '홀덤 칠 때 넓게 봐요')}
+    ${opt('', TI.rotate, '고정 안 함', isStandalone() ? '평소대로 움직여요' : '폰 설정대로 움직여요')}
+    </div><p class="muted small">고정하면 전체 화면으로 바뀌어요.</p>`, (b) => {
+    b.querySelectorAll('[data-dir]').forEach((x) => {
+      x.onclick = () => { const d = x.dataset.dir; closeModal(); sound.play('tap'); if (d || cur) setDirLock(d); };
+    });
+  });
 }
 // 켜 둔 채 전체 화면이 풀렸으면 다음 누름에 다시 건다 (버튼 · 메뉴 칸 · 스위치는 제 일을 하게 빼 둠)
 document.addEventListener('click', (e) => {
-  if (!S.portLock || document.fullscreenElement || !canPortLock()) return;
+  if (!dirLocked() || document.fullscreenElement || !canPortLock()) return;
+  if (S.landLock && !landRoom()) return; // 가로 고정은 홀덤 판에 들어가서 처음 누를 때 건다
   if (e.target && e.target.closest && e.target.closest('[data-nolock], [data-m], .switch, .set-row, input, textarea, select, a[href]')) return;
   portLockApply();
 });
 // 다른 길(전체 화면 버튼 등)로 전체 화면이 켜져도 켜 둔 방향으로 잠근다
 document.addEventListener('fullscreenchange', () => {
-  if (!S.portLock || !document.fullscreenElement || !canPortLock()) return;
-  setTimeout(() => { if (document.fullscreenElement) screen.orientation.lock(S.landPick ? 'landscape' : 'portrait-primary').catch(() => {}); }, 120);
+  if (!dirLocked() || !document.fullscreenElement || !canPortLock()) return;
+  // 고정을 거는 중이면 건너뜀: 폰이 도는 사이(0.12초 뒤) 또 잠그면 브라우저가 앞 잠금을 취소해서 「안 돼요」 안내가 뜨고 고정이 풀렸다 (12/14 j)
+  setTimeout(() => { if (document.fullscreenElement && !S.plBusy) screen.orientation.lock(wantDir()).catch(() => {}); }, 120);
 });
 // 아이폰 사파리·카카오톡 안 브라우저: 아래 도구 막대가 화면을 덮을 수 있어서 '실제로 보이는 높이'로 게임 화면을 맞춘다
 function fitVisibleHeight() {
@@ -1783,6 +1804,7 @@ const HOLDEM_GLOSSARY = [
     ['스몰 블라인드 (SB)', '딜러 왼쪽 자리. 카드 받기 전에 빅 블라인드의 절반을 미리 내요.'],
     ['빅 블라인드 (BB)', '스몰 블라인드 왼쪽 자리. 정해진 기본 금액을 미리 내요. 판의 기본 단위예요.'],
     ['앤티', '블라인드와 따로 모두(또는 BB 자리)가 조금씩 내는 돈. 팟이 커져요.'],
+    ['27 바운티', '방장이 켠 방에서만. 홀덤에서 제일 안 좋은 패인 2와 7로 이기면(무늬는 상관없어요) 그 판에 카드를 받은 모두에게서 5BB씩 받아요. 모두 폴드해서 이겼을 땐 두 장을 다 보여 줘야 받아요. 팟을 나누면 없어요.'],
     ['포지션', '행동하는 순서. 늦게 행동할수록(딜러 쪽) 상대를 보고 정할 수 있어 유리해요.'],
     ['UTG', '프리플랍에서 가장 먼저 행동하는 자리 (빅 블라인드 왼쪽).'],
   ]],
@@ -2501,13 +2523,52 @@ function seatBubble(id, text) {
 
 // ── 손님에게 로그인 권하기 (막지 않음 · 닫으면 이 방에서는 안 뜸) ──
 /** 대기실: 실제 돈 방이면 내 하루 한도를 보여 준다 */
-// 오늘 실제 돈 한도 (한 아이디 하루 3만 원 · 모든 방 합계 · 12/12 5만 → 3만) — 게임월드 첫 화면 · 홀덤 내 정보. 로그인한 사람만 보임
+// 오늘 실제 돈 한도 (한 아이디 하루 · 모든 방 합계 · 기본 3만 원 · 12/14부터 사장님 아이디만 정함) — 게임월드 첫 화면 · 홀덤 내 정보. 로그인한 사람만 보임
 /** 하루 한도(순손실) 한 줄: 쓴 돈이 마이너스면 '딴 돈' 으로 */
 function wonNetText(used, cap) {
   if (used < 0) return `오늘 딴 돈 ${fmt(-used)}원만큼 한도가 늘었어요 (오늘만 · 밤 12시에 다시 ${fmt(cap)}원)`;
   return `하루 ${fmt(cap)}원 중 ${fmt(used)}원 사용`;
 }
-const WON_NET_HELP = '넣은 돈(시작 금액 · 리바인 · 칩 추가)에서 가지고 나간 칩을 뺀 금액이에요. 딴 돈을 가지고 나가면(방을 나가거나 게임이 끝나면) 그만큼 다시 넣을 수 있어요 — 하루에 3만 원 넘게 잃지만 않게. 테이블에 있는 칩은 나갈 때 셈해요. 딴 돈으로 늘어난 한도는 그날만이에요 — 밤 12시가 되면 누구나 다시 3만 원에서 시작해요.';
+const WON_NET_HELP = '넣은 돈(시작 금액 · 리바인 · 칩 추가)에서 가지고 나간 칩을 뺀 금액이에요. 딴 돈을 가지고 나가면(방을 나가거나 게임이 끝나면) 그만큼 다시 넣을 수 있어요 — 하루 한도보다 많이 잃지만 않게. 테이블에 있는 칩은 나갈 때 셈해요. 딴 돈으로 늘어난 한도는 그날만이에요 — 밤 12시가 되면 누구나 다시 하루 한도에서 시작해요.';
+/** 모든 사람의 하루 한도 (원) — 서버가 /won-today 로 알려 줌 (사장님이 바꿀 수 있음 · 기본 3만 원) */
+function wonAllCap() { return S.wonAll || 30000; }
+/** 이 방에서 내 하루 한도 (원) — 방이 알려 준 값, 없으면 모든 사람 한도 */
+function wonMyCap(me) { return (me && me.won && me.won.dailyCap) || wonAllCap(); }
+/** 30000 → '3만 원' · 25000 → '2만 5천 원' · 5000 → '5천 원' */
+function wonKo(v) {
+  const n = Math.round(Number(v) || 0);
+  const man = Math.floor(n / 10000), chun = (n % 10000) / 1000;
+  if (n >= 1000 && n % 1000 === 0) return `${man ? `${fmt(man)}만` : ''}${man && chun ? ' ' : ''}${chun ? `${chun}천` : ''} 원`;
+  return `${fmt(n)}원`;
+}
+/** 사장님 아이디만: 하루 한도 정하기 칸 (서버가 limit 를 보낸 사람만 보임 · 저장도 서버가 아이디로 다시 확인) */
+function wonOwnerHTML(d) {
+  const L = d && d.limit;
+  if (!L) return '';
+  return `<div class="won-owner">
+    <h3>한도 정하기 <small class="muted">(사장님 아이디만 보여요)</small></h3>
+    <label class="field"><span>내 하루 한도 (원)</span><input class="input" type="number" inputmode="numeric" name="wonMine" min="${L.min}" max="${L.max}" step="1000" value="${L.mine}"></label>
+    <label class="field"><span>모든 사람 하루 한도 (원)</span><input class="input" type="number" inputmode="numeric" name="wonAll" min="${L.min}" max="${L.max}" step="1000" value="${L.all}"></label>
+    <p class="muted small">천 원 단위 · ${wonKo(L.min)} ~ ${wonKo(L.max)} · 저장하면 바로 적용돼요 · 모든 사람 한도는 방 만들 때 1인 금액 · 시작 칩의 최대이기도 해요 (기본 ${wonKo(L.def)})</p>
+    <div class="row center"><button type="button" class="btn btn-gold" data-won-save>저장</button></div>
+  </div>`;
+}
+function bindWonOwner(body, d) {
+  const b = body && body.querySelector('[data-won-save]');
+  if (!b) return;
+  b.onclick = async () => {
+    const mine = Number(body.querySelector('[name="wonMine"]').value);
+    const all = Number(body.querySelector('[name="wonAll"]').value);
+    b.disabled = true;
+    const r = await hApi('/won-limit', { all, mine });
+    b.disabled = false;
+    if (!r || !r.ok) { toast((r && r.message) || '저장하지 못했어요', 'warn'); return; }
+    S.wonAll = r.allCap;
+    toast(`저장했어요 · 내 한도 ${wonKo(r.limit.mine)} · 모든 사람 ${wonKo(r.limit.all)}`, 'ok');
+    closeModal();
+    loadWonToday('hl-won-home', 'hl-won', 'hub-won');
+  };
+}
 /** 같은 기기(폰 · 컴퓨터)의 다른 아이디와 하루 한도를 같이 쓸 때 보여 주는 말 (서버가 shared 로 알려 줌) */
 const WON_SHARED_HELP = '이 폰(컴퓨터)에서 실제 돈 방을 친 다른 아이디와 하루 한도를 같이 써요. 아이디가 여러 개여도 한 기기에서는 한도가 하나예요.';
 const wonSharedHTML = (on) => (on ? `<p class="small won-shared">👥 ${WON_SHARED_HELP}</p>` : '');
@@ -2545,7 +2606,8 @@ function openWonToday(d) {
     ${wonSharedHTML(d.shared)}
     <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(d.cap)}원'이에요. ${WON_NET_HELP} (실제 돈 일반 게임과 실제 돈 토너먼트 참가비를 합쳐서 셈해요 · 게임머니 방·연습은 한도 없음)</p>
     ${wonHistBtnHTML()}
-  </div>`);
+    ${wonOwnerHTML(d)}
+  </div>`, (body) => bindWonOwner(body, d));
 }
 /** 오늘 한도 + 기록 버튼 줄을 칸 여러 개에 한 번에 (data-mini 칸은 짧게) */
 async function loadWonToday(...ids) {
@@ -2553,6 +2615,7 @@ async function loadWonToday(...ids) {
   if (!boxes.length) return;
   if (!S.auth) { boxes.forEach((x) => { x.innerHTML = ''; }); return; } // 로그인 정보(S.user)는 늦게 올 수 있어 열쇠만 보고 묻는다 · 열쇠가 틀리면 서버가 login:false
   const d = await hApi('/won-today', null);
+  if (d && d.ok && d.allCap) S.wonAll = d.allCap; // 모든 사람 한도 (방 만들기 금액 · 시작 칩 최대)
   for (const id of ids) {
     const el = document.getElementById(id);
     if (!el) continue;
@@ -3516,6 +3579,7 @@ function foldFly(id) {
       { transform: `translate(${dx * 0.8}px,${dy * 0.8}px) rotate(${spin * 0.8}deg) scale(.85)`, opacity: 0.95, offset: 0.6 },
       { transform: `translate(${dx}px,${dy}px) rotate(${spin}deg) scale(.7)`, opacity: 0 },
     ], { duration: 720, delay: i * 70, easing: 'cubic-bezier(.2,.75,.3,1)', fill: 'both' }).onfinish = () => g.remove();
+    setTimeout(() => g.remove(), 1200 + i * 70); // 움직임이 얼어도 남지 않게
   });
 }
 // 체크: 주먹으로 테이블을 탁탁 (자리 아래 물결 두 번)
@@ -3549,6 +3613,7 @@ function dealerBurn(n) {
   card.style.left = (b.left + b.width / 2) + 'px'; card.style.top = (b.top - 30) + 'px';
   fxLayer().appendChild(card);
   card.animate([{ transform: 'translate(-50%,-50%) rotate(0deg)', opacity: 0 }, { transform: 'translate(-50%,-50%) rotate(0deg)', opacity: 1, offset: 0.2 }, { transform: `translate(calc(-50% + ${b.width / 2 + 10}px), -50%) rotate(25deg) scale(.8)`, opacity: 0 }], { duration: 600, easing: 'ease-in', fill: 'both' }).onfinish = () => card.remove();
+  setTimeout(() => card.remove(), 1100);
   const tag = document.createElement('div');
   tag.className = 'fx-street';
   tag.textContent = { 3: '플랍', 4: '턴', 5: '리버' }[n] || '';
@@ -3597,8 +3662,8 @@ function render() {
   const vkey = S.view === 'room' ? 'room:' + (S.state ? S.state.room.phase : '-') : S.view;
   if (vkey !== S.lastVKey) { const first = !S.lastVKey || S.lastVKey === 'boot'; S.lastVKey = vkey; if (!first || vkey !== 'home') animateIn(S.view === 'room'); }
   if (S.view !== 'room') S.gameMounted = false;
-  if (S.view !== 'room' && S.fsOn) { S.fsOn = false; if (document.fullscreenElement && !S.portLock) document.exitFullscreen().catch(() => {}); setTimeout(() => applyOrient(true), 400); }
-  if (S.view !== 'room' && S.landPick && S.portLock) { S.landPick = false; portLockApply(); } // 세로 고정: 방을 나오면 다시 세로 (전체 화면은 그대로)
+  if (S.view !== 'room' && S.fsOn) { S.fsOn = false; if (document.fullscreenElement && !dirLocked()) document.exitFullscreen().catch(() => {}); setTimeout(() => applyOrient(true), 400); }
+  if (S.landLock && document.fullscreenElement && S.orientLock !== wantDir()) portLockApply(); // 가로 고정: 홀덤 판이 열리면 가로 · 방을 나오면 다시 세로 (전체 화면은 그대로)
   applyOrient(); // 설치한 앱: 게임방을 나오면 다시 세로로 (바뀔 때만 잠금)
   document.body.dataset.theme = S.view === 'room' && S.state ? gameOf(S.state) : S.view === 'home' || S.view === 'admin' ? 'hub' : (S.game || 'holdem');
   document.body.classList.toggle('in-room', S.view === 'room');
@@ -3744,7 +3809,7 @@ function roomItemHTML(r) {
   return `<div class="lr-item">
     <span class="lr-icon">${P.hubIcon(HUB_GAME_ICON[r.game] || 'spade')}</span>
     <div class="lr-main"><b>${esc(r.hostName || '방장')}님의 ${info.name}${sub}</b>${r.hasPassword ? P.hubIcon('lock', 'hic-xs') : ''}
-      <small>${status} · ${r.players}/${r.maxPlayers}명${r.spectators ? ` · 관전 ${r.spectators}` : ''}${r.bots ? ` · ${r.game === 'holdem' ? '상주' : '봇'} ${r.bots}` : ''}</small></div>
+      <small>${status} · ${r.players}/${r.maxPlayers}명${r.spectators ? ` · 관전 ${r.spectators}` : ''}${r.bots ? ` · ${r.game === 'holdem' ? '상주' : '봇'} ${r.bots}` : ''}${r.bounty27 ? ' · <b class="lr-b27">27 바운티</b>' : ''}</small></div>
     <div class="lr-btns">
       <button class="btn btn-sm btn-outline" data-watch="${esc(r.code)}">관전</button>
       ${canJoin ? `<button class="btn btn-sm btn-gold" data-enter="${esc(r.code)}">${r.phase === 'playing' ? '참가 신청' : '참가'}</button>` : ''}
@@ -3993,11 +4058,11 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
       <label class="seg-opt"><input type="radio" name="mode" value="tournament" ${s.mode === 'tournament' ? 'checked' : ''}><span>토너먼트<small>블라인드 상승·탈락·순위</small></span></label>
     </div>
     <label class="field money-won-only"><span><span class="cash-only">1인 금액</span><span class="tourney-only">참가비 <small class="muted">(1인 · 시작 칩 = 참가비 · 다시 참가도 같은 금액)</small></span></span>
-      <select class="input" name="buyWon">${[[1000, '1천 원'], [3000, '3천 원'], [5000, '5천 원'], [10000, '1만 원'], [20000, '2만 원'], [30000, '3만 원']].map(([v, t]) => `<option value="${v}" ${Math.min(30000, Number(s.buyWon || 10000)) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <select class="input" name="buyWon">${(() => { const all = wonAllCap(); const vs = [1000, 3000, 5000, 10000, 20000, 30000, 50000, 100000, 200000, 300000, 500000, 1000000].filter((v) => v <= all); if (!vs.includes(all)) vs.push(all); const pick = Math.min(all, Number(s.buyWon || 10000)); if (!vs.includes(pick)) { vs.push(pick); vs.sort((a, b) => a - b); } return vs.map((v) => `<option value="${v}" ${pick === v ? 'selected' : ''}>${wonKo(v)}</option>`).join(''); })()}</select></label>
     <label class="field money-chips-only"><span>시작 칩 <small class="muted">(1인)</small></span><input class="input" type="number" inputmode="numeric" name="startChips" min="100" value="${s.startChips}"></label>
     <label class="field tourney-won-only"><span>상금 나누기 <small class="muted">(모인 참가비를 순위대로 · 100원 단위, 남는 돈은 1등)</small></span>
       <select class="input" name="payout">${PAYOUTS.map(([v, t]) => `<option value="${v}" ${(s.payout || '60/30/10') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-    <p class="muted tiny money-won-only"><span class="cash-only">칩 1개 = 1원 · 리바인은 1번에 1원~2만 원 중 각자 선택 · 한 사람이 넣는 돈은 시작 금액·리바인·칩 추가 합쳐 최대 3만 원 · 블라인드는 금액에 맞춰 자동 · </span>${S.auth ? '' : '<b>실제 돈 방은 로그인해야 앉을 수 있어요</b> · '}하루 한도: 로그인한 아이디마다 <b>일반 게임과 토너먼트를 합쳐 하루 3만 원</b>까지 잃을 수 있어요 (딴 돈을 가지고 나가면 그날은 그만큼 더 열려요 · 내일 0시에 누구나 3만 원으로 새로 시작)</p>
+    <p class="muted tiny money-won-only"><span class="cash-only">칩 1개 = 1원 · 리바인은 1번에 1원~2만 원 중 각자 선택 · 한 사람이 넣는 돈은 시작 금액·리바인·칩 추가 합쳐 최대 ${wonKo(wonAllCap())} · 블라인드는 금액에 맞춰 자동 · </span>${S.auth ? '' : '<b>실제 돈 방은 로그인해야 앉을 수 있어요</b> · '}하루 한도: 로그인한 아이디마다 <b>일반 게임과 토너먼트를 합쳐 하루 ${wonKo(wonAllCap())}</b>까지 잃을 수 있어요 (딴 돈을 가지고 나가면 그날은 그만큼 더 열려요 · 내일 0시에 누구나 ${wonKo(wonAllCap())}으로 새로 시작)</p>
   </fieldset>
   <fieldset class="fieldset chips-only tourney-only">
     <legend>토너먼트 설정</legend>
@@ -4054,6 +4119,7 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
     <fieldset class="fieldset holdem-only-f">
       <legend>앤티 · 시간</legend>
       <label class="switch"><input type="checkbox" name="ante" ${s.ante === 'bb' ? 'checked' : ''}><span>BB 앤티 <small class="muted">(빅 블라인드 자리가 BB만큼 더 내서 팟이 커져요)</small></span></label>
+      <label class="switch b27-sw cash-only money-chips-only"><input type="checkbox" name="bounty27" ${s.bounty27 ? 'checked' : ''}><span>27 바운티 <small class="muted">(제일 안 좋은 패 2·7로 이기면 모두에게서 5BB씩 받아요)</small></span></label>
       <label class="field"><span>타임뱅크 <small class="muted">(턴 시간이 끝나면 자동으로 더 생각할 시간)</small></span>
         <select class="input" name="timeBank">${[[0, '없음'], [15, '15초'], [30, '30초'], [60, '60초'], [90, '90초']].map(([v, t]) => `<option value="${v}" ${Number(s.timeBank === undefined ? 30 : s.timeBank) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="field"><span>결과 보는 시간 <small class="muted">(판이 끝나고 카드를 보여 주는 시간 · 다음 판까지)</small></span>
@@ -4074,6 +4140,7 @@ function bindMoreSet(form) {
     const parts = [g === 'seotda' ? `판돈 ${fmt(Number(v('bb')) || 0)}` : `블라인드 ${fmt(Number(v('sb')) || 0)}/${fmt(Number(v('bb')) || 0)}${tour && String(v('blindLevels')).trim() ? ' (표 직접)' : ''}`, `${v('minPlayers')}~${v('maxPlayers')}명`, `턴 ${v('turnSeconds')}초`];
     if (tour) parts.push(`테이블 ${v('tableSize')}명`);
     if (g === 'holdem' && v('ante') === true) parts.push('BB 앤티');
+    if (g === 'holdem' && !tour && (form.querySelector('input[name=money]:checked') || {}).value !== 'won' && v('bounty27') === true) parts.push('27 바운티');
     el.textContent = '· ' + parts.join(' · ');
   };
   form.addEventListener('input', upd); form.addEventListener('change', upd);
@@ -4168,9 +4235,11 @@ function readSettings(form) {
   const num = (k) => Number(fd.get(k));
   // 섯다는 스몰 블라인드가 없다: 기본 판돈(삥) = 빅 블라인드 칸
   if ((fd.get('game') || form.dataset.game) === 'seotda') fd.set('sb', fd.get('bb'));
-  // 실제 돈: 일반 게임 · 토너먼트 둘 다 (오목은 빼요) — 하루 3만 원 한도는 둘을 합쳐서
+  // 실제 돈: 일반 게임 · 토너먼트 둘 다 (오목은 빼요) — 하루 한도는 둘을 합쳐서
   const won = fd.get('money') === 'won' && (fd.get('game') || form.dataset.game) !== 'omok';
+  const cash = fd.get('mode') !== 'tournament';
   return {
+    bounty27: !won && cash && (fd.get('game') || form.dataset.game || 'holdem') === 'holdem' && fd.get('bounty27') === 'on', // 게임머니 일반 게임만
     money: won ? 'won' : 'chips', buyWon: num('buyWon') || 10000, payout: String(fd.get('payout') || '60/30/10'),
     startChips: won ? num('buyWon') || 10000 : num('startChips'), turnSeconds: num('turnSeconds'), sb: num('sb'), bb: num('bb'),
     minPlayers: num('minPlayers'), maxPlayers: num('maxPlayers'),
@@ -4201,7 +4270,7 @@ function wonRateOf(s) {
 function validateSettings(s) {
   if (!(s.startChips >= 100)) return '시작 칩은 100 이상이어야 해요';
   const rate = wonRateOf(s);
-  if (rate > 0 && s.startChips * rate > 30000 + 1e-6) return `시작 칩은 하루 한도(3만 원) 때문에 ${fmt(Math.floor(30000 / rate + 1e-9))}개까지예요`;
+  if (rate > 0 && s.startChips * rate > wonAllCap() + 1e-6) return `시작 칩은 하루 한도(${wonKo(wonAllCap())}) 때문에 ${fmt(Math.floor(wonAllCap() / rate + 1e-9))}개까지예요`;
   if (!(s.sb >= 1) || !(s.bb >= 1)) return '블라인드는 1 이상이어야 해요';
   if (s.sb > s.bb) return '스몰 블라인드는 빅 블라인드보다 클 수 없어요';
   if (s.bb > s.startChips) return '빅 블라인드는 시작 칩보다 클 수 없어요';
@@ -4219,7 +4288,7 @@ function setSummaryText(s) {
   const won = (n) => (n >= 10000 && n % 10000 === 0 ? `${n / 10000}만 원` : n >= 1000 && n % 1000 === 0 ? `${n / 1000}천 원` : `${fmt(n)}원`);
   const mode = s.mode === 'tournament' ? '토너먼트' : '일반';
   if (s.money === 'won') return `💵 실제 돈 · ${mode} · ${s.mode === 'tournament' ? '참가비 ' : ''}${won(Number(s.buyWon) || 10000)}`;
-  return `🎲 게임머니 · ${mode} · 시작 칩 ${fmt(Number(s.startChips) || 1000)}`;
+  return `🎲 게임머니 · ${mode} · 시작 칩 ${fmt(Number(s.startChips) || 1000)}${s.bounty27 && mode === '일반' && (s.game || 'holdem') === 'holdem' ? ' · 27 바운티' : ''}`;
 }
 function renderCreate() {
   // 친구끼리는 실제 돈으로 칠 때가 더 많아서, 로그인했으면 '실제 돈 · 1만 원'이 기본 (손님은 실제 돈 방에 앉을 수 없어 게임머니)
@@ -4382,6 +4451,7 @@ function renderJoin() {
         <li><span>참가 인원</span><b>${d.players} / ${d.maxPlayers}명</b></li>
         <li><span>${d.settings.money === 'won' && d.game !== 'omok' ? (d.settings.mode === 'tournament' ? '참가비 (실제 돈)' : '1인 금액 (실제 돈)') : '시작 칩'}</span><b>${fmt(d.settings.startChips)}${d.settings.money === 'won' && d.game !== 'omok' ? '원' : ''}</b></li>
         <li><span>블라인드</span><b>${fmt(d.settings.sb)} / ${fmt(d.settings.bb)}</b></li>
+        ${d.settings.bounty27 ? `<li><span>27 바운티</span><b>2·7로 이기면 모두에게서 5BB(${fmt(d.settings.bb * 5)})씩 받아요</b></li>` : ''}
         <li><span>상태</span><b>${d.phase === 'lobby' ? '대기실' : '게임 중 (다음 판부터 참가)'}</b></li>
       </ul>
       <form id="join-form">
@@ -4482,10 +4552,11 @@ function settingsSummaryHTML(s) {
     <li><span>${won ? '돈 방식' : '시작 칩'}</span><b>${won ? `💵 실제 돈 · ${tour ? '참가비' : '1인'} ${fmt(s.startChips)}원` : fmt(s.startChips)}</b></li>
     ${won && tour ? `<li><span>상금 나누기</span><b>${payoutText(s.payout)} · 모인 참가비를 순위대로</b></li>` : ''}
     <li><span>블라인드</span><b>${fmt(s.sb)} / ${fmt(s.bb)}</b></li>
+    ${s.bounty27 ? `<li><span>27 바운티</span><b>2·7로 이기면 모두에게서 5BB(${fmt(s.bb * 5)})씩 받아요</b></li>` : ''}
     <li><span>인원</span><b>${s.minPlayers}~${s.maxPlayers}명</b></li>
     <li><span>턴 제한</span><b>${s.turnSeconds}초</b></li>
     <li><span>${tour ? '다시 참가' : '리바인'}</span><b>${tour ? (s.reentryLevels > 0 && s.rebuyMax === 0 ? `없음 (노리바인) · 늦은 참가는 레벨 ${s.reentryLevels}까지` : s.reentryLevels > 0 ? `레벨 ${s.reentryLevels}까지 · 1인 ${s.rebuyMax >= 99 ? '제한 없음' : `최대 ${s.rebuyMax}번`}${won ? ` · 1번에 참가비 ${fmt(s.startChips)}원` : ''}` : '없음') : s.rebuyEnabled ? `${won ? `1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 선택` : fmt(s.rebuyAmount)} · 최대 ${s.rebuyMax}번${won ? ' · 1인 합계 최대 3만 원' : ''}` : '없음'}</b></li>
-    ${won ? '<li><span>하루 한도</span><b>아이디마다 일반 게임과 토너먼트를 합쳐 하루 3만 원까지 잃을 수 있어요</b></li>' : ''}
+    ${won ? `<li><span>하루 한도</span><b>아이디마다 일반 게임과 토너먼트를 합쳐 하루 ${wonKo(wonAllCap())}까지 잃을 수 있어요</b></li>` : ''}
     ${s.mode !== 'tournament' && s.game !== 'omok' && s.rebuyEnabled ? `<li><span>칩 추가</span><b>리바인 횟수 안에서 언제든 · 한 번에 ${fmt(s.rebuyFlex ? s.rebuyHi : s.rebuyAmount)}까지</b></li>` : ''}
     ${s.game !== 'omok' ? `<li><span>결과 보는 시간</span><b>${s.resultSeconds || 10}초</b></li>` : ''}
     <li><span>게임</span><b>${GAME_NAMES[s.game || 'holdem']}${s.game === 'seotda' ? ` (${s.cards === 3 ? `세 장 · ${s.sdOpen === 'one' ? '한 장 공개' : '공개 없음'}` : '두 장'})` : ''}</b></li>
@@ -4659,7 +4730,7 @@ async function doRebuy(amount) {
 function openAddonModal(st) {
   const me = st.me;
   const s = st.room.settings;
-  if (!me || !me.canAddon) { toast(!s.rebuyEnabled ? '이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요' : me && me.capLeft === 0 ? '더 넣을 수 없어요 — 한 방에서 1인 최대 3만 원, 한 아이디는 하루에 모든 방 합쳐 3만 원까지예요 (내일 0시에 다시 열려요)' : me && me.rebuys >= s.rebuyMax ? `리바인 ${s.rebuyMax}번을 다 썼어요` : me && me.stack === 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요', 'info'); return; }
+  if (!me || !me.canAddon) { toast(!s.rebuyEnabled ? '이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요' : me && me.capLeft === 0 ? `더 넣을 수 없어요 — 한 아이디는 하루에 모든 방 합쳐 ${wonKo(wonMyCap(me))}까지예요 (내일 0시에 다시 열려요)` : me && me.rebuys >= s.rebuyMax ? `리바인 ${s.rebuyMax}번을 다 썼어요` : me && me.stack === 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요', 'info'); return; }
   const hi = me.addonLeft;
   const per = Math.max(1, me.addonPer || hi);
   const left = s.rebuyMax - me.rebuys;
@@ -4680,7 +4751,7 @@ function openAddonModal(st) {
     <p class="small center" id="ad-use"></p>
     <input type="range" id="ad-r" min="${Math.min(Math.max(step, lo), hi)}" max="${hi}" step="${step}" value="${start}">
     <div class="rp-quick">${quick.map((v) => `<button type="button" class="btn btn-sm btn-outline" data-ad="${v}">${label(v)}</button>`).join('')}</div>
-    <p class="muted tiny">${s.money === 'won' ? `실제 돈 방은 리바인·칩 추가를 합쳐 <b>한 번에 최대 ${fmt(Math.min(per, 20000))}원</b> (몰아 사기·겹쳐 신청 없음) · 한 사람 합계 3만 원 · 아이디당 하루 3만 원. 진행 중인 판이 끝나면 칩에 더해지고, 그다음에 또 살 수 있어요` : `리바인 1번 = 최대 ${fmt(per)}. 남은 횟수 안이면 <b>여러 번치를 한 번에</b> 추가할 수 있어요. 진행 중인 판이 끝나면 칩에 더해지고, 정산표에서 내 바이인에 더해져요${me.pendingAdd ? ' · 대기 중인 금액에 합쳐져요' : ''}`}</p>
+    <p class="muted tiny">${s.money === 'won' ? `실제 돈 방은 리바인·칩 추가를 합쳐 <b>한 번에 최대 ${fmt(Math.min(per, 20000))}원</b> (몰아 사기·겹쳐 신청 없음) · 아이디당 하루 ${wonKo(wonMyCap(me))} (모든 방 합계). 진행 중인 판이 끝나면 칩에 더해지고, 그다음에 또 살 수 있어요` : `리바인 1번 = 최대 ${fmt(per)}. 남은 횟수 안이면 <b>여러 번치를 한 번에</b> 추가할 수 있어요. 진행 중인 판이 끝나면 칩에 더해지고, 정산표에서 내 바이인에 더해져요${me.pendingAdd ? ' · 대기 중인 금액에 합쳐져요' : ''}`}</p>
     <button class="btn btn-gold btn-lg" id="ad-go" type="button">칩 추가 신청</button></div>`, (b) => {
     const r = b.querySelector('#ad-r'); const v = b.querySelector('#ad-v'); const u = b.querySelector('#ad-use');
     const set = (x) => { r.value = x; const n = Number(r.value); v.textContent = fmt(n); const k = usesOf(n); u.innerHTML = `리바인 <b>${k}번</b> 사용${left >= 99 ? '' : ` · 남는 리바인 ${left - k}번`}${n % per && k > 1 ? ` <span class="muted tiny">(${fmt(per * k)}까지 같은 횟수)</span>` : ''}`; };
@@ -4708,7 +4779,7 @@ function openRebuyPick(st, then, label) { // then: 관전석에서 '리바인하
   const left = won ? 1 : realLeft; // 실제 돈 방은 몰아 사기 없이 1번에 1원~2만 원
   const flex = s.rebuyFlex;
   const per = flex ? s.rebuyHi : s.rebuyAmount;
-  const cap = me && me.capLeft != null ? me.capLeft : Infinity; // 한 사람 합계 3만 원 상한까지 남은 만큼
+  const cap = me && me.capLeft != null ? me.capLeft : Infinity; // 하루 한도까지 남은 만큼
   const hi = Math.max(1, Math.min(per * Math.min(left, 99), cap));
   const lo0 = flex ? s.rebuyLo : s.rebuyAmount;
   const bbStep = Math.max(1, s.bb || 1);
@@ -4720,7 +4791,7 @@ function openRebuyPick(st, then, label) { // then: 관전석에서 '리바인하
   const quick = [...new Set(won ? [5000, 10000, 20000, hi] : [...(flex ? [lo] : []), ...mult.map((k) => per * k)])].filter((v) => v >= lo && v <= hi).slice(0, 5);
   const usesOf = (v) => Math.max(1, Math.ceil(v / per));
   openModal('리바인 금액', `<div class="rebuy-pick">
-    <p class="muted small">${won ? `리바인 1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 중 골라요 · 한 사람이 넣는 돈은 합계 최대 3만 원 (하루에 모든 방 합쳐서도 3만 원)` : `리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요`}</p>
+    <p class="muted small">${won ? `리바인 1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 중 골라요 · 한 아이디가 넣는 돈은 하루에 모든 방 합쳐 최대 ${wonKo(wonMyCap(me))}` : `리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요`}</p>
     <div class="rp-amt"><b id="rp-v">${fmt(start)}</b> ${unit}</div>
     <p class="small center" id="rp-use"></p>
     <input type="range" id="rp-r" min="${lo}" max="${hi}" step="${step}" value="${start}">
@@ -5009,7 +5080,7 @@ function openSoundModal() {
       </section>
       ${!S.state || gameOf(S.state) === 'holdem' ? `<section class="set-group"><h3>홀덤 베팅</h3>
       ${betSizesHTML()}
-      <label class="switch"><input type="checkbox" id="snd-hk" ${S.hotkeys ? 'checked' : ''}><span>PC 단축키 · 마우스 휠 <small class="muted">(F 폴드 · D 콜 · S 레이즈 · QWER 금액 버튼 · 휠로 금액 조절)</small></span></label>
+      <label class="switch"><input type="checkbox" id="snd-hk" ${S.hotkeys ? 'checked' : ''}><span>PC 단축키 · 마우스 휠 <small class="muted">(F 폴드 · D 콜 · S 레이즈 · QWER 금액 버튼 · 휠로 금액 조절 · 남의 차례엔 F · D로 미리 고르기)</small></span></label>
       </section>` : ''}
       <p class="muted small">휴대폰 무음 모드에서는 소리가 나지 않을 수 있어요.</p>
     </div>`, (body) => {
@@ -5127,48 +5198,32 @@ function releaseActH() {
   const a = document.getElementById('g-actions');
   if (a) { a.style.minHeight = ''; if (a.parentElement) a.parentElement.style.minHeight = ''; }
 }
-// 가로/세로 바꾸기: ① 방향만 바로 잠가 본다 (이미 전체 화면일 때만 됨 — 안드로이드 크롬은 전체 화면에서만 잠금을 받아 줌)
-// ② 안 되면(설치한 앱도 평소엔 여기로 옴) 전체 화면으로 바꾼 뒤 잠근다 — 크롬이 '전체 화면 종료하려면…' 알림을 띄우지만 확실히 돌아간다
+// 가로/세로 바꾸기 — 폰: 「화면 방향」 창 · PC(폰의 「PC 화면으로 보기」도): ① 방향만 바로 잠가 본다 ② 안 되면 전체 화면으로 바꾼 뒤 잠근다
 // 세로로 돌아갈 땐 전체 화면을 풀어 원래대로
 async function toggleOrient() {
+  if (!IS_PC) { openOrientModal(); return; }
   const wantLand = !isLand();
   const so = screen.orientation;
-  // 세로 고정이 켜져 있으면: 전체 화면은 그대로 두고 이 방에서만 가로 ↔ 다시 세로 (12/14)
-  if (S.portLock && canPortLock()) {
-    S.landPick = wantLand;
-    if (await portLockApply()) return;
-    S.landPick = false;
-  }
-  // 설치한 앱(안드로이드)은 앱이 방향을 쥐고 있다 — 고른 방향을 기억해 두고 잠근다 (게임방을 나오면 다시 세로 · applyOrient)
-  const appLock = !!(isStandalone() && IS_ANDROID && so && so.lock);
-  if (appLock) S.landPick = wantLand;
   if (!wantLand && document.fullscreenElement) {
-    if (!appLock) { try { so.unlock(); } catch {} }
+    try { so.unlock(); } catch {}
     document.exitFullscreen().catch(() => {});
     S.fsOn = false;
-    if (appLock) applyOrient(true);
-    setTimeout(() => applyOrient(true), 400);
     return;
   }
-  if (appLock && await applyOrient(true)) return;
-  // 폰이 저절로 가로로 돌아가 있을 때(자동 회전) 누르면 → 세로 고정을 켠다 (12/14: 전엔 「폰을 세로로 세워 주세요」만 떴음)
-  if (!wantLand && !document.fullscreenElement && !S.portLock && canPortLock()) { await setPortLock(true); return; }
   const dir = wantLand ? 'landscape' : 'portrait';
   if (so && so.lock) {
-    try { await so.lock(dir); S.fsOn = true; if (appLock) S.orientLock = dir; return; } catch {}
+    try { await so.lock(dir); S.fsOn = true; return; } catch {}
     const root = document.documentElement;
     if (wantLand && root.requestFullscreen) {
       try {
         await root.requestFullscreen({ navigationUI: 'hide' });
         await so.lock(dir);
         S.fsOn = true;
-        if (appLock) S.orientLock = dir;
         return;
       } catch { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
     }
   }
-  if (appLock) { S.landPick = false; applyOrient(true); }
-  toast(wantLand ? (IS_IOS ? '아이폰은 제어 센터에서 세로 고정을 끄고 폰을 가로로 돌려 주세요' : '폰을 가로로 돌려 주세요 (자동 회전 켜기)') : '폰을 세로로 세워 주세요', 'info');
+  toast(wantLand ? '폰을 가로로 돌려 주세요 (자동 회전 켜기)' : '폰을 세로로 세워 주세요', 'info');
 }
 
 function renderGame() {
@@ -5223,6 +5278,8 @@ const TI = {
   door: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4H6v16h8"/><path d="M11 12h10M18 9l3 3-3 3"/></svg>',
   crown: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17.5L3 7.5l5 4 4-6.5 4 6.5 5-4-1 10z"/><path d="M5 20.5h14"/></svg>',
   phone: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>',
+  phoneV: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/></svg>',
+  phoneH: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2"/></svg>',
   smile: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.2a4.6 4.6 0 0 0 7 0"/><path d="M9 9.6v.8M15 9.6v.8"/></svg>',
   palette: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.5-1.8-.4-1.2.3-2.2 1.6-2.2h1.9a3.5 3.5 0 0 0 3.5-3.5c0-5.2-3.8-9.5-8.5-9.5z"/><circle cx="8" cy="11" r="1"/><circle cx="11" cy="7.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/></svg>',
 };
@@ -5232,8 +5289,8 @@ const fsEl = () => document.fullscreenElement || document.webkitFullscreenElemen
 const canFullscreen = () => !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen) && !(IS_IOS && /iPhone|iPod/i.test(UA));
 async function toggleFullscreen() {
   if (fsEl()) {
-    // 세로 고정은 전체 화면이어야 걸려서, 전체 화면을 끄면 세로 고정도 같이 끈다 (12/14)
-    if (S.portLock) { S.portLock = false; LS.set('chandem:portLock', false); S.landPick = false; toast('전체 화면을 끄면서 세로 고정도 껐어요', 'info'); }
+    // 방향 고정은 전체 화면이어야 걸려서, 전체 화면을 끄면 고정도 같이 푼다 (12/14)
+    if (dirLocked()) { saveDirLock(''); toast('전체 화면을 끄면서 화면 고정도 풀었어요', 'info'); }
     try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch {} S.userFs = false; setTimeout(() => { if (S.state) renderTop(S.state); }, 300); return; }
   if (isStandalone() && IS_IOS) { toast('이미 앱으로 열려 있어서 전체 화면이에요', 'info'); return; }
   if (!canFullscreen()) { openFullscreenHelp(); return; }
@@ -5258,7 +5315,7 @@ function renderTop(st) {
   if (holdem) {
     const tn = st.room.tournament;
     const mid = tn && tn.running ? `<b>레벨 ${tn.level} · ${fmt(tn.sb)}/${fmt(tn.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}</b><small>${tn.paused ? '❚❚ 멈춤' : `다음 <i data-level-at="${tn.nextAt}">-</i>`}</small>`
-      : `<b>${st.room.practiceTable ? esc(st.room.practiceTable) + ' · ' : ''}${fmt(st.room.settings.sb)}/${fmt(st.room.settings.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}</b><small>${st.room.finalLeft ? `<i class="tb-final">${finalText(st)}</i>` : st.room.endsAt ? `⏰ 정산까지 <i data-level-at="${st.room.endsAt}">-</i>` : `${st.room.practiceTable ? '연습 테이블' : `방 ${esc(st.room.code)}`}${st.room.handNo ? ` · ${st.room.handNo}번째 판` : ''}`}</small>`;
+      : `<b>${st.room.practiceTable ? esc(st.room.practiceTable) + ' · ' : ''}${fmt(st.room.settings.sb)}/${fmt(st.room.settings.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}${st.room.settings.bounty27 ? ' · 27 바운티' : ''}</b><small>${st.room.finalLeft ? `<i class="tb-final">${finalText(st)}</i>` : st.room.endsAt ? `⏰ 정산까지 <i data-level-at="${st.room.endsAt}">-</i>` : `${st.room.practiceTable ? '연습 테이블' : `방 ${esc(st.room.code)}`}${st.room.handNo ? ` · ${st.room.handNo}번째 판` : ''}`}</small>`;
     // 관전 중인 사람: 위 줄에 '관전 N명' (누르면 이름 목록)
     const specs = st.players.filter((p) => p.role === 'spectator' && !p.leaving && !p.isBot);
     const specBtn = specs.length ? `<button type="button" class="tb-spec" id="tb-spec">관전 ${specs.length}명${capPillHTML(st) ? '' : ` · ${esc(specs.slice(0, 2).map((p) => p.name).join(', '))}${specs.length > 2 ? ' 외' : ''}`}</button>` : '';
@@ -5270,7 +5327,7 @@ function renderTop(st) {
       ${finishBtnHTML(st)}
       <div class="tb-mid">${mid}${capPillHTML(st) || specBtn ? `<div class="tb-pills">${capPillHTML(st)}${specBtn}</div>` : ''}</div>
       <button class="tb-ico" id="log-btn" aria-label="기록 · 칩 장부">${TI.list}</button>
-      <button class="tb-ico" id="orient-btn" data-nolock aria-label="${S.portLock ? '가로 세로 바꾸기 (세로 고정 켜짐)' : '가로 세로 바꾸기'}">${TI.rotate}${S.portLock ? `<i class="tb-lockb" aria-hidden="true">${TI.lock}</i>` : ''}</button>
+      <button class="tb-ico" id="orient-btn" data-nolock aria-label="${S.portLock ? '화면 방향 (세로로 고정됨)' : S.landLock ? '화면 방향 (가로로 고정됨)' : '화면 방향'}">${TI.rotate}${dirLocked() ? `<i class="tb-lockb" aria-hidden="true">${TI.lock}</i>` : ''}</button>
       ${isStandalone() && IS_IOS ? '' : `<button class="tb-ico" id="fs-btn" data-nolock aria-label="${fsEl() ? '전체 화면 끄기' : '전체 화면'}">${fsEl() ? TI.unfull : TI.full}</button>`}
       <button class="tb-ico" id="sound-btn" aria-label="설정">${setIcoHTML()}</button>`;
     bindCommon();
@@ -5376,7 +5433,7 @@ function openCapModal() {
   const st = S.state;
   const w = st && st.me && st.me.won;
   if (!w || w.dayLeft == null) {
-    openModal('실제 돈 방', `<div class="cap-box"><p>실제 돈 방은 <b>로그인한 사람만</b> 앉을 수 있어요. (한 아이디당 하루 ${fmt(30000)}원 한도를 지키려고요)</p><p class="muted small">로그인하면 바로 빈자리에 앉을 수 있어요. 그 전엔 관전만 돼요.</p>
+    openModal('실제 돈 방', `<div class="cap-box"><p>실제 돈 방은 <b>로그인한 사람만</b> 앉을 수 있어요. (한 아이디당 하루 ${fmt(wonAllCap())}원 한도를 지키려고요)</p><p class="muted small">로그인하면 바로 빈자리에 앉을 수 있어요. 그 전엔 관전만 돼요.</p>
       ${S.user ? '' : '<div class="row center"><button class="btn btn-gold" data-nudge="login">로그인</button><button class="btn btn-outline" data-nudge="quick">바로 시작</button></div>'}</div>`);
     return;
   }
@@ -5644,8 +5701,34 @@ function flyChip(from, to, { delay = 0, dur = 420, cls = '' } = {}) {
   fxLayer().appendChild(c);
   c.animate([{ transform: 'translate(0,0) scale(.9)', opacity: 1 }, { transform: `translate(${to.x - from.x}px,${to.y - from.y}px) scale(.7)`, opacity: 0.95 }],
     { duration: dur, delay, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }).onfinish = () => c.remove();
+  setTimeout(() => c.remove(), delay + dur + 500);
 }
+// 카드 움직임이 멈춰도 카드는 꼭 제자리에 (12/14 「가끔 렉 걸려서 안 보일 때가 있대」)
+//  왜: 날아오기 · 뒤집기는 움직임이 끝나야 카드가 제자리에 보인다 → 아이폰이 버벅이거나 다른 앱에 갔다 와서 움직임이 얼면
+//   카드가 팟 위에 걸린 채 다음 화면까지 그대로였다 · 그래서 끝날 시각이 조금 지나면 움직임을 지우고 원래 자리로 놓는다
+const CARD_FX_MS = { 'card-deal': 420, 'card-flip': 550, 'card-pop': 1400, 'card-flip-slow': 1000, 'card-squeeze': 1300 };
+const CARD_FX_SEL = Object.keys(CARD_FX_MS).map((c) => '.game .' + c).join(', ');
+function landCard(card) {
+  clearTimeout(card._landT); card._landT = 0;
+  if (card._fly) { try { card._fly.cancel(); } catch { /* 이미 끝남 */ } card._fly = null; }
+  card.classList.remove(...Object.keys(CARD_FX_MS));
+  card.style.animation = '';
+}
+function landLater(card, ms) { clearTimeout(card._landT); card._landT = setTimeout(() => landCard(card), ms + 350); }
+function landAllCards() { document.querySelectorAll(CARD_FX_SEL).forEach(landCard); }
+function guardCards() {
+  document.querySelectorAll(CARD_FX_SEL).forEach((card) => {
+    if (card._landT) return;
+    const own = Math.max(...Object.entries(CARD_FX_MS).map(([c, ms]) => (card.classList.contains(c) ? ms : 0)));
+    const seat = card.classList.contains('card-deal') && card.closest('.seat-cards, .seat-mycards'); // 돌리는 순서대로 늦게 출발 (tableMotion 이 정확한 시각으로 다시 맞춤)
+    landLater(card, seat ? 1900 : own + (parseInt(card.style.animationDelay, 10) || 0));
+  });
+}
+// 다른 앱에 갔다 오면: 멈춘 움직임을 이어 하지 않고 카드를 바로 보여 준다
+document.addEventListener('visibilitychange', landAllCards);
+window.addEventListener('pageshow', landAllCards);
 function tableMotion(st, before) {
+  guardCards();
   if (gws.reduceMotion()) return;
   const h = st.hand;
   if (!h || h.game === 'seotda') return;
@@ -5666,8 +5749,10 @@ function tableMotion(st, before) {
     const r = card.getBoundingClientRect();
     const dx = c0.x - (r.left + r.width / 2); const dy = c0.y - (r.top + r.height / 2);
     card.style.animation = 'none';
-    card.animate([{ transform: `translate(${dx}px,${dy}px) rotate(-30deg) scale(.5)`, opacity: 0 }, { opacity: 1, offset: 0.2 }, { transform: getComputedStyle(card).transform === 'none' ? 'none' : getComputedStyle(card).transform, opacity: 1 }],
-      { duration: 420, delay: 60 + (i % 20) * 75, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'both' });
+    const delay = 60 + (i % 20) * 75;
+    card._fly = card.animate([{ transform: `translate(${dx}px,${dy}px) rotate(-30deg) scale(.5)`, opacity: 0 }, { opacity: 1, offset: 0.2 }, { transform: getComputedStyle(card).transform === 'none' ? 'none' : getComputedStyle(card).transform, opacity: 1 }],
+      { duration: 420, delay, easing: 'cubic-bezier(.2,.8,.25,1)', fill: 'both' });
+    landLater(card, delay + 420);
   });
   // 딜러 버튼: 판이 바뀌면 이전 자리에서 다음 자리로 미끄러진다
   const btn = table.querySelector('.dealer-btn');
@@ -5775,7 +5860,7 @@ function renderTable(st) {
   if (el && !el._tsRo && window.ResizeObserver) { el._tsRo = new ResizeObserver(fitTableScale); el._tsRo.observe(el); }
   fitTableScale();
   const betsBefore = snapBets();
-  try { renderTableInner(st, el); } finally { requestAnimationFrame(() => tableMotion(st, betsBefore)); }
+  try { renderTableInner(st, el); } finally { guardCards(); requestAnimationFrame(() => tableMotion(st, betsBefore)); }
 }
 // 가로 화면: 넓은 타원 둘레에 고르게 (0번 = 아래 가운데, 시계방향)
 function landPositions(n, rx = 43, ry = 38, cy = 48) {
@@ -5913,7 +5998,7 @@ function renderTableInner(st, el) {
     const ht = S.seatHands && S.seatHands[handNo + ':' + p.id];
     if (ht) tags.unshift(`<span class="tag tag-hand ${ht.big ? 'tag-hand-big' : ''}">${esc(ht.text)}</span>`);
     if (result && result.deltas && result.deltas[p.id] !== undefined) {
-      const d = result.deltas[p.id];
+      const d = deltaOf(result, p.id);
       tags.push(`<span class="tag ${d > 0 ? 'tag-plus' : d < 0 ? 'tag-minus' : ''}">${signedOf(st, d)}</span>`);
     }
     const pos2 = [];
@@ -6212,7 +6297,7 @@ function renderMe(st) {
     else handName = cards[0][0] === cards[1][0] ? '포켓 페어' : '';
   }
   const result = h && h.result;
-  const delta = result && result.deltas ? result.deltas[me.id] : undefined;
+  const delta = result && result.deltas && result.deltas[me.id] !== undefined ? deltaOf(result, me.id) : undefined;
   const onTable = h && h.game !== 'seotda' && cards; // 홀덤: 내 카드는 테이블 위 내 자리에
   el.classList.toggle('me-slim', !!(h && h.game !== 'seotda'));
   el.innerHTML = `
@@ -6238,16 +6323,17 @@ function renderMe(st) {
   syncChatFab();
 }
 
+const kb = (k) => `<i class="kb" aria-hidden="true">${k}</i>`; // PC 단축키 글자 (단축키 켜고 마우스 쓰는 화면에서만 보임)
 function renderActions(st) {
   const el = document.getElementById('g-actions');
   const h = st.hand;
   const la = h && h.legal;
-  const sig = JSON.stringify([la, h && h.toActId, h && h.finished, !!(h && h.result), S.raise.open, h && h.no, st.room.nextHandAt, st.me && [st.me.canShow, (st.me.shownOne || []).join()], h && h.canRabbit, h && h.phase && [h.phase.kind, h.phase.done, h.phase.done || h.phase.watching ? h.phase.waiting : 0], S.pickSel && S.pickSel.cards.join(), oddsRoom(st)]); // 고르는 중엔 남은 인원 변화로 다시 그리지 않음 (누른 게 사라지지 않게) · oddsRoom: 내 차례 도중 친구가 앉으면 확률을 바로 지움
+  const sig = JSON.stringify([la, h && h.toActId, h && h.finished, !!(h && h.result), S.raise.open, h && h.no, st.room.nextHandAt, st.me && [st.me.canShow, (st.me.shownOne || []).join(), st.me.bounty27 && st.me.bounty27.total], h && h.canRabbit, h && h.phase && [h.phase.kind, h.phase.done, h.phase.done || h.phase.watching ? h.phase.waiting : 0], S.pickSel && S.pickSel.cards.join(), oddsRoom(st)]); // 고르는 중엔 남은 인원 변화로 다시 그리지 않음 (누른 게 사라지지 않게) · oddsRoom: 내 차례 도중 친구가 앉으면 확률을 바로 지움
   if (sig === S.actionSig) return;
   S.actionSig = sig;
   // 버튼 판이 바뀐 직후(내 차례가 옴·판이 끝남 등) 0.4초는 안 눌리게 — 바뀌기 직전에 누르던 손가락이 새 버튼(폴드 등)을 누르는 실수 방지
   const actMode = !h || h.finished ? 'end' : h.phase ? 'phase:' + h.phase.kind : la ? 'act' : 'wait';
-  if (actMode !== S.actMode) { const prev = S.actMode; S.actMode = actMode; if (prev) armActGuard(el); }
+  if (actMode !== S.actMode) { const prev = S.actMode; S.actMode = actMode; if (prev) armActGuard(el); S.turnAt = prev === 'wait' && actMode === 'act' ? performance.now() : 0; }
   { const g = el.closest('.game'); if (g) { g.classList.toggle('act-mine', actMode === 'act' && gameOf(st) === 'holdem'); g.classList.toggle('no-hand', !h && gameOf(st) === 'holdem'); } } // 홀덤 세로: 내 차례엔 아래 도구 줄을 숨기고 그 자리를 버튼이 씀 · 판이 없으면(참가자 기다림) 아래 칸을 글 높이만큼만
 
   if (!h || h.finished) {
@@ -6273,7 +6359,7 @@ function renderActions(st) {
     if (!canPre || (S.pre && S.pre.hand !== h.no)) S.pre = null;
     el.innerHTML = `<div class="wait-line"><b>${esc(turnName)}</b>님 차례예요 · <span data-deadline-text>남은 시간 -</span>${hurryBtnHTML(st, h)}</div>
       <div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div>
-      ${canPre ? `<div class="pre-row"><button class="pre-btn ${S.pre && S.pre.kind === 'cf' ? 'on' : ''}" data-pre="cf">체크 / 폴드</button><button class="pre-btn ${S.pre && S.pre.kind === 'cc' ? 'on' : ''}" data-pre="cc">체크 / 콜</button></div>` : ''}`;
+      ${canPre ? `<div class="pre-row"><button class="pre-btn ${S.pre && S.pre.kind === 'cf' ? 'on' : ''}" data-pre="cf" aria-keyshortcuts="F">${kb('F')}체크 / 폴드</button><button class="pre-btn ${S.pre && S.pre.kind === 'cc' ? 'on' : ''}" data-pre="cc" aria-keyshortcuts="D">${kb('D')}체크 / 콜</button></div>` : ''}`;
     el.querySelectorAll('[data-pre]').forEach((b) => {
       b.onclick = () => { sound.play('tap'); const k = b.dataset.pre; S.pre = S.pre && S.pre.kind === k ? null : { kind: k, hand: h.no, bet: h.currentBet }; S.actionSig = ''; renderActions(S.state); };
     });
@@ -6373,12 +6459,19 @@ function renderActions(st) {
   });
 }
 
+/** 이번 판 칩 변화: 팟 손익 + 27 바운티 */
+function deltaOf(r, id) {
+  const b = r.bounty;
+  return (r.deltas[id] || 0) + (!b ? 0 : b.id === id ? b.total : -(b.paid[id] || 0));
+}
+
 function finishedExtrasHTML(st) {
   const h = st.hand; const me = st.me;
   if (!h || !h.result || h.game === 'seotda' || !me) return '';
   const mp = st.players.find((p) => p.id === me.id);
   const out = [];
   if (!me.canShow && S.shownHand === h.no) out.push('<div class="shown-note">✓ 내 패를 모두에게 보여줬어요</div>');
+  if (me.bounty27) out.push(`<div class="shown-note b27-note">🎯 2·7로 이겼어요! 두 장을 다 보여 주면 <b>${amtOf(st, me.bounty27.total)}</b>을 받아요</div>`);
   if (me.canShow && mp && mp.cards && mp.cards[0] !== '??') {
     const done = me.shownOne || [];
     if (done.length) out.push('<div class="shown-note">✓ 한 장을 보여줬어요</div>');
@@ -6408,7 +6501,6 @@ function renderHoldemActions(el, st, la, o) {
     const p = BS.parseBetSize(t) || { allin: true, label: '올인' };
     return [p.label, p.allin ? la.maxTo : nice(BS.potBetTo(p.f, { canBet: la.canBet, totalPot: h.totalPot, currentBet: h.currentBet, potAfterCall }))];
   }) : [];
-  const kb = (k) => `<i class="kb" aria-hidden="true">${k}</i>`; // PC 단축키 글자 (단축키 켜고 마우스 쓰는 화면에서만 보임)
   const od = oddsFor(st, la); // 연습 테이블: 이길 확률 + 들어갈지 말지
   el.innerHTML = `${awayNote}
     <div class="act2">
@@ -6561,9 +6653,12 @@ async function doAct(action) {
 
 // ── 홀덤 PC 단축키 · 마우스 휠 (12/12 a · 혁희 님 요청) ──
 //  F 폴드 · D 콜(체크) · S 레이즈(올인이면 두 번 눌러 확정 그대로) · Q W E R 첫째~넷째 금액 버튼
-//  내 차례 홀덤 버튼이 떠 있을 때만 · 글 쓰는 칸에 있거나 창이 열려 있으면 안 씀 · 한글 자판이어도 같은 자리 키
+//  남의 차례엔 F 체크/폴드 · D 체크/콜 미리 고르기 (같은 키를 다시 누르면 취소 · 12/14 j 혁희 님 요청)
+//  글 쓰는 칸에 있거나 창이 열려 있으면 안 씀 · 한글 자판이어도 같은 자리 키
 const HK_ACT = { KeyF: '.ab-fold', KeyD: '.ab-call', KeyS: '#raise-go' };
 const HK_SIZE = { KeyQ: 0, KeyW: 1, KeyE: 2, KeyR: 3 };
+const HK_PRE = { KeyF: 'cf', KeyD: 'cc' };
+const PRE_LATE_MS = 500; // 미리 누르려던 F 가 내 차례로 막 바뀐 뒤에 들어와도 「체크 / 폴드」로 (공짜로 볼 수 있는데 폴드되지 않게)
 function typingIn(t) {
   if (!t || !t.tagName) return false;
   if (t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true;
@@ -6573,7 +6668,23 @@ document.addEventListener('keydown', (e) => {
   if (!S.hotkeys || e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target) || $modal.children.length) return;
   if (!(e.code in HK_ACT) && !(e.code in HK_SIZE)) return;
   const box = document.querySelector('#g-actions .act2');
-  if (!box) return;
+  if (!box) { // 남의 차례: 미리 고르기
+    const pb = e.code in HK_PRE && document.querySelector(`#g-actions [data-pre="${HK_PRE[e.code]}"]`);
+    if (!pb) return;
+    e.preventDefault();
+    // 버튼 판이 막 바뀐 직후(0.4초)와 미리 고른 게 처리되는 중엔 안 받음 · 누름 막이는 마우스용이라 거치지 않고 바로 부른다
+    if (e.repeat || pb.disabled || S.actMode !== 'wait' || (S.actGuard && performance.now() < S.actGuard.until)) return;
+    pb.onclick();
+    return;
+  }
+  const la = S.state && S.state.hand && S.state.hand.legal;
+  if (e.code === 'KeyF' && la && S.turnAt && performance.now() - S.turnAt < PRE_LATE_MS) {
+    e.preventDefault();
+    if (e.repeat) return;
+    S.turnAt = 0;
+    doAct({ type: la.canCheck ? 'check' : 'fold' });
+    return;
+  }
   const b = e.code in HK_ACT ? box.querySelector(HK_ACT[e.code]) : box.querySelectorAll('[data-size]')[HK_SIZE[e.code]];
   if (!b) return;
   e.preventDefault();
@@ -6706,6 +6817,7 @@ async function openHistory(tab = S.histTab || 'hands') {
         <div class="hh-head"><b>#${x.no}</b><span>${x.type === 'fold' ? '모두 폴드' : '쇼다운'} · 팟 <b>${fmt(x.pot)}</b></span><span class="muted tiny">${hhmm(x.at)}</span></div>
         <div class="hh-board">${(x.board || []).map((c) => cardHTML(c, { size: 'sm' })).join('')}${(x.rabbit || []).map((c) => cardHTML(c, { size: 'sm', cls: 'card-rabbit' })).join('')}${!(x.board || []).length && !(x.rabbit || []).length ? '<span class="muted small">바닥 카드 없이 끝남</span>' : ''}</div>
         ${(x.hands || []).map((v) => `<div class="hh-hand ${v.won ? 'won' : ''}"><b>${esc(v.name)}</b>${v.cards.map((c) => cardHTML(c || '??', { size: 'xs' })).join('')}<span>${v.hand ? esc(v.hand) : v.self ? '보여 줌' : ''}${v.won ? ' 🏆' : ''}</span></div>`).join('')}
+        ${x.bounty ? `<div class="hh-b27">🎯 27 바운티 · ${esc(x.bounty.name)} +${fmt(x.bounty.total)} <span class="muted">(아래 손익에 들어 있어요)</span></div>` : ''}
         <div class="hh-deltas">${(x.deltas || []).filter((d) => d.d).map((d) => `<span class="${d.d > 0 ? 'plus' : 'minus'}">${esc(d.name)} ${signed(d.d)}</span>`).join('')}</div>
         <details><summary>진행 보기</summary><ol>${(x.lines || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ol></details></div>`).join('') : '<p class="muted">아직 끝난 판이 없어요</p>';
     } else if (tab === 'ledger') {
@@ -6798,7 +6910,7 @@ function openMenuModal() {
   }
   const view = [
     isStandalone() && IS_IOS ? '' : tile('fullscreen', fsEl() ? 'unfull' : 'full', fsEl() ? '전체 화면 끄기' : '전체 화면'),
-    g === 'holdem' ? tile('orient', 'rotate', '가로 · 세로') : '',
+    g === 'holdem' ? tile('orient', 'rotate', IS_PC ? '가로 · 세로' : '화면 방향') : '',
     IS_PC ? '' : tile('portlock', 'lock', S.portLock ? '세로 고정 끄기' : '세로 고정', IS_IOS ? '하는 법' : S.portLock ? '지금 켜 둠' : '흔들림 막기', S.portLock ? 'gold' : ''),
     tile('sound', 'setgear', '설정', '소리 · 화면'),
     tile('emote', 'smile', S.emoteOff ? '표정 켜기' : '표정 끄기', S.emoteOff ? '지금 꺼 둠' : '남의 표정 안 보기'),
@@ -6901,6 +7013,19 @@ function runEffects(st) {
   if (h.result && once('win')) {
     app.classList.remove('tension');
     celebrate(st);
+  }
+  // 27 바운티: 쇼다운이면 승리 배너가 지나간 뒤, 모두 폴드였으면 두 장을 보여 준 순간
+  if (h.result && h.result.bounty && once('b27')) {
+    const b = h.result.bounty; const meId = st.me && st.me.id;
+    setTimeout(() => {
+      if (!S.state || !S.state.hand || S.state.hand.no !== k) return;
+      const mine = b.id === meId; const paid = b.paid[meId] || 0;
+      const el = banner('27 바운티!', `<span class="fx-hand">${mine ? '2·7로 이겨서 받았어요' : `${esc(b.name)}님이 2·7로 이겼어요`}</span><b class="fx-amt">+0</b>${paid ? `<span class="fx-hand b27-paid">나는 −${amtOf(st, paid)}</span>` : ''}`, mine ? 'mywin' : 'win', 2200);
+      el.classList.add('fx-b27');
+      countUp(el.querySelector('.fx-amt'), b.total, 900, (n) => amtOf(st, n));
+      sound.play('coins');
+      if (paid && sound.isUnlocked()) gws.vibrate([30, 40, 30]);
+    }, h.result.type === 'showdown' ? 2000 : 500);
   }
   for (const key of Object.keys(S.fx)) if (Number(key.split(':')[0]) < k - 2) delete S.fx[key];
 }
