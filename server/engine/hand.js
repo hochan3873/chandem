@@ -165,7 +165,7 @@ class Hand {
     const type = action && action.type;
 
     if (type === 'fold') {
-      if (!la.canFold) throw new IllegalAction('체크할 수 있을 때는 폴드할 수 없습니다');
+      if (!la.canFold && !action.force) throw new IllegalAction('체크할 수 있을 때는 폴드할 수 없습니다'); // force: 미리 고른 「폴드」 (본인이 일부러 고름)
       s.folded = true;
       this.record(s, 'fold', 0);
     } else if (type === 'check') {
