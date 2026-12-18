@@ -20,12 +20,15 @@ function createFriends(d) {
   const slow = (id, kind = 'act', n = 40) => { if (limited(id, kind, n, 60e3)) throw new AuthError('너무 빨라요. 잠시 후 다시 해 주세요'); };
 
   // ── 사람 찾기 ──
-  async function usersByIds(ids) {
+  //  view=true(친구 목록 보기 · 읽기만): 카드에 안 쓰는 우편 · 도감 · 미션 기록은 빼고 읽는다
+  //  다른 사람 기록을 고칠 때(multi)는 save → update 가 그 사람 기록을 다시 읽어 저장하므로 랑방 칸만 있으면 된다
+  async function usersByIds(ids, view = false) {
     const want = [...new Set(ids)].filter((x) => typeof x === 'string').slice(0, 120);
     const out = new Map();
     if (!want.length) return out;
     if (store.pool) {
-      const r = await store.pool.query('SELECT * FROM users WHERE id = ANY($1::text[])', [want]);
+      const lbCol = view ? `COALESCE(stats->'langbang', '{}'::jsonb) - ARRAY['mail', 'gearDex', 'seen', 'ach', 'daily', 'wm', 'cnt', 'bku', 'bkuPrev', 'weeklyRun', 'season', 'pity', 'tut', 'hell', 'perfects']::text[]` : `stats->'langbang'`;
+      const r = await store.pool.query(`SELECT id, username, nickname, created_at, meta, jsonb_build_object('langbang', ${lbCol}) AS stats FROM users WHERE id = ANY($1::text[])`, [want]);
       for (const row of r.rows) { const u = store.row(row); out.set(u.id, u); }
     } else for (const id of want) { const u = await store.byId(id); if (u) out.set(id, u); }
     return out;
@@ -33,7 +36,7 @@ function createFriends(d) {
   async function byNickname(nick) {
     const n = String(nick || '').trim();
     if (!n) return null;
-    if (store.pool) return store.row((await store.pool.query('SELECT * FROM users WHERE lower(nickname)=lower($1) LIMIT 1', [n])).rows[0]);
+    if (store.pool) return store.row((await store.pool.query(`SELECT ${store.SLIM} FROM users WHERE lower(nickname)=lower($1) LIMIT 1`, [n])).rows[0]);
     const low = n.toLowerCase();
     return Object.values(store.data.users).find((u) => String(u.nickname).toLowerCase() === low) || null;
   }
@@ -88,7 +91,7 @@ function createFriends(d) {
     const LV = L(), now = Date.now();
     const lb = lbOfU(u);
     const fr = lb.fr;
-    const users = await usersByIds([...fr.list, ...fr.inReq, ...fr.outReq].map((x) => x.id));
+    const users = await usersByIds([...fr.list, ...fr.inReq, ...fr.outReq].map((x) => x.id), true);
     const card = (x) => {
       const fu = users.get(x.id);
       if (!fu) return null;

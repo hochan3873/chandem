@@ -28,7 +28,7 @@ module.exports = function towerRoutes(r, ctx) {
   const masters = () => [...masterList()];
   // ── 순위 (파일 저장소 · Postgres 둘 다) ──
   async function weekTop(wi, n) {
-    if (store.pool) return (await store.pool.query(`SELECT * FROM users WHERE ${PG_TW} > 0 AND NOT (username = ANY($3::text[])) ORDER BY ${PG_TW} DESC LIMIT $2`, [wi, n, masters()])).rows.map((x) => store.row(x));
+    if (store.pool) return (await store.pool.query(`SELECT ${store.lbList(['tower'])} FROM users WHERE ${PG_TW} > 0 AND NOT (username = ANY($3::text[])) ORDER BY ${PG_TW} DESC LIMIT $2`, [wi, n, masters()])).rows.map((x) => store.row(x));
     return Object.values(store.data.users).filter((u) => !isMasterName(u.username) && weekEntryOf(u, wi)).sort((a, c) => scoreOf(weekEntryOf(c, wi)) - scoreOf(weekEntryOf(a, wi))).slice(0, n);
   }
   async function weekRank(wi, id) {
@@ -40,7 +40,7 @@ module.exports = function towerRoutes(r, ctx) {
     return Object.values(store.data.users).filter((x) => !isMasterName(x.username) && scoreOf(weekEntryOf(x, wi)) > sc).length + 1;
   }
   async function hallList(n) {
-    if (store.pool) return (await store.pool.query(`SELECT * FROM users WHERE ${PG_HALL} > 0 AND NOT (username = ANY($2::text[])) ORDER BY ${PG_HALL} ASC LIMIT $1`, [n, masters()])).rows.map((x) => store.row(x));
+    if (store.pool) return (await store.pool.query(`SELECT ${store.lbList(['tower'])} FROM users WHERE ${PG_HALL} > 0 AND NOT (username = ANY($2::text[])) ORDER BY ${PG_HALL} ASC LIMIT $1`, [n, masters()])).rows.map((x) => store.row(x));
     return Object.values(store.data.users).filter((u) => !isMasterName(u.username) && (((u.stats || {}).langbang || {}).tower || {}).hall).sort((a, c) => a.stats.langbang.tower.hall.at - c.stats.langbang.tower.hall.at).slice(0, n);
   }
   const towerOf = (u) => normLb(u.stats && u.stats.langbang).tower || {};

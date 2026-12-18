@@ -88,6 +88,15 @@ function createAdmin({ acct, site, rooms, api, won = null }) {
       maintenance: site.maintenance(),
     }), false);
 
+    // DB 계량기: 서버가 켜진 뒤 어떤 읽기가 DB 에서 얼마나 받아 왔나 (?reset=1 이면 보고 나서 0 부터 다시)
+    route('get', '/dbmeter', async (req) => {
+      const m = acct.store && acct.store.meter;
+      if (!m) return { meter: null };
+      const out = m.snapshot(40);
+      if (req.query && req.query.reset === '1') m.reset();
+      return { meter: out };
+    }, false);
+
     // ── 공지 · 점검 ──
     route('get', '/notices', async () => ({ notices: await site.listNotices() }), false);
     route('post', '/notices', async (req, me) => {

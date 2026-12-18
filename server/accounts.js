@@ -211,10 +211,47 @@ class FileStore {
   }
 }
 
+// DB 계량기: 어떤 읽기가 DB 에서 서버로 얼마나 받아 오는지 센다 (Neon 은 나가는 양으로 돈을 받음)
+//  운영자 메뉴 /api/admin/dbmeter 에서 보고, 한 시간마다 로그에 많이 받은 순서로 5개를 남긴다.
+function dbMeter(pool) {
+  const raw = pool.query.bind(pool);
+  let since = Date.now();
+  let by = new Map();
+  let total = { n: 0, bytes: 0 };
+  const sizeOf = (r) => { try { return r && r.rows && r.rows.length ? Buffer.byteLength(JSON.stringify(r.rows)) : 0; } catch (e) { return 0; } };
+  const labelOf = (q) => String((q && q.text) || q || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  pool.query = (q, ...rest) => {
+    const p = raw(q, ...rest);
+    if (!p || typeof p.then !== 'function') return p;
+    return p.then((r) => {
+      const b = sizeOf(r);
+      const k = labelOf(q);
+      let m = by.get(k);
+      if (!m) { if (by.size >= 300) m = by.get('(기타)') || by.set('(기타)', { n: 0, bytes: 0, max: 0 }).get('(기타)'); else by.set(k, m = { n: 0, bytes: 0, max: 0 }); }
+      m.n++; m.bytes += b; if (b > m.max) m.max = b;
+      total.n++; total.bytes += b;
+      return r;
+    });
+  };
+  const snapshot = (top = 30) => ({
+    since, mins: Math.round((Date.now() - since) / 60000), calls: total.n, bytes: total.bytes,
+    top: [...by.entries()].sort((a, c) => c[1].bytes - a[1].bytes).slice(0, top).map(([sql, m]) => ({ sql, ...m })),
+  });
+  const reset = () => { since = Date.now(); by = new Map(); total = { n: 0, bytes: 0 }; };
+  const mb = (b) => (b / 1048576).toFixed(2) + 'MB';
+  const t = setInterval(() => {
+    const s = snapshot(5);
+    console.log(`[db계량] ${s.mins}분 동안 ${s.calls}번 · ${mb(s.bytes)} 받음 — ` + s.top.map((x) => `${mb(x.bytes)}/${x.n}번 ${x.sql.slice(0, 50)}`).join(' | '));
+  }, 3600e3);
+  if (t.unref) t.unref();
+  return { snapshot, reset };
+}
+
 class PgStore {
   constructor(url) {
     const { Pool } = require('pg');
     this.pool = new Pool({ connectionString: url, ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false }, max: 4 });
+    this.meter = dbMeter(this.pool);
   }
   async init() {
     await this.pool.query(`CREATE TABLE IF NOT EXISTS users (
@@ -224,8 +261,14 @@ class PgStore {
     await this.pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS meta JSONB NOT NULL DEFAULT '{}'::jsonb`);
   }
   row(r) { return r && { id: r.id, username: r.username, pass: r.pass, nickname: r.nickname, createdAt: Number(r.created_at), stats: r.stats, meta: r.meta || {} }; }
-  async byName(username) { return this.row((await this.pool.query('SELECT * FROM users WHERE username=$1', [username])).rows[0]); }
-  async byId(id) { return this.row((await this.pool.query('SELECT * FROM users WHERE id=$1', [id])).rows[0]); }
+  // 보통 읽기는 강성구 저장 묶음(최대 400KB)을 빼고 읽는다 — DB 에서 서버로 나가는 양(돈) 줄이기. 강성구 저장·불러오기만 byIdFull
+  async byName(username) { return this.row((await this.pool.query(`SELECT ${PG_SLIM} FROM users WHERE username=$1`, [username])).rows[0]); }
+  async byId(id) { return this.row((await this.pool.query(`SELECT ${PG_SLIM} FROM users WHERE id=$1`, [id])).rows[0]); }
+  async byIdFull(id) { return this.row((await this.pool.query('SELECT * FROM users WHERE id=$1', [id])).rows[0]); }
+  // 기록 고치기(update)용: 내 사진(최대 60KB)도 빼고 읽는다 — 홀덤 한 판마다 사람 수만큼 읽어서. 저장할 때 saveStats 가 도로 넣는다
+  get SLIM() { return PG_SLIM; } // 다른 파일(친구 · 본캐 · 운영자)도 같은 '가볍게 읽기' 칸 목록을 쓴다
+  lbList(keep) { return pgLbList(keep); }
+  async byIdLean(id) { return this.row((await this.pool.query(`SELECT ${PG_LEAN} FROM users WHERE id=$1`, [id])).rows[0]); }
   /** 여러 계정의 지금 닉네임 (친구 순위 · 지난 게임에 예전 이름 대신) → Map(아이디 → 닉네임) */
   async nicknames(ids) {
     const m = new Map();
@@ -241,17 +284,18 @@ class PgStore {
       [u.id, u.username, u.pass, u.nickname, u.createdAt, u.stats]);
     return this.row(r.rows[0]);
   }
-  async saveStats(id, stats) { await this.pool.query('UPDATE users SET stats=$2 WHERE id=$1', [id, stats]); }
+  // 빼고 읽은 것(강성구 묶음 · 내 사진)은 새 값에 없으면 DB 에 있던 것을 그대로 둔다
+  async saveStats(id, stats) { await this.pool.query(PG_SAVE_STATS, [id, stats]); }
   async topOmok(n) {
-    const r = await this.pool.query(`SELECT * FROM users WHERE (stats->'omok'->>'games')::int > 0
+    const r = await this.pool.query(`SELECT id, username, nickname, created_at, meta, jsonb_build_object('omok', stats->'omok') AS stats FROM users WHERE (stats->'omok'->>'games')::int > 0
       ORDER BY (stats->'omok'->>'rating')::int DESC LIMIT $1`, [n]);
     return r.rows.map((x) => this.row(x));
   }
   // 랑방 기록은 stats(jsonb) 안에 있다: stats->'langbang'->>'maxStage' 등. 예전 프로필은 값이 없어서 COALESCE 로 0 처리
   async topLangbang(n, mode = 'stage') {
     const sql = mode === 'endless'
-      ? `SELECT * FROM users WHERE ${PG_LB.bw} > 0 AND NOT (username = ANY($2::text[])) ORDER BY ${PG_LB.bw} DESC, ${PG_LB.bs} DESC LIMIT $1`
-      : `SELECT * FROM users WHERE ${PG_LB.ms} > 0 AND NOT (username = ANY($2::text[])) ORDER BY ${PG_LB.ms} DESC, ${PG_LB.ts} DESC, ${PG_LB.sa} ASC LIMIT $1`;
+      ? `SELECT ${PG_LIST} FROM users WHERE ${PG_LB.bw} > 0 AND NOT (username = ANY($2::text[])) ORDER BY ${PG_LB.bw} DESC, ${PG_LB.bs} DESC LIMIT $1`
+      : `SELECT ${PG_LIST} FROM users WHERE ${PG_LB.ms} > 0 AND NOT (username = ANY($2::text[])) ORDER BY ${PG_LB.ms} DESC, ${PG_LB.ts} DESC, ${PG_LB.sa} ASC LIMIT $1`;
     const r = await this.pool.query(sql, [n, [...masterList()]]);
     return r.rows.map((x) => this.row(x));
   }
@@ -268,7 +312,7 @@ class PgStore {
     return r.rows[0].n + 1;
   }
   async topWeekly(wi, n) {
-    const r = await this.pool.query(`SELECT * FROM users WHERE ${PG_WB} > 0 AND NOT (username = ANY($3::text[])) ORDER BY ${PG_WB} DESC LIMIT $2`, [wi, n, [...masterList()]]);
+    const r = await this.pool.query(`SELECT ${PG_LIST} FROM users WHERE ${PG_WB} > 0 AND NOT (username = ANY($3::text[])) ORDER BY ${PG_WB} DESC LIMIT $2`, [wi, n, [...masterList()]]);
     return r.rows.map((x) => this.row(x));
   }
   async rankWeekly(wi, id) {
@@ -280,13 +324,13 @@ class PgStore {
   }
   async countWeekly(wi) { return (await this.pool.query(`SELECT COUNT(*)::int AS n FROM users WHERE ${PG_WB} > 0 AND NOT (username = ANY($2::text[]))`, [wi, [...masterList()]])).rows[0].n; }
   async raidTotal(wi) { return Number((await this.pool.query(`SELECT COALESCE(SUM(${PG_RD}), 0)::bigint AS n FROM users WHERE ${PG_RD} > 0 AND NOT (username = ANY($2::text[]))`, [wi, [...masterList()]])).rows[0].n); }
-  async raidTop(wi, n) { return (await this.pool.query(`SELECT * FROM users WHERE ${PG_RD} > 0 AND NOT (username = ANY($3::text[])) ORDER BY ${PG_RD} DESC LIMIT $2`, [wi, n, [...masterList()]])).rows.map((x) => this.row(x)); }
+  async raidTop(wi, n) { return (await this.pool.query(`SELECT ${PG_LIST} FROM users WHERE ${PG_RD} > 0 AND NOT (username = ANY($3::text[])) ORDER BY ${PG_RD} DESC LIMIT $2`, [wi, n, [...masterList()]])).rows.map((x) => this.row(x)); }
   async raidRank(wi, id) {
     const u = await this.byId(id); const d = u ? raidDmgOf(u, wi) : 0;
     if (!d) return null;
     return (await this.pool.query(`SELECT COUNT(*)::int AS n FROM users WHERE ${PG_RD} > $2 AND NOT (username = ANY($3::text[]))`, [wi, d, [...masterList()]])).rows[0].n + 1;
   }
-  async topEndlessWeek(wi, n) { return (await this.pool.query(`SELECT * FROM users WHERE ${PG_EW} > 0 AND NOT (username = ANY($3::text[])) ORDER BY ${PG_EW} DESC LIMIT $2`, [wi, n, [...masterList()]])).rows.map((x) => this.row(x)); }
+  async topEndlessWeek(wi, n) { return (await this.pool.query(`SELECT ${PG_LIST} FROM users WHERE ${PG_EW} > 0 AND NOT (username = ANY($3::text[])) ORDER BY ${PG_EW} DESC LIMIT $2`, [wi, n, [...masterList()]])).rows.map((x) => this.row(x)); }
   async rankEndlessWeek(wi, id) {
     const u = await this.byId(id); const b = u ? ewBestOf(u, wi) : 0;
     if (!b) return null;
@@ -294,14 +338,34 @@ class PgStore {
   }
   async raidCount(wi) { return (await this.pool.query(`SELECT COUNT(*)::int AS n FROM users WHERE ${PG_RD} > 0 AND NOT (username = ANY($2::text[]))`, [wi, [...masterList()]])).rows[0].n; }
   async seasonRows(sid) {
-    const r = await this.pool.query(`SELECT * FROM users WHERE (stats->'langbang'->'sr'->>'sid') = $1 OR (stats->'langbang'->'srPrev'->>'sid') = $1`, [String(sid)]);
+    const r = await this.pool.query(`SELECT ${PG_LIST} FROM users WHERE (stats->'langbang'->'sr'->>'sid') = $1 OR (stats->'langbang'->'srPrev'->>'sid') = $1`, [String(sid)]);
     return r.rows.map((x) => this.row(x));
   }
   async pvpTop(n) {
-    const r = await this.pool.query(`SELECT * FROM users WHERE COALESCE((stats->'langbang'->'pvp'->>'games')::int, 0) > 0 AND NOT (username = ANY($2::text[])) ORDER BY COALESCE((stats->'langbang'->'pvp'->>'rating')::int, 1000) DESC LIMIT $1`, [n, [...masterList()]]);
+    const r = await this.pool.query(`SELECT ${PG_LIST} FROM users WHERE COALESCE((stats->'langbang'->'pvp'->>'games')::int, 0) > 0 AND NOT (username = ANY($2::text[])) ORDER BY COALESCE((stats->'langbang'->'pvp'->>'rating')::int, 1000) DESC LIMIT $1`, [n, [...masterList()]]);
     return r.rows.map((x) => this.row(x));
   }
 }
+// ── DB 에서 읽어 오는 양 줄이기 (2026-12-18) ──
+//  Neon 은 DB → 서버로 나가는 양으로 돈을 받는다. 기록(stats)에는 강성구 저장 묶음 · 내 사진 · 우편 · 가방 장비처럼
+//  큰 짐이 있어서, 그것이 필요 없는 곳에서는 빼고 읽는다.
+const PG_SLIM = `id, username, pass, nickname, created_at, meta, (stats - 'sunggu') AS stats`;
+const PG_LEAN = `id, username, pass, nickname, created_at, meta,
+  (CASE WHEN jsonb_typeof(stats->'look') = 'object' AND (stats->'look') ? 'photo'
+    THEN jsonb_set(stats - 'sunggu', '{look}', (stats->'look') - 'photo') ELSE stats - 'sunggu' END) AS stats`;
+const PG_SAVE_STATS = `UPDATE users SET stats = $2::jsonb
+  || (CASE WHEN NOT ($2::jsonb ? 'sunggu') AND stats ? 'sunggu' THEN jsonb_build_object('sunggu', stats->'sunggu') ELSE '{}'::jsonb END)
+  || (CASE WHEN jsonb_typeof($2::jsonb->'look') = 'object' AND NOT (($2::jsonb->'look') ? 'photo')
+        AND jsonb_typeof(stats->'look') = 'object' AND (stats->'look') ? 'photo'
+        AND ($2::jsonb->'look'->'at') IS NOT DISTINCT FROM (stats->'look'->'at')
+      THEN jsonb_build_object('look', ($2::jsonb->'look') || jsonb_build_object('photo', stats->'look'->'photo')) ELSE '{}'::jsonb END)
+  WHERE id=$1`;
+// 랑방 순위표(읽기만): 순위 · 칭호 · 테두리 · 레벨 계산에 안 쓰는 큰 칸은 빼고 (normLb 는 없는 칸을 빈 값으로 채운다)
+const LB_LIST_DROP = ['mail', 'gear', 'gearDex', 'items', 'equip', 'seen', 'hell', 'perfects', 'daily', 'wm', 'ach', 'season', 'cnt', 'shards', 'hstars',
+  'owned', 'heroes', 'fr', 'bk', 'bku', 'bkuPrev', 'raid2', 'weeklyRun', 'tut', 'tower', 'hw', 'skins', 'pity', 'cons'];
+const pgLbList = (keep = []) => { const drop = LB_LIST_DROP.filter((k) => !keep.includes(k)).map((k) => `'${k}'`).join(', ');
+  return `id, username, nickname, created_at, meta, jsonb_build_object('langbang', COALESCE(stats->'langbang', '{}'::jsonb) - ARRAY[${drop}]::text[]) AS stats`; };
+const PG_LIST = pgLbList();
 // 주간 도전 점수 (jsonb): 이번 주(weekly) 또는 지난주로 밀린 기록(weeklyPrev) 중 그 주 것
 const PG_WB = `(CASE WHEN (stats->'langbang'->'weekly'->>'wi')::int = $1 THEN COALESCE((stats->'langbang'->'weekly'->>'best')::bigint, 0)
   WHEN (stats->'langbang'->'weeklyPrev'->>'wi')::int = $1 THEN COALESCE((stats->'langbang'->'weeklyPrev'->>'best')::bigint, 0) ELSE 0 END)`;
@@ -374,7 +438,7 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
   const SG_MAX = 400 * 1024;
   async function sgLoad(id) {
     await ready;
-    const u = await store.byId(id);
+    const u = await (store.byIdFull ? store.byIdFull(id) : store.byId(id));
     if (!u) throw new AuthError('다시 로그인해 주세요');
     const sg = (u.stats && u.stats.sunggu) || null;
     return { user: { nickname: u.nickname, username: u.username }, save: sg && sg.data ? { data: sg.data, at: Number(sg.at) || 0 } : null };
@@ -394,7 +458,7 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
       const cur = s.sunggu;
       if (cur && Number(cur.at) > t) { kept = cur; return; } // 서버 쪽이 더 새것이면 덮어쓰지 않는다
       s.sunggu = { data: clean, at: t };
-    }));
+    }, true));
     return kept ? { stale: true, save: { data: kept.data, at: Number(kept.at) } } : { at: t };
   }
   async function signup({ username, password, nickname }) {
@@ -426,14 +490,26 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
   // ── 전적 기록 (한 사람씩 순서대로 처리해 동시에 덮어쓰지 않게) ──
   let queue = Promise.resolve();
   const serial = (fn) => { queue = queue.then(fn).catch((e) => console.error('[accounts] 기록 실패:', e.message)); return queue; };
-  async function update(id, fn) {
-    const u = await store.byId(id);
+  async function update(id, fn, full = false) {
+    const u = await (full && store.byIdFull ? store.byIdFull(id) : store.byIdLean ? store.byIdLean(id) : store.byId(id));
     if (!u) return null;
     const stats = { ...emptyStats(), ...u.stats };
     for (const k of Object.keys(emptyStats())) stats[k] = { ...emptyStats()[k], ...(u.stats[k] || {}) };
     fn(stats);
     await store.saveStats(id, stats);
     return stats;
+  }
+
+  // 한 게임 칸만 고치기 (홀덤 · 섯다 한 판마다 · 사람마다 불려서): 그 칸만 읽고 그 칸만 쓴다
+  //  예전엔 판마다 기록 전체(랑방 기록 · 사진 포함)를 읽어서 DB 에서 나가는 양이 컸다
+  async function updateGame(id, game, fn) {
+    if (!store.pool) return update(id, (s) => fn(s[game]));
+    const r = await store.pool.query('SELECT stats->$2 AS g FROM users WHERE id=$1', [id, game]);
+    if (!r.rows.length) return null;
+    const g = { ...emptyStats()[game], ...(r.rows[0].g || {}) };
+    fn(g);
+    await store.pool.query('UPDATE users SET stats = jsonb_set(stats, ARRAY[$2::text], $3::jsonb, true) WHERE id=$1', [id, game, JSON.stringify(g)]);
+    return g;
   }
 
   // 내 캐릭터 · 내 사진: 계정에 같이 둔다 (카톡 안 · 크롬 · 설치한 앱은 폰 저장 칸이 서로 달라서, 같은 아이디여도 그림이 달랐음)
@@ -455,8 +531,7 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     return serial(async () => {
       for (const p of players) {
         if (!p.userId) continue;
-        await update(p.userId, (s) => {
-          const g = s[game];
+        await updateGame(p.userId, game, (g) => {
           g.hands++; if (p.won) g.wins++;
           g.net += p.delta;
           // AI 연습 판: 내 전적에는 그대로 쌓되, 순위(rankings.js)에서는 빼려고 따로 센다
