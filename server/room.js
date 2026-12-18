@@ -2446,6 +2446,7 @@ class Room {
   }
   /** AI 패 보기가 지금 켜져 있나 — 연습 방은 처음부터 켬 · 조건이 깨지면 꺼 둠 (친구가 나가도 저절로 다시 켜지지 않게) */
   aiPeekOn(p) {
+    if (!p || !p.ownerOk) return false;
     if (p.aiPeek === undefined && this.practice && this.aiPeekAllowed(p)) p.aiPeek = true;
     
     return !!p.aiPeek;

@@ -6355,11 +6355,11 @@ function renderActions(st) {
     const turnName = nameOf(h.toActId);
     const mineP = st.me && st.players.find((p) => p.id === st.me.id);
     const canPre = h.game !== 'seotda' && mineP && mineP.status === 'inhand';
-    // 미리 고르기 (내 차례가 오면 바로): 체크/폴드 · 콜 아무거나
+    // 미리 고르기 (내 차례가 오면 바로): 체크/폴드 · 콜 아무거나 · 폴드(공짜로 볼 수 있어도 그냥 접음 — 12/18 요청)
     if (!canPre || (S.pre && S.pre.hand !== h.no)) S.pre = null;
     el.innerHTML = `<div class="wait-line"><b>${esc(turnName)}</b>님 차례예요 · <span data-deadline-text>남은 시간 -</span>${hurryBtnHTML(st, h)}</div>
       <div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div>
-      ${canPre ? `<div class="pre-row"><button class="pre-btn ${S.pre && S.pre.kind === 'cf' ? 'on' : ''}" data-pre="cf" aria-keyshortcuts="F">${kb('F')}체크 / 폴드</button><button class="pre-btn ${S.pre && S.pre.kind === 'cc' ? 'on' : ''}" data-pre="cc" aria-keyshortcuts="D">${kb('D')}체크 / 콜</button></div>` : ''}`;
+      ${canPre ? `<div class="pre-row"><button class="pre-btn ${S.pre && S.pre.kind === 'cf' ? 'on' : ''}" data-pre="cf" aria-keyshortcuts="F">${kb('F')}체크 / 폴드</button><button class="pre-btn ${S.pre && S.pre.kind === 'cc' ? 'on' : ''}" data-pre="cc" aria-keyshortcuts="D">${kb('D')}체크 / 콜</button><button class="pre-btn pre-fold ${S.pre && S.pre.kind === 'f' ? 'on' : ''}" data-pre="f" aria-keyshortcuts="A">${kb('A')}폴드</button></div>` : ''}`;
     el.querySelectorAll('[data-pre]').forEach((b) => {
       b.onclick = () => { sound.play('tap'); const k = b.dataset.pre; S.pre = S.pre && S.pre.kind === k ? null : { kind: k, hand: h.no, bet: h.currentBet }; S.actionSig = ''; renderActions(S.state); };
     });
@@ -6369,6 +6369,7 @@ function renderActions(st) {
   if (S.pre && S.pre.hand === h.no && h.game !== 'seotda') {
     const pre = S.pre; S.pre = null;
     if (pre.kind === 'cf') { doAct({ type: la.canCheck ? 'check' : 'fold' }); return; }
+    if (pre.kind === 'f') { doAct({ type: 'fold', force: true }); return; } // 그냥 폴드: 체크할 수 있어도 접음
     if (pre.kind === 'cc' && (la.canCheck || h.currentBet <= pre.bet)) { doAct({ type: la.canCheck ? 'check' : 'call' }); return; }
   }
 
@@ -6653,11 +6654,11 @@ async function doAct(action) {
 
 // ── 홀덤 PC 단축키 · 마우스 휠 (12/12 a · 혁희 님 요청) ──
 //  F 폴드 · D 콜(체크) · S 레이즈(올인이면 두 번 눌러 확정 그대로) · Q W E R 첫째~넷째 금액 버튼
-//  남의 차례엔 F 체크/폴드 · D 체크/콜 미리 고르기 (같은 키를 다시 누르면 취소 · 12/14 j 혁희 님 요청)
+//  남의 차례엔 F 체크/폴드 · D 체크/콜 · A 그냥 폴드 미리 고르기 (같은 키를 다시 누르면 취소 · 12/14 j 혁희 님 요청)
 //  글 쓰는 칸에 있거나 창이 열려 있으면 안 씀 · 한글 자판이어도 같은 자리 키
 const HK_ACT = { KeyF: '.ab-fold', KeyD: '.ab-call', KeyS: '#raise-go' };
 const HK_SIZE = { KeyQ: 0, KeyW: 1, KeyE: 2, KeyR: 3 };
-const HK_PRE = { KeyF: 'cf', KeyD: 'cc' };
+const HK_PRE = { KeyF: 'cf', KeyD: 'cc', KeyA: 'f' };
 const PRE_LATE_MS = 500; // 미리 누르려던 F 가 내 차례로 막 바뀐 뒤에 들어와도 「체크 / 폴드」로 (공짜로 볼 수 있는데 폴드되지 않게)
 function typingIn(t) {
   if (!t || !t.tagName) return false;
@@ -6666,7 +6667,7 @@ function typingIn(t) {
 }
 document.addEventListener('keydown', (e) => {
   if (!S.hotkeys || e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target) || $modal.children.length) return;
-  if (!(e.code in HK_ACT) && !(e.code in HK_SIZE)) return;
+  if (!(e.code in HK_ACT) && !(e.code in HK_SIZE) && !(e.code in HK_PRE)) return;
   const box = document.querySelector('#g-actions .act2');
   if (!box) { // 남의 차례: 미리 고르기
     const pb = e.code in HK_PRE && document.querySelector(`#g-actions [data-pre="${HK_PRE[e.code]}"]`);
@@ -7250,65 +7251,37 @@ function holdemFxArt(tier) {
 }
 
 function fxLayer() { return document.getElementById('fx-layer') || document.body; }
-// 패 공개 연출: 공개한 카드가 자리에서 테이블 가운데로 날아와 뒷면→앞면으로 뒤집히며 크게 보였다가 자리로 돌아간다 (모두에게 보였다는 걸 확실히)
+// 패 공개 연출에 쓰는 눈 아이콘
 const EYE_SVG = '<svg class="eye-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5C6.5 5 2.4 9.2 1 12c1.4 2.8 5.5 7 11 7s9.6-4.2 11-7c-1.4-2.8-5.5-7-11-7Zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9Zm0-2.3a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z" fill="currentColor"/></svg>';
-// 패 공개 연출: 여러 명이 거의 같이 공개하면 겹치지 않게 — 한 번에 들어온 건 한 판에 줄지어(최대 3명), 그다음 공개는 앞 연출이 끝난 뒤 차례로
+// 패 공개 연출 (12/18 친구 의견 「가운데 말고 자기 자리에서 뒤집어 보여 주면」): 공개한 카드가 그 사람 자리에서 뒷면→앞면으로 뒤집히며
+//  조금 커졌다가 자리 카드로 돌아간다 — 가운데 판(바닥 카드 · 팟)을 가리지 않고, 여러 명이 같이 공개해도 자리마다 따로라 안 겹침
 function showcaseCards(id, cards, label, mine = false) {
-  if (!cards || !cards.length) return;
-  (S.scQ || (S.scQ = [])).push({ id, cards, label, mine });
-  if (!S.scBusy) { S.scBusy = true; setTimeout(playShowcase, 80); } // 잠깐 모아서 같이 보여 줌
-}
-function playShowcase() {
-  const q = S.scQ || [];
-  if (!q.length || S.view !== 'room') { q.length = 0; S.scBusy = false; return; }
-  const batch = q.splice(0, 3);
-  const next = () => setTimeout(playShowcase, 100);
-  if (batch.length === 1) showcaseOne(batch[0], q.length ? 2000 : 2900, next); // 뒤에 기다리는 게 있으면 조금 짧게
-  else showcaseGroup(batch, q.length ? 2600 : 3400, next);
-}
-function showcaseGroup(items, ms, done) {
-  const board = document.querySelector('#g-table .board');
-  const a = fxArea();
-  const to = board ? centerOf(board) : { x: a.cx, y: a.top + a.height * 0.45 };
+  if (!cards || !cards.length || S.view !== 'room') return;
+  const anchor = (mine && document.querySelector('#g-table .seat-me .seat-mycards')) || document.querySelector(`#g-table .seat[data-id="${id}"] .seat-cards`) || document.querySelector(`#g-table .seat[data-id="${id}"] .seat-mycards`) || document.querySelector(`#g-table .seat[data-id="${id}"] .seat-av`);
+  if (!anchor) return;
+  const r = anchor.getBoundingClientRect();
+  const w = Math.round(Math.max(38, Math.min(58, (r.width / cards.length) * 1.15))); // 자리 카드보다 조금 크게
+  const half = (w * cards.length + 6 * (cards.length - 1)) / 2 + 6;
+  const x = Math.max(half, Math.min(innerWidth - half, r.left + r.width / 2));
+  const y = Math.max(w * 0.8, Math.min(innerHeight - w * 0.8, r.top + r.height / 2));
   const el = document.createElement('div');
-  el.className = 'fx-showcase multi';
-  el.innerHTML = items.map((it, r) => `<div class="sc-row${it.mine ? ' mine' : ''}"><div class="sc-label">${EYE_SVG}<b>${esc(it.mine ? '내 패' : it.label)}</b></div><div class="sc-cards">${it.cards.map((c, i) => `<div class="sc-card" style="--i:${r * 2 + i}"><div class="sc-in"><div class="sc-face sc-back">${cardHTML('??', { size: 'lg' })}</div><div class="sc-face sc-front">${cardHTML(c, { size: 'lg' })}</div></div></div>`).join('')}</div></div>`).join('');
-  el.style.left = to.x + 'px'; el.style.top = to.y + 'px';
+  el.className = 'fx-showcase at-seat' + (mine ? ' mine' : '');
+  el.style.setProperty('--scw', w + 'px');
+  el.innerHTML = `<div class="sc-cards">${cards.map((c, i) => `<div class="sc-card" style="--i:${i}"><div class="sc-in"><div class="sc-face sc-back">${cardHTML('??', { size: 'lg' })}</div><div class="sc-face sc-front">${cardHTML(c, { size: 'lg' })}</div></div></div>`).join('')}</div>`;
+  el.setAttribute('aria-label', label || '패 공개');
+  el.style.left = x + 'px'; el.style.top = y + 'px';
   document.body.appendChild(el);
-  const end = () => { el.remove(); done(); };
-  if (gws.reduceMotion()) { el.classList.add('still'); setTimeout(end, ms); return; }
+  const ms = 2300;
+  const end = () => el.remove();
+  setTimeout(() => sound.play('reveal'), 160);
+  if (gws.reduceMotion()) { el.classList.add('still'); setTimeout(end, 1600); return; }
   el.animate([
-    { transform: 'translate(-50%, -50%) scale(.6)', opacity: 0 },
-    { transform: 'translate(-50%, -50%) scale(1.05)', opacity: 1, offset: 0.12 },
-    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.18 },
-    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.88 },
-    { transform: 'translate(-50%, -50%) scale(.9)', opacity: 0 },
+    { transform: 'translate(-50%, -50%) scale(.85)', opacity: 0 },
+    { transform: 'translate(-50%, -50%) scale(1.18)', opacity: 1, offset: 0.12 },
+    { transform: 'translate(-50%, -50%) scale(1.1)', opacity: 1, offset: 0.2 },
+    { transform: 'translate(-50%, -50%) scale(1.1)', opacity: 1, offset: 0.82 },
+    { transform: 'translate(-50%, -50%) scale(.95)', opacity: 0 },
   ], { duration: ms, easing: 'ease-out', fill: 'both' }).onfinish = end;
-  setTimeout(() => sound.play('reveal'), 420);
-}
-function showcaseOne({ id, cards, label, mine }, ms, done) {
-  const seat = (mine && document.querySelector('#g-table .seat-me .seat-mycards')) || document.querySelector(`.seat[data-id="${id}"] .seat-cards`) || document.querySelector(`.seat[data-id="${id}"] .seat-av`);
-  const board = document.querySelector('#g-table .board');
-  const a = fxArea();
-  const to = board ? centerOf(board) : { x: a.cx, y: a.top + a.height * 0.45 };
-  const from = seat ? centerOf(seat) : to;
-  const el = document.createElement('div');
-  el.className = 'fx-showcase' + (mine ? ' mine' : '');
-  el.innerHTML = `<div class="sc-cards">${cards.map((c, i) => `<div class="sc-card" style="--i:${i}"><div class="sc-in"><div class="sc-face sc-back">${cardHTML('??', { size: 'lg' })}</div><div class="sc-face sc-front">${cardHTML(c, { size: 'lg' })}</div></div></div>`).join('')}</div><div class="sc-label">${EYE_SVG}<b>${esc(label)}</b></div>`;
-  el.style.left = to.x + 'px'; el.style.top = to.y + 'px';
-  document.body.appendChild(el); // 판 끝 족보 영상(맨 위 층)보다도 위에
-  const dx = from.x - to.x, dy = from.y - to.y;
-  const end = () => { el.remove(); done(); };
-  if (gws.reduceMotion()) { el.classList.add('still'); setTimeout(end, Math.min(ms, 1800)); return; }
-  el.animate([
-    { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.45)`, opacity: 0 },
-    { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.55)`, opacity: 1, offset: 0.06 },
-    { transform: 'translate(-50%, -50%) scale(1.12)', opacity: 1, offset: 0.26 },
-    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.34 },
-    { transform: 'translate(-50%, -50%) scale(1)', opacity: 1, offset: 0.8 },
-    { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(.45)`, opacity: 0 },
-  ], { duration: ms, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }).onfinish = end;
-  setTimeout(() => sound.play('reveal'), 420);
 }
 // 큰 연출이 덮을 곳: 가로 화면이면 테이블 칸만 (오른쪽 버튼 칸까지 덮거나 글씨가 테이블 밖으로 치우치지 않게) · 세로면 화면 전체
 function fxArea() {

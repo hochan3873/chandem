@@ -363,6 +363,8 @@ body.offline .g-top::after { content: '연결 끊김'; color: #ff9ca1; font-size
 .pre-btn { height: 40px; border-radius: 12px; border: 1px dashed rgba(255, 220, 150, .35); background: rgba(0, 0, 0, .25); color: rgba(255, 230, 190, .85); font-weight: 800; font-size: .86rem; cursor: pointer; }
 .pre-btn.on { border-style: solid; border-color: #ffe08a; background: rgba(255, 210, 120, .18); color: #ffe08a; }
 .pre-btn.on::before { content: '✓ '; }
+.pre-btn.pre-fold { color: rgba(255, 170, 160, .9); border-color: rgba(255, 140, 130, .4); }
+.pre-btn.pre-fold.on { color: #ffb3a8; border-color: #ff8a7a; background: rgba(255, 110, 90, .18); }
 /* 올인: 자리 옆 작은 금색 판 */
 .fx-allin2 { position: fixed; transform: translate(-50%, -50%); z-index: 6; pointer-events: none; animation: allin2 1.7s ease forwards; }
 .fx-allin2 b { display: block; padding: 3px 10px; border-radius: 6px; background: linear-gradient(180deg, #2a0a0a, #120404); border: 1.5px solid #e8b04a; color: #ffd36b; font: 900 .82rem/1.2 'Noto Sans KR', sans-serif; letter-spacing: .12em; box-shadow: 0 0 12px rgba(232, 176, 74, .55), 0 4px 10px rgba(0, 0, 0, .6); }
@@ -2456,6 +2458,10 @@ body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .fin-row + .wa
 .fx-showcase.multi .sc-cards { gap: 6px; }
 .fx-showcase.multi .sc-card .card-lg { --w: 54px; }
 .fx-showcase.still .sc-in, .fx-showcase.still .sc-label { animation: none; }
+/* 12/18 자리에서 뒤집기: 자리 카드 크기에 맞추고 바로 뒤집음 */
+.fx-showcase.at-seat .sc-cards { gap: 6px; }
+.fx-showcase.at-seat .sc-card .card-lg { --w: var(--scw, 48px); }
+.fx-showcase.at-seat .sc-in { animation-delay: calc(.12s + var(--i) * .12s); }
 .eye-ic { width: 1.1em; height: 1.1em; flex: none; }
 
 /* 내가 공개한 카드: 그 판이 끝날 때까지 '공개됨' */

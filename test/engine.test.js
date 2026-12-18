@@ -221,3 +221,14 @@ test('무작위 시뮬레이션: 칩 총량은 항상 보존된다', () => {
     assert.equal(Object.values(h.result.deltas).reduce((a, b) => a + b, 0), 0);
   }
 });
+
+test('미리 고른 「폴드」(force)는 체크할 수 있어도 폴드된다 (12/18)', () => {
+  const h = new Hand({ players: [{ id: 'A', stack: 1000 }, { id: 'B', stack: 1000 }, { id: 'C', stack: 1000 }], dealerIndex: 0, sb: 5, bb: 10 });
+  h.act(h.currentId, { type: 'call' });
+  h.act(h.currentId, { type: 'call' });
+  const bb = h.currentId; // 빅 블라인드: 체크 가능
+  assert.equal(h.legalActions(bb).canCheck, true);
+  assert.throws(() => h.act(bb, { type: 'fold' }), /체크할 수 있을 때/);
+  h.act(bb, { type: 'fold', force: true });
+  assert.equal(h.seatOf(bb).folded, true);
+});
