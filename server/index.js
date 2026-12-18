@@ -177,7 +177,9 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   // 방은 메모리에 있다. 배포(재시작)해도 게임이 끊기지 않게 스냅숏을 남긴다:
   //  · DATABASE_URL 이 있으면 PostgreSQL 표 rooms_snapshot (배포 서버는 디스크가 매번 새로 만들어짐)
   //  · 없으면 data/rooms.json (로컬·테스트)
-  //  바뀔 때마다(0.3초 모아서) + 10초마다 + 꺼질 때(SIGTERM) 저장. 켜질 때 10분 안의 스냅숏만 복구.
+  //  바뀌었으면 10초에 한 번 + 꺼질 때(SIGTERM) 저장. 켜질 때 10분 안의 스냅숏만 복구.
+  //  (12/18: 예전엔 바뀔 때마다 0.3초 뒤에 방 전체(150KB 넘음)를 통째로 저장해서, 게임 중엔 1초에 몇 번씩 DB 로 보냈다
+  //   → Render 전송량의 대부분(이번 달 47GB). 배포 때는 꺼지기 직전에 저장하니 이어받는 데는 그대로)
   const pool = acct.store && acct.store.pool;
   const SNAP_MAX_AGE_MS = 10 * 60 * 1000;
   let saveTimer = null;
@@ -202,11 +204,9 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   }
   function scheduleSave() {
     if (!dataFile && !pool) return;
-    dirty = true;
-    if (saveTimer) return;
-    saveTimer = setTimeout(() => { saveTimer = null; saveNow(); }, 300);
+    dirty = true; // 저장은 아래 10초마다 (바뀌었을 때만)
   }
-  const periodic = (dataFile || pool) ? setInterval(() => { if (dirty || [...rooms.values()].some((r) => r.hand && !r.hand.finished)) saveNow(); }, 10 * 1000) : null;
+  const periodic = (dataFile || pool) ? setInterval(() => { if (dirty) saveNow(); }, 10 * 1000) : null;
   if (periodic && periodic.unref) periodic.unref();
   function restoreFrom(data) {
     const list = Array.isArray(data) ? data : (data && data.rooms) || [];
