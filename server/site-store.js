@@ -90,9 +90,12 @@ class FileSiteStore {
 }
 
 // ── PostgreSQL ──────────────────────────────────────
+const KV_MEMO_MIN = 4096; // 이보다 작은 묶음은 그냥 매번 읽는다
+
 class PgSiteStore {
   constructor(userStore) {
     this.users = userStore; // accounts.js 의 PgStore (pool · row() 를 같이 쓴다)
+    this.kvMemo = new Map(); // 큰 묶음: 마지막으로 읽거나 쓴 내용 + 그때 저장소의 지문(md5)
   }
   get pool() { return this.users.pool; }
   async init() {
@@ -138,8 +141,27 @@ class PgSiteStore {
     return (await this.pool.query('SELECT * FROM admin_log ORDER BY id DESC LIMIT $1', [n])).rows
       .map((r) => ({ id: Number(r.id), at: Number(r.at), actor: r.actor, action: r.action, target: r.target, detail: r.detail }));
   }
-  async getKv(k) { const r = (await this.pool.query('SELECT v FROM site_kv WHERE k=$1', [k])).rows[0]; return r ? r.v : null; }
-  async setKv(k, v) { await this.pool.query('INSERT INTO site_kv (k, v) VALUES ($1,$2) ON CONFLICT (k) DO UPDATE SET v=EXCLUDED.v', [k, JSON.stringify(v)]); }
+  // 큰 묶음(홀덤 지갑 · 게임 기록 등)은 저장소 쪽 지문(md5)만 먼저 받아 보고, 내가 마지막으로 읽거나 쓴 것과 같으면 다시 받지 않는다.
+  //  DB 에서 서버로 나가는 양 줄이기. 다른 서버(배포 때 예전 서버)가 썼으면 지문이 달라져서 새로 읽는다.
+  async getKv(k) {
+    const c = this.kvMemo.get(k);
+    if (c) {
+      const h = (await this.pool.query('SELECT md5(v::text) AS h FROM site_kv WHERE k=$1', [k])).rows[0];
+      if (!h) { this.kvMemo.delete(k); return null; }
+      if (h.h === c.h) return JSON.parse(c.json);
+    }
+    const r = (await this.pool.query('SELECT v, md5(v::text) AS h FROM site_kv WHERE k=$1', [k])).rows[0];
+    if (!r) return null;
+    this.memoKv(k, r.h, JSON.stringify(r.v));
+    return r.v;
+  }
+  memoKv(k, h, json) { if (h && json && json.length >= KV_MEMO_MIN) this.kvMemo.set(k, { h, json }); else this.kvMemo.delete(k); }
+  async setKv(k, v) {
+    const json = JSON.stringify(v);
+    this.kvMemo.delete(k);
+    const r = (await this.pool.query('INSERT INTO site_kv (k, v) VALUES ($1,$2) ON CONFLICT (k) DO UPDATE SET v=EXCLUDED.v RETURNING md5(v::text) AS h', [k, json])).rows[0];
+    this.memoKv(k, r && r.h, json);
+  }
 
   // ── 계정 표 ──
   async saveMeta(id, meta) { await this.pool.query('UPDATE users SET meta=$2 WHERE id=$1', [id, meta]); }
@@ -153,13 +175,13 @@ class PgSiteStore {
   async searchUsers(q, n = 20) {
     const s = String(q || '').trim();
     const r = s
-      ? await this.pool.query("SELECT * FROM users WHERE username ILIKE $1 OR nickname ILIKE $1 ORDER BY created_at DESC LIMIT $2", [`%${likeEscape(s)}%`, n])
-      : await this.pool.query('SELECT * FROM users ORDER BY created_at DESC LIMIT $1', [n]);
+      ? await this.pool.query(`SELECT ${this.users.SLIM} FROM users WHERE username ILIKE $1 OR nickname ILIKE $1 ORDER BY created_at DESC LIMIT $2`, [`%${likeEscape(s)}%`, n])
+      : await this.pool.query(`SELECT ${this.users.SLIM} FROM users ORDER BY created_at DESC LIMIT $1`, [n]);
     return r.rows.map((x) => this.users.row(x));
   }
   async userCount() { return (await this.pool.query('SELECT COUNT(*)::int AS n FROM users')).rows[0].n; }
   async byNickname(nickname) {
-    return this.users.row((await this.pool.query('SELECT * FROM users WHERE lower(nickname)=lower($1) LIMIT 1', [nickname])).rows[0]);
+    return this.users.row((await this.pool.query(`SELECT ${this.users.SLIM} FROM users WHERE lower(nickname)=lower($1) LIMIT 1`, [nickname])).rows[0]);
   }
 }
 

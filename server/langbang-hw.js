@@ -21,7 +21,7 @@ module.exports = function hwRoutes(r, ctx) {
   const ready = () => hwReady;
   const masters = () => [...masterList()];
   async function top(n) {
-    if (store.pool) return (await store.pool.query(`SELECT * FROM users WHERE ${PG_HW} > 0 AND NOT (username = ANY($3::text[])) ORDER BY ${PG_HW} DESC, (stats->'langbang'->'hw'->>'at')::bigint ASC LIMIT $2`, [H.HW.id, n, masters()])).rows.map((x) => store.row(x));
+    if (store.pool) return (await store.pool.query(`SELECT ${store.lbList(['hw', 'skins'])} FROM users WHERE ${PG_HW} > 0 AND NOT (username = ANY($3::text[])) ORDER BY ${PG_HW} DESC, (stats->'langbang'->'hw'->>'at')::bigint ASC LIMIT $2`, [H.HW.id, n, masters()])).rows.map((x) => store.row(x));
     return Object.values(store.data.users).filter((u) => !isMasterName(u.username) && scoreOf(u) > 0).sort((a, c) => scoreOf(c) - scoreOf(a) || ((hwOf(a) || {}).at || 0) - ((hwOf(c) || {}).at || 0)).slice(0, n);
   }
   async function rankOf(id) {

@@ -144,7 +144,7 @@ function createBonkae(d) {
     if (!s) return null;
     const byName = await store.byName(s.toLowerCase());
     if (byName) return byName;
-    if (store.pool) return store.row((await store.pool.query('SELECT * FROM users WHERE lower(nickname)=lower($1) LIMIT 1', [s])).rows[0]);
+    if (store.pool) return store.row((await store.pool.query(`SELECT ${store.SLIM} FROM users WHERE lower(nickname)=lower($1) LIMIT 1`, [s])).rows[0]);
     return Object.values(store.data.users).find((u) => String(u.nickname).toLowerCase() === s.toLowerCase()) || null;
   }
   function masterSet(token, hero, target) {
