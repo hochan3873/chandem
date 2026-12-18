@@ -622,6 +622,9 @@ class Room {
     const d = id && (this.departed || []).find((x) => x.id === id);
     if (!d || this.phase !== 'playing') return;
     this.departed = this.departed.filter((x) => x !== d);
+    // 판이 끝나길 기다리는 예전 자리가 아직 있으면: 칩은 새 자리로 넘어갔으니 장부 · 정산에서 뺀다 (같은 사람이 두 줄로 잡히지 않게)
+    const old = this.players.find((x) => x.id === d.id);
+    if (old) old.handedOff = true;
     p.stack = d.out;
     p.totalBuyIn = d.buyIn;
     p.riskIn = 0; p.riskDayIn = 0;
@@ -925,7 +928,7 @@ class Room {
     const s = this.settings;
     const rows = [];
     for (const p of this.players) {
-      if (p.isBot || !(p.totalBuyIn > 0)) continue;
+      if (p.isBot || p.handedOff || !(p.totalBuyIn > 0)) continue;
       rows.push({ id: p.id, name: p.name, buyIn: p.totalBuyIn, out: p.stack, rebuys: p.rebuys || 0, addon: p.addonTotal || 0, left: false, watching: p.role !== 'player', hp: (p.gs && p.gs.hands) || 0, hw: (p.gs && p.gs.won) || 0 });
     }
     for (const d of this.departed || []) if (!rows.some((r) => r.id === d.id)) rows.push({ ...d, left: true, hp: (d.gs && d.gs.hands) || 0, hw: (d.gs && d.gs.won) || 0 });
@@ -2370,6 +2373,13 @@ class Room {
       return;
     }
     const inHand = this.hand && !this.hand.finished && this.handPlayers.includes(id);
+    // 이미 나가는 중(판이 끝나길 기다림)인데 나가기가 또 옴 — 두 번 누름 · 렉으로 다시 보냄 · 다른 기기 창에서 누름
+    // → 이미 장부에 적었으니 다시 적지 않는다 (12/18: 그사이 다시 들어와 칩을 이어받은 사람이 장부에 두 번 잡혀 7,125칩이 남던 문제)
+    if (p.leaving) {
+      if (!inHand) this.players = this.players.filter((x) => x.id !== id);
+      this.touch();
+      return;
+    }
     if (p.pendingRebuy > 0) { p.rebuys = Math.max(0, (p.rebuys || 0) - (p.pendingRebuyUses || 1)); p.pendingRebuy = 0; p.pendingRebuyUses = 0; } // 적용 전에 나가면 신청 취소
     if (p.pendingAdd > 0) { p.rebuys = Math.max(0, (p.rebuys || 0) - (p.pendingAddUses || 1)); p.pendingAdd = 0; p.pendingAddUses = 0; }
     if (this.phase === 'playing' && this.isTournament && p.role === 'player') this.tourneyOut(p);
@@ -2810,7 +2820,7 @@ class Room {
   historyView() {
     return {
       hands: (this.history || []).slice().reverse(),
-      ledger: this.players.filter((p) => (p.totalBuyIn || 0) > 0 || p.role === 'player').map((p) => ({
+      ledger: this.players.filter((p) => !p.handedOff && ((p.totalBuyIn || 0) > 0 || p.role === 'player')).map((p) => ({
         id: p.id, name: p.name, buyIn: p.totalBuyIn || 0, stack: p.stack, pending: (p.pendingRebuy || 0) + (p.pendingAdd || 0), rebuys: p.rebuys || 0, addon: p.addonTotal || 0, role: p.role, leaving: !!p.leaving, isBot: !!p.isBot,
         rs: p.rs ? { hands: p.rs.hands, vpip: p.rs.vpip, won: p.rs.won } : null,
       })).concat(this.isTournament ? [] : (this.departed || []).filter((d) => !this.players.some((p) => p.id === d.id)).map((d) => ({

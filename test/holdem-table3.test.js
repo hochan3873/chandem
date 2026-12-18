@@ -202,6 +202,26 @@ test('일반 게임: 나갔다 다시 들어와도 칩·리바인 횟수·바이
   room.clearAllTimers();
 });
 
+test('일반 게임: 판 도중 나가고 바로 다시 들어온 뒤 예전 자리로 나가기가 또 와도 칩 장부에 한 줄 (12/18 7,125칩 남던 문제)', () => {
+  const { room, ps } = cash(4, { rebuyMax: 3 });
+  room.start(ps[0].id);
+  foldOut(room);
+  room.startHand();
+  assert.ok(room.hand && !room.hand.finished);
+  const B = ps[1];
+  const total = () => { const L = room.historyView().ledger; return { rows: L.filter((r) => r.name === 'P1').length, buyIn: L.reduce((a, r) => a + r.buyIn, 0) }; };
+  room.leave(B.id);                       // 판 도중 나가기 → 판이 끝날 때까지 예전 자리가 남음
+  const { player: B2 } = room.join({ name: 'P1' }); // 다른 기기로 바로 다시 들어옴 → 칩을 이어받음
+  assert.notEqual(B2.id, B.id);
+  assert.equal(total().rows, 1, '다시 들어온 순간에도 한 줄');
+  room.leave(B.id);                       // 예전 자리 창에서 나가기가 또 옴 (두 번 누름 · 렉)
+  foldOut(room);
+  room.startHand();
+  assert.deepEqual(total(), { rows: 1, buyIn: 4000 });
+  assert.equal(room.computeSettlement().rows.filter((r) => r.name === 'P1').length, 1);
+  room.clearAllTimers();
+});
+
 test('일반 게임: 자리 비움이 5분 넘게 이어지면 판이 끝날 때 방에서 내보낸다', () => {
   const { room, ps, tick } = cash(3);
   room.start(ps[0].id);
