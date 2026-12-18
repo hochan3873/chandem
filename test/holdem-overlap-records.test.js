@@ -150,9 +150,41 @@ test('홀덤 지갑: 배포 뒤 다시 저장 — 예전 서버가 새로 만든
     const now = kv.peek('holdem:pro');
     assert.equal(now.profiles['u:u1'].wallet, 123456, '새 서버 값이 이김');
     assert.equal(now.profiles['u:u9'].wallet, 5000, '예전 서버에서 처음 온 사람은 가져옴');
-    assert.ok(now.replays.r9, '그 사람 다시보기도');
+    assert.ok(kv.peek('holdem:replays').r9, '그 사람 다시보기도 (다시보기는 따로 저장)');
+    assert.equal(now.replays, undefined, '프로필 묶음엔 다시보기를 안 넣음');
     assert.equal(now.codes.NINE99, 'u:u9', '초대 코드도');
     assert.equal(N.profileOf('u:u9').name, '새친구');
+  });
+});
+
+test('홀덤 다시보기: 예전 방식(프로필 묶음 안)은 처음에 따로 옮기고 · 그 뒤로는 다시보기가 바뀐 때만 다시보기 묶음을 저장', async () => {
+  await quiet(async () => {
+    const kv = fakeKv();
+    const first = createHoldemPro({ kv });
+    await first.ready;
+    first.me({ user: { id: 'u1' } }, '찬');
+    await first.flush();
+    const old = kv.peek('holdem:pro'); // 예전 서버가 저장한 모양: 다시보기가 묶음 안에
+    old.profiles['u:u1'].wallet = 5000; old.profiles['u:u1'].replays = ['r1'];
+    old.replays = { r1: { id: 'r1', at: 1, seats: [] } };
+    await kv.set('holdem:pro', old);
+    await kv.set('holdem:replays', {});
+    const pro = createHoldemPro({ kv });
+    await pro.ready;
+    pro.me({ user: { id: 'u1' } }, '찬');
+    await pro.flush();
+    assert.ok(kv.peek('holdem:replays').r1, '예전 다시보기가 따로 옮겨짐');
+    assert.equal(kv.peek('holdem:pro').replays, undefined, '프로필 묶음엔 이제 다시보기가 없음');
+    assert.equal(kv.peek('holdem:pro').profiles['u:u1'].wallet, 5000);
+    // 다시 켜도 다시보기 그대로
+    const again = createHoldemPro({ kv });
+    await again.ready;
+    assert.ok(again.profileOf('u:u1'));
+    const w0 = kv.writes;
+    again.me({ user: { id: 'u2' } }, '민'); // 프로필만 바뀜
+    await again.flush();
+    assert.equal(kv.writes - w0, 1, '다시보기가 안 바뀌었으면 프로필 묶음만 저장');
+    assert.ok(kv.peek('holdem:replays').r1, '다시보기는 그대로 남음');
   });
 });
 
