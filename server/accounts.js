@@ -212,36 +212,42 @@ class FileStore {
 }
 
 // DB 계량기: 어떤 읽기가 DB 에서 서버로 얼마나 받아 오는지 센다 (Neon 은 나가는 양으로 돈을 받음)
+//  + 서버가 DB 로 얼마나 보내는지(sent · 저장할 때 넣는 값) — Render 는 서버가 밖으로 보내는 양으로 돈을 받음 (12/18)
 //  운영자 메뉴 /api/admin/dbmeter 에서 보고, 한 시간마다 로그에 많이 받은 순서로 5개를 남긴다.
 function dbMeter(pool) {
   const raw = pool.query.bind(pool);
   let since = Date.now();
   let by = new Map();
-  let total = { n: 0, bytes: 0 };
+  let total = { n: 0, bytes: 0, sent: 0 };
   const sizeOf = (r) => { try { return r && r.rows && r.rows.length ? Buffer.byteLength(JSON.stringify(r.rows)) : 0; } catch (e) { return 0; } };
+  const sentOf = (ps) => { let b = 0; if (Array.isArray(ps)) for (const v of ps) { if (v == null) continue; b += typeof v === 'string' ? Buffer.byteLength(v) : typeof v === 'object' && !Buffer.isBuffer(v) && !Array.isArray(v) ? Buffer.byteLength(JSON.stringify(v)) : String(v).length; } return b; };
   const labelOf = (q) => String((q && q.text) || q || '').replace(/\s+/g, ' ').trim().slice(0, 90);
   pool.query = (q, ...rest) => {
     const p = raw(q, ...rest);
     if (!p || typeof p.then !== 'function') return p;
+    const sent = sentOf(rest[0]);
     return p.then((r) => {
       const b = sizeOf(r);
-      const k = labelOf(q);
+      let k = labelOf(q);
+      if (/site_kv/.test(k) && Array.isArray(rest[0]) && typeof rest[0][0] === 'string') k += ' [' + rest[0][0].slice(0, 30) + ']'; // 묶음 이름별로
       let m = by.get(k);
-      if (!m) { if (by.size >= 300) m = by.get('(기타)') || by.set('(기타)', { n: 0, bytes: 0, max: 0 }).get('(기타)'); else by.set(k, m = { n: 0, bytes: 0, max: 0 }); }
-      m.n++; m.bytes += b; if (b > m.max) m.max = b;
-      total.n++; total.bytes += b;
+      if (!m) { if (by.size >= 300) m = by.get('(기타)') || by.set('(기타)', { n: 0, bytes: 0, max: 0, sent: 0 }).get('(기타)'); else by.set(k, m = { n: 0, bytes: 0, max: 0, sent: 0 }); }
+      m.n++; m.bytes += b; if (b > m.max) m.max = b; m.sent += sent;
+      total.n++; total.bytes += b; total.sent += sent;
       return r;
     });
   };
   const snapshot = (top = 30) => ({
-    since, mins: Math.round((Date.now() - since) / 60000), calls: total.n, bytes: total.bytes,
+    since, mins: Math.round((Date.now() - since) / 60000), calls: total.n, bytes: total.bytes, sent: total.sent,
     top: [...by.entries()].sort((a, c) => c[1].bytes - a[1].bytes).slice(0, top).map(([sql, m]) => ({ sql, ...m })),
+    topSent: [...by.entries()].sort((a, c) => c[1].sent - a[1].sent).slice(0, top).map(([sql, m]) => ({ sql, ...m })),
   });
-  const reset = () => { since = Date.now(); by = new Map(); total = { n: 0, bytes: 0 }; };
+  const reset = () => { since = Date.now(); by = new Map(); total = { n: 0, bytes: 0, sent: 0 }; };
   const mb = (b) => (b / 1048576).toFixed(2) + 'MB';
   const t = setInterval(() => {
     const s = snapshot(5);
-    console.log(`[db계량] ${s.mins}분 동안 ${s.calls}번 · ${mb(s.bytes)} 받음 — ` + s.top.map((x) => `${mb(x.bytes)}/${x.n}번 ${x.sql.slice(0, 50)}`).join(' | '));
+    console.log(`[db계량] ${s.mins}분 동안 ${s.calls}번 · ${mb(s.bytes)} 받음 · ${mb(s.sent)} 보냄 — ` + s.top.map((x) => `${mb(x.bytes)}/${x.n}번 ${x.sql.slice(0, 50)}`).join(' | ')
+      + ' ‖ 보냄: ' + s.topSent.filter((x) => x.sent > 0).map((x) => `${mb(x.sent)}/${x.n}번 ${x.sql.slice(0, 60)}`).join(' | '));
   }, 3600e3);
   if (t.unref) t.unref();
   return { snapshot, reset };

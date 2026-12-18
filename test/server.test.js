@@ -220,7 +220,7 @@ test('서버를 다시 켜도 저장된 방과 진행 중인 판이 복구된다
   await a.call('lobby:start');
   await until(() => b.last && b.last.hand);
   const cards = b.last.players.find((p) => p.id === rb.playerId).cards;
-  await wait(500); // 저장 대기
+  await s1.saveNow(); // 저장 (10초마다 저장 · 배포 때는 꺼지기 직전에 저장)
   a.close(); b.close();
   await s1.close();
 

@@ -17,7 +17,7 @@ const bot = require('./bot');
 const BASE = 10000;          // 기본금 (처음 지갑 · 하루 충전 금액)
 const REFILLS_PER_DAY = 3;   // 기본금 아래로 떨어졌을 때 하루 충전 횟수
 const KV_KEY = 'holdem:pro';
-const SAVE_MS = 4000;
+const SAVE_MS = 30000; // 묶음이 1MB 넘음 — 한 판마다 통째로 저장하면 전송량이 큼 (12/18: 4초 → 30초 · 꺼질 때는 바로 저장)
 
 // 연습 테이블 (상주 플레이어와 치는 판). buy = [최소, 최대] 바이인
 const TABLES = [
