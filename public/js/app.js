@@ -2883,14 +2883,16 @@ function recFriendsHTML(d) {
   if (!rk.length) return `<div class="cap-box fr-box"><p class="muted">아직 기록이 없어요. 친구들과 '방 만들기'로 게임을 하고 끝내면(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 여기에 순위와 정산표가 쌓여요.</p>${REC_FR_NOTE}</div>`;
   const meBox = frMeBoxHTML(rk);
   const board = rk.map((r, i) => frRowHTML(r, i, true)).join('');
-  const recent = (d.recent || []).map((e, i) => cashGameHTML(e, i)).join('');
+  const recent = (d.recent || []).map((e, i) => (e.rate > 0 ? cashGameHTML(e, i) : '')).join(''); // 정산표는 실제 돈 게임만 (게임머니는 순위·승률에만 · 사장님 12/21)
+  const nMoney = (d.recent || []).filter((e) => e.rate > 0).length;
   return `<div class="cap-box fr-box">
     ${meBox}
     <h3 class="wh-h">친구 순위 <small class="muted">실제 돈 합계 순 · 이름을 누르면 실력까지</small></h3>
     <ol class="fr-list">${board}</ol>
-    <h3 class="wh-h">지난 일반 게임 <small class="muted">${d.count}번 · 눌러서 정산표 보기</small></h3>
-    ${recent || '<p class="muted small">아직 일반 게임 기록이 없어요. 친구 방에서 게임을 끝내면 정산표가 여기에 쌓여요.</p>'}
-    ${d.count > (d.recent || []).length ? `<p class="muted tiny">최근 ${(d.recent || []).length}게임만 보여요 (순위·승률은 전체로 셈해요)</p>` : ''}
+    <h3 class="wh-h">지난 실제 돈 게임 <small class="muted">${nMoney}번 · 눌러서 정산표 보기</small></h3>
+    ${recent || '<p class="muted small">아직 실제 돈 게임 기록이 없어요. 실제 돈 방에서 게임을 끝내면 정산표가 여기에 쌓여요.</p>'}
+    ${d.count > (d.recent || []).length ? `<p class="muted tiny">최근 ${(d.recent || []).length}게임 중에서만 보여요 (순위·승률은 전체로 셈해요)</p>` : ''}
+    <p class="muted tiny">게임머니 게임은 정산표 없이 순위·승률에만 들어가요</p>
     <div class="row-btns"><button type="button" class="btn btn-outline btn-sm" data-rec-go="tourney">🏆 토너먼트 보기</button><button type="button" class="btn btn-outline btn-sm" data-rec-go="money">💵 내 돈 보기</button></div>
     ${REC_FR_NOTE}
   </div>`;
@@ -3151,7 +3153,9 @@ function roomStatsHTML(p, st) {
   const rs = p.rs || { hands: 0, vpip: 0, won: 0, sd: 0, best: null, bigPot: 0 };
   const net = p.buyIn ? p.stack - p.buyIn : null;
   const holdem = gameOf(st) === 'holdem';
-  const rows = [['참여한 판', fmt(rs.hands)], ['이긴 판', `${fmt(rs.won)}${rs.hands ? ` <small class="muted">(${Math.round((rs.won / rs.hands) * 100)}%)</small>` : ''}`]];
+  const rows = [];
+  if (p.since) rows.push(['방에 있은 시간', left(Date.now() + (S.clockSkew || 0) - p.since)]); // 얼마나 하고 있는지 (12/21 친구들 요청)
+  rows.push(['참여한 판', fmt(rs.hands)], ['이긴 판', `${fmt(rs.won)}${rs.hands ? ` <small class="muted">(${Math.round((rs.won / rs.hands) * 100)}%)</small>` : ''}`]);
   if (holdem) rows.push(['참여율', rs.hands ? Math.round((rs.vpip / rs.hands) * 100) + '%' : '-']);
   rows.push(['바이인', p.buyIn ? fmt(p.buyIn) : '-'], ['손익', net === null ? '-' : `<span class="${net > 0 ? 'plus' : net < 0 ? 'minus' : ''}">${signed(net)}</span>`]);
   if (holdem) rows.push(['보여 준 최고 족보', rs.best ? esc(rs.best) : '-']);
@@ -6354,15 +6358,19 @@ function renderActions(st) {
     S.raise.open = false;
     const turnName = nameOf(h.toActId);
     const mineP = st.me && st.players.find((p) => p.id === st.me.id);
-    const canPre = h.game !== 'seotda' && mineP && mineP.status === 'inhand';
+    const inHand = !!(mineP && mineP.status === 'inhand');
+    const canPre = h.game !== 'seotda' && inHand; // 섯다는 「바로 다이」만
     // 미리 고르기 (내 차례가 오면 바로): 체크/폴드 · 콜 아무거나 · 폴드(공짜로 볼 수 있어도 그냥 접음 — 12/18 요청)
     if (!canPre || (S.pre && S.pre.hand !== h.no)) S.pre = null;
     el.innerHTML = `<div class="wait-line"><b>${esc(turnName)}</b>님 차례예요 · <span data-deadline-text>남은 시간 -</span>${hurryBtnHTML(st, h)}</div>
       <div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div>
-      ${canPre ? `<div class="pre-row"><button class="pre-btn ${S.pre && S.pre.kind === 'cf' ? 'on' : ''}" data-pre="cf" aria-keyshortcuts="F">${kb('F')}체크 / 폴드</button><button class="pre-btn ${S.pre && S.pre.kind === 'cc' ? 'on' : ''}" data-pre="cc" aria-keyshortcuts="D">${kb('D')}체크 / 콜</button><button class="pre-btn pre-fold ${S.pre && S.pre.kind === 'f' ? 'on' : ''}" data-pre="f" aria-keyshortcuts="A">${kb('A')}폴드</button></div>` : ''}`;
+      ${canPre ? `<div class="pre-row"><button class="pre-btn ${S.pre && S.pre.kind === 'cf' ? 'on' : ''}" data-pre="cf" aria-keyshortcuts="F">${kb('F')}체크 / 폴드</button><button class="pre-btn ${S.pre && S.pre.kind === 'cc' ? 'on' : ''}" data-pre="cc" aria-keyshortcuts="D">${kb('D')}체크 / 콜</button><button class="pre-btn pre-fold" data-foldnow aria-keyshortcuts="A">${kb('A')}바로 다이</button></div>` : inHand ? `<div class="pre-row solo"><button class="pre-btn pre-fold" data-foldnow aria-keyshortcuts="A">${kb('A')}바로 다이</button></div>` : ''}`;
     el.querySelectorAll('[data-pre]').forEach((b) => {
       b.onclick = () => { sound.play('tap'); const k = b.dataset.pre; S.pre = S.pre && S.pre.kind === k ? null : { kind: k, hand: h.no, bet: h.currentBet }; S.actionSig = ''; renderActions(S.state); };
     });
+    // 바로 다이: 내 차례를 기다리지 않고 누르자마자 접음 (사장님 12/21)
+    const fn = el.querySelector('[data-foldnow]');
+    if (fn) fn.onclick = async () => { if (fn.disabled) return; fn.disabled = true; sound.play('tap'); S.pre = null; const r = await emit('game:foldNow'); if (r.ok === false) { fn.disabled = false; S.actionSig = ''; renderActions(S.state); } };
     return;
   }
   // 미리 골라 둔 행동: 내 차례가 오면 바로 (콜은 그 사이 판이 커졌으면 취소)
@@ -6654,7 +6662,7 @@ async function doAct(action) {
 
 // ── 홀덤 PC 단축키 · 마우스 휠 (12/12 a · 혁희 님 요청) ──
 //  F 폴드 · D 콜(체크) · S 레이즈(올인이면 두 번 눌러 확정 그대로) · Q W E R 첫째~넷째 금액 버튼
-//  남의 차례엔 F 체크/폴드 · D 체크/콜 · A 그냥 폴드 미리 고르기 (같은 키를 다시 누르면 취소 · 12/14 j 혁희 님 요청)
+//  남의 차례엔 F 체크/폴드 · D 체크/콜 미리 고르기 (같은 키를 다시 누르면 취소 · 12/14 j 혁희 님 요청) · A 바로 다이 (12/21)
 //  글 쓰는 칸에 있거나 창이 열려 있으면 안 씀 · 한글 자판이어도 같은 자리 키
 const HK_ACT = { KeyF: '.ab-fold', KeyD: '.ab-call', KeyS: '#raise-go' };
 const HK_SIZE = { KeyQ: 0, KeyW: 1, KeyE: 2, KeyR: 3 };
@@ -6670,7 +6678,7 @@ document.addEventListener('keydown', (e) => {
   if (!(e.code in HK_ACT) && !(e.code in HK_SIZE) && !(e.code in HK_PRE)) return;
   const box = document.querySelector('#g-actions .act2');
   if (!box) { // 남의 차례: 미리 고르기
-    const pb = e.code in HK_PRE && document.querySelector(`#g-actions [data-pre="${HK_PRE[e.code]}"]`);
+    const pb = e.code in HK_PRE && document.querySelector(e.code === 'KeyA' ? '#g-actions [data-foldnow]' : `#g-actions [data-pre="${HK_PRE[e.code]}"]`); // A 는 바로 다이
     if (!pb) return;
     e.preventDefault();
     // 버튼 판이 막 바뀐 직후(0.4초)와 미리 고른 게 처리되는 중엔 안 받음 · 누름 막이는 마우스용이라 거치지 않고 바로 부른다
@@ -6825,8 +6833,8 @@ async function openHistory(tab = S.histTab || 'hands') {
       const L = ((r && r.ledger) || []).slice().sort((a, b) => (b.stack - b.buyIn) - (a.stack - a.buyIn));
       body = L.length ? `<table class="ledger"><thead><tr><th>이름</th><th>바이인</th><th>지금 칩</th><th>손익</th><th>판(참여율)</th></tr></thead><tbody>${L.map((p) => {
         const net = p.buyIn ? p.stack - p.buyIn : 0;
-        return `<tr class="${p.left ? 'row-left' : ''}"><td>${esc(p.name)}${p.isBot ? ' <small class="muted">상주</small>' : ''}${p.leaving || p.left ? ' <small class="tag-left">나감</small>' : ''}${p.rebuys ? ` <small class="muted">리바인 ${p.rebuys}</small>` : ''}${p.addon ? ` <small class="muted">추가 ${fmt(p.addon)}</small>` : ''}${p.pending ? ` <small class="muted">+${fmt(p.pending)} 대기</small>` : ''}</td><td>${fmt(p.buyIn)}</td><td>${fmt(p.stack)}</td><td class="${net > 0 ? 'plus' : net < 0 ? 'minus' : ''}">${p.buyIn ? signed(net) : '-'}</td><td>${p.rs ? `${p.rs.hands}${p.rs.hands ? ` (${Math.round((p.rs.vpip / p.rs.hands) * 100)}%)` : ''}` : '0'}</td></tr>`;
-      }).join('')}</tbody></table><p class="muted tiny">참여율: 카드를 받고 스스로 칩을 넣은(콜·레이즈) 판의 비율 · 나간 사람은 나갈 때 칩으로 정산에 들어가요 · 게임을 끝내면 친구 순위에 들어가요</p>` : '<p class="muted">아직 기록이 없어요</p>';
+        return `<tr class="${p.left ? 'row-left' : ''}"><td>${esc(p.name)}${p.ms != null ? ` <small class="muted">⏱ ${left(p.ms)}</small>` : ''}${p.isBot ? ' <small class="muted">상주</small>' : ''}${p.leaving || p.left ? ' <small class="tag-left">나감</small>' : ''}${p.rebuys ? ` <small class="muted">리바인 ${p.rebuys}</small>` : ''}${p.addon ? ` <small class="muted">추가 ${fmt(p.addon)}</small>` : ''}${p.pending ? ` <small class="muted">+${fmt(p.pending)} 대기</small>` : ''}</td><td>${fmt(p.buyIn)}</td><td>${fmt(p.stack)}</td><td class="${net > 0 ? 'plus' : net < 0 ? 'minus' : ''}">${p.buyIn ? signed(net) : '-'}</td><td>${p.rs ? `${p.rs.hands}${p.rs.hands ? ` (${Math.round((p.rs.vpip / p.rs.hands) * 100)}%)` : ''}` : '0'}</td></tr>`;
+      }).join('')}</tbody></table><p class="muted tiny">⏱ 방에 들어와 있은 시간 (나간 사람은 나갈 때까지) · 참여율: 카드를 받고 스스로 칩을 넣은(콜·레이즈) 판의 비율 · 나간 사람은 나갈 때 칩으로 정산에 들어가요 · 게임을 끝내면 친구 순위에 들어가요</p>` : '<p class="muted">아직 기록이 없어요</p>';
     } else {
       const feed = (S.state.feed || []).slice().reverse();
       body = `<ol class="log">${feed.map((e) => `<li class="log-${e.type}">${e.hand ? `<span class="muted tiny">#${e.hand}</span> ` : ''}${esc(e.text)}</li>`).join('') || '<li class="muted">아직 기록이 없어요</li>'}</ol>`;

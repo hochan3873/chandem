@@ -1349,6 +1349,29 @@ class Room {
     this.afterHandChange();
   }
 
+  /** 바로 다이: 내 차례가 아니어도 누르자마자 접는다 (홀덤 · 섯다 베팅 중 · 사장님 12/21) — 지금 차례인 사람의 남은 시간은 그대로 */
+  foldNow(id) {
+    const h = this.hand;
+    if (!h || h.finished) throw new RoomError('진행 중인 판이 없어요');
+    if (h.kind === 'omok' || h.phase) throw new RoomError('지금은 다이할 수 없어요');
+    if (h.currentId === id) return this.act(id, { type: 'fold', force: true });
+    const s = h.seatOf(id);
+    if (!s) throw new RoomError('이번 판에 참여하지 않았어요');
+    if (s.folded) throw new RoomError('이미 다이했어요');
+    if (s.allIn) throw new RoomError('올인해서 다이할 수 없어요');
+    const cur = h.currentId;
+    const at = h.log.length;
+    h.forceFold(id);
+    const e = h.log[at];
+    if (e && e.type === 'fold' && e.id === id) delete e.forced; // 스스로 다이: '자리 떠남'으로 적지 않음
+    const p = this.get(id);
+    if (p) p.timeouts = 0;
+    bot.observeAct(this.stats, id, 'fold', this.handNo);
+    this.syncStacks();
+    if (!h.finished && !h.phase && h.currentId === cur) { this.drainHandLog(); this.touch(); return; } // 차례는 그대로: 시계를 새로 재지 않음
+    this.afterHandChange();
+  }
+
   afterHandChange() {
     this.clearTimer('turn');
     this.clearTimer('bot');
@@ -2396,7 +2419,7 @@ class Room {
     // 일반 게임 중에 나간 사람도 정산에 남긴다 (가지고 나간 칩)
     if (this.phase === 'playing' && !this.isTournament && !p.isBot && p.totalBuyIn > 0) {
       this.departed = (this.departed || []).filter((d) => d.id !== p.id);
-      this.departed.push({ id: p.id, name: p.name, userId: p.userId || null, ip: p.ip || null, rebuys: p.rebuys || 0, buyIn: p.totalBuyIn, out: p.stack, addon: p.addonTotal || 0, left: true, rs: p.rs ? { ...p.rs } : null, gs: p.gs ? { ...p.gs } : null }); // rs: 친 판 수 · 참여율 (나갔다 와도 칩 장부에 이어서)
+      this.departed.push({ id: p.id, name: p.name, ms: this.now() - (p.joinedAt || this.now()), userId: p.userId || null, ip: p.ip || null, rebuys: p.rebuys || 0, buyIn: p.totalBuyIn, out: p.stack, addon: p.addonTotal || 0, left: true, rs: p.rs ? { ...p.rs } : null, gs: p.gs ? { ...p.gs } : null }); // rs: 친 판 수 · 참여율 (나갔다 와도 칩 장부에 이어서)
       this.cashOut(p, p.stack); // 가지고 나간 칩은 하루 장부에서 빼 줌 (순손실 한도)
     }
     if (id === this.hostId) {
@@ -2524,6 +2547,7 @@ viewFor(viewerId) {
       connected: p.connected,
       isBot: !!p.isBot,
       photo: p.photo ? p.photoV : 0,
+      since: p.isBot ? null : p.joinedAt || null, // 방에 들어온 때 (얼마나 하고 있는지 · 12/21)
       member: !!p.userId,
       nk: p.userId ? noteKey(p.userId) : null, // 상대 메모 열쇠 (계정 번호를 섞은 글자 · 닉네임을 바꿔도 메모가 따라감)
       memberNext: !!p.pendingUserId, // 방 안에서 로그인 → 다음 판부터 기록
@@ -2823,10 +2847,10 @@ viewFor(viewerId) {
     return {
       hands: (this.history || []).slice().reverse(),
       ledger: this.players.filter((p) => !p.handedOff && ((p.totalBuyIn || 0) > 0 || p.role === 'player')).map((p) => ({
-        id: p.id, name: p.name, buyIn: p.totalBuyIn || 0, stack: p.stack, pending: (p.pendingRebuy || 0) + (p.pendingAdd || 0), rebuys: p.rebuys || 0, addon: p.addonTotal || 0, role: p.role, leaving: !!p.leaving, isBot: !!p.isBot,
+        id: p.id, name: p.name, ms: p.isBot ? null : this.now() - (p.joinedAt || this.now()), buyIn: p.totalBuyIn || 0, stack: p.stack, pending: (p.pendingRebuy || 0) + (p.pendingAdd || 0), rebuys: p.rebuys || 0, addon: p.addonTotal || 0, role: p.role, leaving: !!p.leaving, isBot: !!p.isBot,
         rs: p.rs ? { hands: p.rs.hands, vpip: p.rs.vpip, won: p.rs.won } : null,
       })).concat(this.isTournament ? [] : (this.departed || []).filter((d) => !this.players.some((p) => p.id === d.id)).map((d) => ({
-        id: d.id, name: d.name, buyIn: d.buyIn, stack: d.out, pending: 0, rebuys: d.rebuys || 0, addon: d.addon || 0, role: 'left', left: true, isBot: false, rs: d.rs ? { hands: d.rs.hands, vpip: d.rs.vpip, won: d.rs.won } : null,
+        id: d.id, name: d.name, ms: d.ms == null ? null : d.ms, buyIn: d.buyIn, stack: d.out, pending: 0, rebuys: d.rebuys || 0, addon: d.addon || 0, role: 'left', left: true, isBot: false, rs: d.rs ? { hands: d.rs.hands, vpip: d.rs.vpip, won: d.rs.won } : null,
       }))),
     };
   }

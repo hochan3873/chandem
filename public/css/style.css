@@ -360,6 +360,7 @@ body.offline .g-top::after { content: '연결 끊김'; color: #ff9ca1; font-size
 .pre-row { display: grid; grid-template-columns: 1fr 1.15fr 1.3fr; gap: 8px; margin-top: 8px; } /* 실제 버튼(폴드·체크/콜·레이즈)과 같은 칸: 체크/폴드는 폴드 자리, 체크/콜은 콜 자리 */
 #g-actions.act-guard button { opacity: .55; }
 #g-actions button { transition: opacity .2s; }
+.pre-row.solo { grid-template-columns: 1fr 2.45fr; } /* 섯다: 바로 다이만 (폴드 자리) */
 .pre-btn { height: 40px; border-radius: 12px; border: 1px dashed rgba(255, 220, 150, .35); background: rgba(0, 0, 0, .25); color: rgba(255, 230, 190, .85); font-weight: 800; font-size: .86rem; cursor: pointer; }
 .pre-btn.on { border-style: solid; border-color: #ffe08a; background: rgba(255, 210, 120, .18); color: #ffe08a; }
 .pre-btn.on::before { content: '✓ '; }

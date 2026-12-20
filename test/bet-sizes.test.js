@@ -86,7 +86,8 @@ test('화면: 버튼은 설정값으로 · 단축키 F D S Q W E R · 휠', () =
 // 12/14 j: 남의 차례엔 F 체크/폴드 · D 체크/콜 미리 고르기 (PC)
 test('화면: 남의 차례 미리 누르기도 F · D · 막 내 차례가 된 F 는 체크 되면 체크', () => {
   assert.ok(APP.includes("const HK_PRE = { KeyF: 'cf', KeyD: 'cc', KeyA: 'f' };"));
-  assert.ok(/data-pre="f" aria-keyshortcuts="A">\$\{kb\('A'\)\}폴드/.test(APP), 'A 그냥 폴드 (12/18)');
+  assert.ok(/data-foldnow aria-keyshortcuts="A">\$\{kb\('A'\)\}바로 다이/.test(APP), 'A 바로 다이 (12/21 — 예전 12/18 「폴드」 미리 고르기를 바꿈)');
+  assert.ok(APP.includes("emit('game:foldNow')"), '누르자마자 서버로');
   assert.ok(APP.includes("if (pre.kind === 'f') { doAct({ type: 'fold', force: true }); return; }"), '그냥 폴드는 체크할 수 있어도 접음');
   assert.ok(/data-pre="cf" aria-keyshortcuts="F">\$\{kb\('F'\)\}체크 \/ 폴드/.test(APP), 'F 글자');
   assert.ok(/data-pre="cc" aria-keyshortcuts="D">\$\{kb\('D'\)\}체크 \/ 콜/.test(APP), 'D 글자');

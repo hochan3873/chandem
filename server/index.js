@@ -1175,6 +1175,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     socket.on('host:blindsCancel', handler(() => { const { room, pid } = ctx(); room.cancelBlindVote(pid); }));
     socket.on('game:blindVote', handler((d) => { const { room, pid } = ctx(); room.voteBlinds(pid, !!(d && d.yes)); }));
     socket.on('host:pause', handler((d) => { const { room, pid } = ctx(); room.setPause(pid, !!(d && d.on)); }));
+    socket.on('game:foldNow', handler(() => { const { room, pid } = ctx(); room.foldNow(pid); })); // 바로 다이 (내 차례가 아니어도)
     socket.on('game:act', handler((d) => { const { room, pid } = ctx(); room.act(pid, { type: d.type, force: d.force === true, amount: d.amount, x: d.x, y: d.y, index: d.index, cards: Array.isArray(d.cards) ? d.cards.slice(0, 3).map(String) : undefined }); }));
     socket.on('game:rebuy', handler((d) => {
       const { room, pid } = ctx();
