@@ -1667,7 +1667,7 @@ class Room {
       const hi = r.hands && r.hands[id];
       return { id, userId: p.userId || null, delta: r.deltas[id] || 0, won: r.winners.includes(id), handName: hi ? hi.name : null, handRank: hi ? (typeof hi.rank === 'number' ? hi.rank : hi.category) : null };
     });
-    if (h.aiPeeked || this.players.some((p) => this.aiPeekOn(p))) return; // 운영자가 AI 패를 본 판은 전적에 안 남김
+    // 12/21 사장님 「다 기록되게」: AI 패를 본 판도 전적에 남김 (예전엔 여기서 빼고 끝냈음)
     this.onRecord({ game, players, pot: h.totalPot, redeal: !!r.redeal, practice: !!this.practice });
   }
 
@@ -1807,7 +1807,7 @@ class Room {
     t.result = { at: this.now(), rebuyOn: !!this.settings.rebuyEnabled, rebuyMax: this.settings.rebuyMax, ranking: order.map((id, i) => ({ id, name: (this.get(id) && this.get(id).name) || (t.names && t.names[id]) || this.name(id), place: i + 1, rebuys: rb[id] || 0 })) };
     try { this.settleTourney(order, who); } catch (e) { console.error('[tourney money]', e.message); } // 실제 돈 토너먼트: 상금 나누기
     if (this.onTourneyEnd) { try { this.onTourneyEnd(t.result, who); } catch (e) { console.error('[tourney end]', e.message); } }
-    if (!t.aiPeeked) try { this.onRecord({ game: 'tourney', userIds: this.players.filter((p) => p.userId && order.includes(p.id)).map((p) => p.userId), winnerUserId: winner && winner.userId }); } catch {}
+    try { this.onRecord({ game: 'tourney', userIds: this.players.filter((p) => p.userId && order.includes(p.id)).map((p) => p.userId), winnerUserId: winner && winner.userId }); } catch {}
     this.pushFeed(winner ? `${winner.name}님 토너먼트 우승!` : '토너먼트가 끝났어요');
     this.phase = 'lobby';
     this.hand = null;

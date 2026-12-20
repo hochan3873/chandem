@@ -1,11 +1,11 @@
 'use strict';
 // 사장님 혼자 연습: AI 패 보기 (12/12 「나만 연습하고 싶어서 나만 쓸 수 있게」 → 「내 아이디만 · 다른 사람들은 몰라야 해」)
-//  · 사장님 아이디(gun8401 · gun84011)만 — 다른 운영자(MASTER_USERS)도 안 됨 · AI 하고만 치는 연습 방(홀덤 · 토너먼트 연습 포함)에서만 켜짐
-//  · 12/14 d 연습 방은 처음부터 켜짐 · 일반 방(방 만들기)도 게임머니 + AI 넣고 나 혼자 앉아 있으면 켤 수 있음 (처음엔 꺼짐) · 실제 돈 방은 절대 안 됨
+//  · 사장님 아이디(gun8401 · gun84011)만 — 다른 운영자(MASTER_USERS)도 안 됨 · 홀덤만 (섯다 · 오목 안 됨)
+//  · 12/14 d 연습 방은 처음부터 켜짐 · 일반 방(방 만들기)은 나 말고 한 명이라도 앉아 있으면 켤 수 있음 (처음엔 꺼짐)
+//  · 12/14 제한 지움: 지갑 칩 · 실제 돈 방 · 여러 테이블 토너먼트 · 친구가 앉은 방에서도 켜짐 · 친구가 앉아도 안 꺼짐
 //  · 다른 사람에게 가는 화면 값엔 흔적이 없음 (스위치 · 글자 · 표식 모두 허용된 사람 화면에만)
-//  · 운영자 화면에만 AI 패가 보이고, 다른 사람 화면은 그대로 뒷면
-//  · 다른 사람이 자리에 앉으면 저절로 꺼지고, 그 사람이 나가도 다시 켜지지 않음
-//  · 패를 본 판은 전적(onRecord)에 안 남음 · 본 토너먼트는 참가 · 우승 기록에도 안 남음
+//  · 운영자 화면에만 AI 패가 보이고, 다른 사람 화면은 그대로 뒷면 (사람 패는 안 보임)
+//  · 12/21 사장님 「다 기록되게」: 패를 본 판도 전적(onRecord)에 남음 · 본 토너먼트도 참가 · 우승 기록에 남음
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Room, sanitizeSettings } = require('../server/room');
@@ -118,8 +118,9 @@ test('사장님 아이디가 아니면 못 켬 · 화면 값에 흔적도 없음
   const v = room.viewFor(me.id);
   assert.ok(!('lens' in v.me), '스위치 칸 자체가 없음');
   assert.doesNotMatch(JSON.stringify(v), NO_TRACE, '보통 사람 화면 값엔 흔적 없음');
-  assert.throws(() => room.setAiPeek(me.id, true), /^Error: 지금은 쓸 수 없어요$|지금은 쓸 수 없어요/);
-  for (const b of botsOf(room)) assert.deepEqual(seatView(room.viewFor(me.id), b.id).cards, ['??', '??']);
+  room.setAiPeek(me.id, true); // 켜기 신호를 억지로 보내도
+  assert.ok(!('lens' in room.viewFor(me.id).me), '스위치는 계속 없음');
+  for (const b of botsOf(room)) assert.deepEqual(seatView(room.viewFor(me.id), b.id).cards, ['??', '??'], '패는 계속 뒷면');
   // 화면이 억지로 보내도(플레이어 객체에 직접 넣어도) 사장님 아이디가 아니면 안 보임
   me.aiPeek = true;
   for (const b of botsOf(room)) assert.deepEqual(seatView(room.viewFor(me.id), b.id).cards, ['??', '??']);
@@ -135,7 +136,8 @@ test('다른 운영자(MASTER_USERS 로 더한 아이디)도 못 켬 — 사장�
     const v = room.viewFor(me.id);
     assert.ok(!('lens' in v.me));
     assert.doesNotMatch(JSON.stringify(v), NO_TRACE);
-    assert.throws(() => room.setAiPeek(me.id, true), /지금은 쓸 수 없어요/);
+    room.setAiPeek(me.id, true); // 켜기 신호를 억지로 보내도
+    for (const b of botsOf(room)) assert.deepEqual(seatView(room.viewFor(me.id), b.id).cards, ['??', '??'], '다른 운영자는 패가 계속 뒷면');
     room.clearAllTimers();
     assert.equal(isOwnerName('helper77'), false, '환경 변수로는 못 더함');
     assert.equal(isOwnerName('GUN8401'), true, '대소문자 상관없음');
@@ -162,22 +164,29 @@ test('방 안에서 로그인해도 사장님 아이디면 켤 수 있음 (판 �
   room.clearAllTimers();
 });
 
-test('연습 테이블(지갑) · 섯다 · 실제 돈 방 · AI 없는 일반 방에서는 운영자도 못 켬', () => {
+test('섯다 · 아무도 없는 일반 방에서는 운영자도 못 켬 — 지갑 칩 · 실제 돈 방은 켤 수 있음 (12/14 제한 지움)', () => {
+  // 섯다: 스위치 없음 · 억지로 켜도 안 보임
+  {
+    const { room, me } = practiceRoom(master, { settings: { game: 'seotda' } });
+    const v = room.viewFor(me.id);
+    assert.ok(!('lens' in v.me), '섯다: 스위치 안 보임');
+    assert.doesNotMatch(JSON.stringify(v), NO_TRACE, '섯다: 화면 값에 흔적 없음');
+    room.setAiPeek(me.id, true);
+    for (const b of botsOf(room)) { const s = seatView(room.viewFor(me.id), b.id); if (s.cards) assert.ok(s.cards.every((c) => c === '??'), '섯다: 뒷면'); }
+    room.clearAllTimers();
+  }
+  // 지갑 칩 · 실제 돈 방(AI 넣음): 스위치 보이고 켜면 AI 패 앞면
   const cases = [
     ['연습 테이블(지갑 칩)', { wallet: true }],
-    ['섯다', { settings: { game: 'seotda' } }],
-    ['실제 돈 방 (AI 넣어도)', { practice: false, settings: { money: 'won' } }],
-    ['실제 돈 토너먼트 (AI 넣어도)', { practice: false, settings: { mode: 'tournament', money: 'won' } }],
+    ['실제 돈 방 (AI 넣음)', { practice: false, settings: { money: 'won' } }],
+    ['실제 돈 토너먼트 (AI 넣음)', { practice: false, settings: { mode: 'tournament', money: 'won' } }],
   ];
   for (const [name, opt] of cases) {
     const { room, me } = practiceRoom(master, { practice: opt.practice !== false, settings: opt.settings || {} });
     if (opt.wallet) room.wallet = { key: 'k', pid: me.id, table: 't', tableName: '연습' };
-    const v = room.viewFor(me.id);
-    assert.ok(!('lens' in v.me), name + ': 스위치 안 보임');
-    assert.doesNotMatch(JSON.stringify(v), NO_TRACE, name + ': 화면 값에 흔적 없음');
-    assert.throws(() => room.setAiPeek(me.id, true), /지금은 쓸 수 없어요/, name + ': 못 켬');
-    me.aiPeek = true; // 억지로 넣어도 안 보임
-    for (const b of botsOf(room)) { const s = seatView(room.viewFor(me.id), b.id); if (s.cards) assert.ok(s.cards.every((c) => c === '??'), name + ': 뒷면'); }
+    assert.ok(room.viewFor(me.id).me.lens, name + ': 스위치 보임');
+    room.setAiPeek(me.id, true);
+    for (const b of botsOf(room)) assert.ok(faceUp(seatView(room.viewFor(me.id), b.id).cards), name + ': 켜면 AI 패 앞면');
     room.clearAllTimers();
   }
   // AI 없이 나 혼자인 일반 방(대기실): 스위치 없음
@@ -185,11 +194,10 @@ test('연습 테이블(지갑) · 섯다 · 실제 돈 방 · AI 없는 일반 �
   const { player: me } = room.join({ name: master.nickname, user: master, ip: '1.1.1.1' });
   room.connect(me.id);
   assert.ok(!('lens' in room.viewFor(me.id).me), 'AI 없는 일반 방: 스위치 안 보임');
-  assert.throws(() => room.setAiPeek(me.id, true), /지금은 쓸 수 없어요/);
   room.clearAllTimers();
 });
 
-test('일반 방(방 만들기) + AI: 사장님 혼자 앉아 있으면 켤 수 있음 · 처음엔 꺼짐 · 친구가 앉으면 꺼짐 · 다른 사람은 못 켬', () => {
+test('일반 방(방 만들기) + AI: 켤 수 있음 · 처음엔 꺼짐 · 친구가 앉아도 켜진 채 · 다른 사람은 못 켬', () => {
   const { room, me } = practiceRoom(master, { practice: false, bots: 2 });
   assert.equal(room.practice, false);
   let v = room.viewFor(me.id);
@@ -203,12 +211,15 @@ test('일반 방(방 만들기) + AI: 사장님 혼자 앉아 있으면 켤 수 
   // 구경꾼 화면엔 흔적 없음
   const { player: w } = room.join({ name: '구경', user: friend, ip: '3.3.3.3', spectator: true });
   assert.doesNotMatch(JSON.stringify(room.viewFor(w.id)), NO_TRACE);
-  // 친구가 앉으면 저절로 꺼짐
+  // 친구가 앉아도 켜진 채 (12/14 제한 지움)
   w.role = 'player';
   v = room.viewFor(me.id);
-  assert.ok(!('lens' in v.me), '친구가 앉으면 스위치 숨김');
-  for (const b of botsOf(room)) { const s = seatView(v, b.id); if (s.cards) assert.ok(s.cards.every((c) => c === '??'), '친구가 앉으면 뒷면'); }
-  assert.throws(() => room.setAiPeek(me.id, true), /지금은 쓸 수 없어요/);
+  assert.equal(v.me.lens && v.me.lens.on, true, '친구가 앉아도 켜진 채');
+  for (const b of botsOf(room)) assert.ok(faceUp(seatView(v, b.id).cards), '친구가 앉아도 AI 패 앞면');
+  // 친구 화면엔 흔적 없음 · AI 패 뒷면
+  const fv = room.viewFor(w.id);
+  assert.doesNotMatch(JSON.stringify(fv), NO_TRACE, '친구 화면 값엔 흔적 없음');
+  for (const b of botsOf(room)) { const s = seatView(fv, b.id); if (s.cards) assert.ok(s.cards.every((c) => c === '??'), '친구 화면은 뒷면'); }
   room.clearAllTimers();
   // 보통 사람이 만든 일반 방 + AI: 못 켬 · 흔적 없음
   {
@@ -216,12 +227,13 @@ test('일반 방(방 만들기) + AI: 사장님 혼자 앉아 있으면 켤 수 
     const nv = r2.viewFor(n.id);
     assert.ok(!('lens' in nv.me));
     assert.doesNotMatch(JSON.stringify(nv), NO_TRACE);
-    assert.throws(() => r2.setAiPeek(n.id, true), /지금은 쓸 수 없어요/);
+    r2.setAiPeek(n.id, true); // 억지로 보내도
+    for (const b of botsOf(r2)) assert.deepEqual(seatView(r2.viewFor(n.id), b.id).cards, ['??', '??'], '보통 사람은 뒷면');
     r2.clearAllTimers();
   }
 });
 
-test('다른 사람이 자리에 앉으면 저절로 꺼지고 · 그 사람 화면엔 처음부터 뒷면 · 나가도 다시 안 켜짐', () => {
+test('다른 사람이 자리에 앉아도 켜진 채 · 그 사람 화면엔 뒷면 · 흔적 없음 (12/14 제한 지움)', () => {
   const { room, me } = practiceRoom(master, { bots: 2 });
   room.setAiPeek(me.id, true);
   assert.ok(faceUp(seatView(room.viewFor(me.id), botsOf(room)[0].id).cards));
@@ -235,21 +247,17 @@ test('다른 사람이 자리에 앉으면 저절로 꺼지고 · 그 사람 화
   assert.ok(!('lens' in fv.me));
   assert.doesNotMatch(JSON.stringify(fv), NO_TRACE, '친구 화면 값엔 흔적 없음');
   for (const b of botsOf(room)) { const s = seatView(fv, b.id); if (s.cards) assert.ok(s.cards.every((c) => c === '??'), '친구 화면은 뒷면'); }
-  // 내 화면: 저절로 꺼짐
+  // 내 화면: 켜진 채 · AI 패 앞면
   const v = room.viewFor(me.id);
-  assert.ok(!('lens' in v.me), '스위치 숨김');
-  for (const b of botsOf(room)) { const s = seatView(v, b.id); if (s.cards) assert.ok(s.cards.every((c) => c === '??'), '내 화면도 뒷면'); }
-  assert.throws(() => room.setAiPeek(me.id, true), /지금은 쓸 수 없어요/);
-
-  // 친구가 관전으로 바뀌거나 나가도 저절로 다시 켜지지 않음 (스위치는 다시 보임)
-  f.role = 'spectator';
-  const v2 = room.viewFor(me.id);
-  assert.ok(v2.me.lens);
-  assert.equal(v2.me.lens.on, false, '다시 켜려면 메뉴에서 직접');
+  assert.equal(v.me.lens && v.me.lens.on, true, '켜진 채');
+  for (const b of botsOf(room)) { const s = seatView(v, b.id); if (s.cards && room.hand.seatOf(b.id)) assert.ok(faceUp(s.cards), '내 화면은 AI 패 앞면'); }
+  // 사람(친구) 패는 사장님 화면에도 안 보임
+  const fs = seatView(v, f.id);
+  if (fs && fs.cards) assert.ok(fs.cards.every((c) => c === '??'), '친구 패는 뒷면');
   room.clearAllTimers();
 });
 
-test('패를 본 판은 전적에 안 남고 · 안 본 판은 그대로 남음', () => {
+test('패를 본 판도 안 본 판도 전적에 다 남음 (12/21 「다 기록되게」)', () => {
   const { room, me } = practiceRoom(master, { bots: 1 });
   const recs = [];
   room.onRecord = (r) => recs.push(r);
@@ -260,31 +268,31 @@ test('패를 본 판은 전적에 안 남고 · 안 본 판은 그대로 남음'
   assert.equal(recs.length, 1, '안 본 판은 기록');
   assert.equal(recs[0].practice, true);
 
-  // 2판: 판 중간에 켬 → 기록 안 됨
+  // 2판: 판 중간에 켬 → 기록됨
   room.clearTimer('next'); room.startHand();
   room.viewFor(me.id);
   room.setAiPeek(me.id, true);
   finishHand(room, me.id);
-  assert.equal(recs.length, 1, '켠 판은 기록 안 함');
+  assert.equal(recs.length, 2, '켠 판도 기록');
 
-  // 3판: 켠 채로 시작 → 기록 안 됨
+  // 3판: 켠 채로 시작 → 기록됨
   room.clearTimer('next'); room.startHand();
   room.viewFor(me.id);
   finishHand(room, me.id);
-  assert.equal(recs.length, 1, '켜 둔 판도 기록 안 함');
+  assert.equal(recs.length, 3, '켜 둔 판도 기록');
 
-  // 4판: 판 중간에 꺼도 그 판은 기록 안 됨 (이미 봤으니까)
+  // 4판: 판 중간에 끔 → 기록됨
   room.clearTimer('next'); room.startHand();
   room.viewFor(me.id);
   room.setAiPeek(me.id, false);
   finishHand(room, me.id);
-  assert.equal(recs.length, 1, '보다가 끈 판도 기록 안 함');
+  assert.equal(recs.length, 4, '보다가 끈 판도 기록');
 
-  // 5판: 끈 채로 시작 → 다시 기록됨
+  // 5판: 끈 채로 시작 → 기록됨
   room.clearTimer('next'); room.startHand();
   room.viewFor(me.id);
   finishHand(room, me.id);
-  assert.equal(recs.length, 2, '끈 뒤 새 판은 다시 기록');
+  assert.equal(recs.length, 5, '끈 뒤 새 판도 기록');
   room.clearAllTimers();
 });
 
@@ -304,7 +312,7 @@ test('AI 판단은 패 보기와 상관없음 — 같은 판에서 켜든 끄든
   room.clearAllTimers();
 });
 
-test('서버를 다시 켜도(저장 · 복구) 본 판 표시가 남아 기록 안 됨', () => {
+test('서버를 다시 켜도(저장 · 복구) 본 판 표시는 남지만 기록은 됨', () => {
   const { room, me } = practiceRoom(master, { bots: 1 });
   room.setAiPeek(me.id, true);
   room.viewFor(me.id);
@@ -316,7 +324,7 @@ test('서버를 다시 켜도(저장 · 복구) 본 판 표시가 남아 기록 
   r2.onRecord = (r) => recs.push(r);
   assert.equal(r2.hand.aiPeeked, true, '본 판 표시가 저장됨');
   finishHand(r2, me.id);
-  assert.equal(recs.length, 0);
+  assert.equal(recs.length, 1, '본 판도 기록');
   r2.clearAllTimers();
 });
 
@@ -331,7 +339,7 @@ test('사장님 두 번째 아이디(gun84011 · 크롬 쪽)도 켤 수 있음',
   room.clearAllTimers();
 });
 
-test('토너먼트 연습에서도 켤 수 있음 · 본 토너먼트는 참가 · 우승 기록에 안 남음', () => {
+test('토너먼트 연습에서도 켤 수 있음 · 본 토너먼트도 참가 · 우승 기록에 남음 (12/21)', () => {
   const tour = { settings: { mode: 'tournament' } };
   // 안 본 토너먼트: 기록됨
   {
@@ -347,7 +355,7 @@ test('토너먼트 연습에서도 켤 수 있음 · 본 토너먼트는 참가 
     assert.equal(t[0].winnerUserId, master.id);
     room.clearAllTimers();
   }
-  // 본 토너먼트: 패는 보이고, 끝나도 기록 안 됨 (중간에 꺼도)
+  // 본 토너먼트: 패는 보이고, 판 · 토너먼트 모두 기록됨
   {
     const { room, me } = practiceRoom(master, tour);
     const recs = [];
@@ -356,12 +364,12 @@ test('토너먼트 연습에서도 켤 수 있음 · 본 토너먼트는 참가 
     for (const b of botsOf(room)) assert.ok(faceUp(seatView(room.viewFor(me.id), b.id).cards), '토너먼트 연습에서도 AI 패 앞면');
     room.setAiPeek(me.id, false);
     finishHand(room, me.id);
-    assert.equal(recs.length, 0, '본 판은 전적에 안 남음');
+    assert.equal(recs.length, 1, '본 판도 전적에 남음');
     room.finishTournament(room.get(me.id));
-    assert.equal(recs.filter((r) => r.game === 'tourney').length, 0, '본 토너먼트는 참가 · 우승 기록 안 함');
+    assert.equal(recs.filter((r) => r.game === 'tourney').length, 1, '본 토너먼트도 참가 · 우승 기록');
     room.clearAllTimers();
   }
-  // 일반 방 토너먼트(게임머니) + AI 하고만: 켤 수 있음 (처음엔 꺼짐) · 본 토너먼트는 기록 안 함
+  // 일반 방 토너먼트(게임머니) + AI: 켤 수 있음 (처음엔 꺼짐) · 본 토너먼트도 기록
   {
     const { room, me } = practiceRoom(master, { ...tour, practice: false });
     const recs = [];
@@ -371,12 +379,12 @@ test('토너먼트 연습에서도 켤 수 있음 · 본 토너먼트는 참가 
     room.setAiPeek(me.id, true);
     for (const b of botsOf(room)) assert.ok(faceUp(seatView(room.viewFor(me.id), b.id).cards));
     room.finishTournament(room.get(me.id));
-    assert.equal(recs.filter((r) => r.game === 'tourney').length, 0, '본 토너먼트는 기록 안 함');
+    assert.equal(recs.filter((r) => r.game === 'tourney').length, 1, '본 토너먼트도 기록');
     room.clearAllTimers();
   }
 });
 
-test('토너먼트 저장 · 복구 뒤에도 본 토너먼트 표시가 남음', () => {
+test('토너먼트 저장 · 복구 뒤에도 본 토너먼트 표시는 남지만 기록은 됨', () => {
   const { room, me } = practiceRoom(master, { settings: { mode: 'tournament' } });
   room.setAiPeek(me.id, true);
   room.viewFor(me.id);
@@ -387,15 +395,15 @@ test('토너먼트 저장 · 복구 뒤에도 본 토너먼트 표시가 남음'
   const recs = [];
   r2.onRecord = (r) => recs.push(r);
   r2.finishTournament(r2.get(me.id));
-  assert.equal(recs.filter((r) => r.game === 'tourney').length, 0);
+  assert.equal(recs.filter((r) => r.game === 'tourney').length, 1, '본 토너먼트도 기록');
   r2.clearAllTimers();
 });
 
-test('여러 테이블로 나뉜 토너먼트(묶음이 있는 방)는 사장님이어도 못 켬 — 관리자만 붙은 일반 방은 켤 수 있음 (12/14 e)', () => {
+test('여러 테이블로 나뉜 토너먼트(묶음이 있는 방)에서도 켤 수 있음 (12/14 제한 지움)', () => {
   const { room, me } = practiceRoom(master, { practice: false, bots: 2 });
   assert.ok(room.aiPeekAllowed(me), '관리자만 붙은 일반 방: 켤 수 있음');
   room.tourney = { ...(room.tourney || {}), group: { tables: [room.code] } }; // 여러 테이블 묶음이 생긴 것처럼
-  assert.equal(room.aiPeekAllowed(me), false, '묶음이 있으면 못 켬');
-  assert.ok(!('lens' in room.viewFor(me.id).me));
+  assert.equal(room.aiPeekAllowed(me), true, '묶음이 있어도 켤 수 있음');
+  assert.ok(room.viewFor(me.id).me.lens, '스위치 보임');
   room.clearAllTimers();
 });
