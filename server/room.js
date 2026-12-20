@@ -2446,167 +2446,169 @@ class Room {
   //  · 토너먼트 연습도 됨 (12/13) — 한 번이라도 본 토너먼트는 참가 · 우승 기록(acct.recordTourney)에 안 남김
   //  · 12/14 d 연습 방은 처음부터 켜짐 (사장님 「응」) · 끄면 그 방에선 꺼진 채 · 일반 방은 메뉴에서 켬
   //  · 패를 본 판은 전적(내 기록)에 안 남김 · AI 판단은 그대로 (AI 는 내 패를 모름)
-  aiPeekAllowed(p) {
-    if (!p || !p.ownerOk || p.isBot || p.role !== 'player' || p.leaving) return false;
-    if ((this.settings.game || 'holdem') !== 'holdem') return false;
-  
+ aiPeekAllowed(p) {
+  if (!p || !p.ownerOk || p.isBot || p.role !== 'player' || p.leaving) return false;
+  if ((this.settings.game || 'holdem') !== 'holdem') return false;
 
-    const seated = this.players.filter((x) => x.id !== p.id && !x.leaving && x.role === 'player');
-    return this.practice || seated.length > 0; // 일반 방은 AI 가 한 명이라도 앉아 있어야
-  }
-  /** AI 패 보기가 지금 켜져 있나 — 연습 방은 처음부터 켬 · 조건이 깨지면 꺼 둠 (친구가 나가도 저절로 다시 켜지지 않게) */
-  aiPeekOn(p) {
-    if (!p || !p.ownerOk) return false;
-    if (p.aiPeek === undefined && this.practice && this.aiPeekAllowed(p)) p.aiPeek = true;
-    
-    return !!p.aiPeek;
-  }
+  const seated = this.players.filter((x) => x.id !== p.id && !x.leaving && x.role === 'player');
+  return this.practice || seated.length > 0; // 일반 방은 AI 가 한 명이라도 앉아 있어야
+}
 
-  setAiPeek(pid, on) {
-    const p = this.get(pid);
-    if (!p) throw new RoomError('방에 없는 사람이에요');
-   
-    if (this.hand && !this.hand.finished && (on || p.aiPeek)) this.hand.aiPeeked = true; // 이번 판은 전적에서 뺌
-    if (on && this.isTournament && this.tourney && !this.tourney.result) this.tourney.aiPeeked = true; // 이 토너먼트는 참가 · 우승 기록에서 뺌
-    p.aiPeek = !!on;
-    this.touch();
-    return { on: p.aiPeek, msg: p.aiPeek ? 'AI 패를 보여 줘요' : 'AI 패를 다시 가렸어요' };
-  }
+/** 전체 패 보기가 지금 켜져 있나 — 연습 방은 처음부터 켬 · 조건이 깨지면 꺼 둠 (친구가 나가도 저절로 다시 켜지지 않게) */
+aiPeekOn(p) {
+  if (!p || !p.ownerOk) return false;
+  if (p.aiPeek === undefined && this.practice && this.aiPeekAllowed(p)) p.aiPeek = true;
 
-  // ── 화면 데이터: 각자 볼 수 있는 정보만 ───────────────
-  viewFor(viewerId) {
-    const me = this.get(viewerId) || null;
-    const h = this.hand;
-    const showdown = h && h.finished && h.result && h.result.type === 'showdown';
-    const n = h ? h.seats.length : 0;
-    const seatId = (i) => (h && h.seats[i] ? h.seats[i].id : null); // 오목에는 딜러·블라인드가 없다
-    const dealerId = h && h.kind !== 'omok' ? seatId(h.dealerIndex) : null;
-    const sbId = h && !h.kind ? seatId(h.sbIndex) : null;
-    const bbId = h && !h.kind ? seatId(h.bbIndex) : null;
-    const rv = this.revealing ? this.reveal : null;           // 쇼다운 연출 중이면 아직 결과를 숨긴다
-    const payouts = rv && h.result ? h.result.payouts : {};
-    const bountyOffer = h && h.finished && !rv ? this.bountyOffer() : null;
-    const shownStack = (p) => p.stack - (payouts[p.id] || 0) - (rv ? this.bountyDelta(h.result, p.id) : 0);
-    const aiPeek = !!(this.aiPeekOn(me) && h && !h.kind); // 운영자 연습: AI 패 보기 (이 사람 화면에만 · 조건이 깨지면 aiPeekOn 이 꺼 둠)
-    if (aiPeek && !h.finished) { h.aiPeeked = true; if (this.isTournament && this.tourney) this.tourney.aiPeeked = true; } // 패를 보여 준 판 → 전적에 안 남김 (recordResult) · 토너먼트면 우승 기록도
+  return !!p.aiPeek;
+}
 
-    const players = this.players.filter((p) => !(p.leaving && !(h && h.seatOf(p.id)))).map((p) => {
-      const hs = h ? h.seatOf(p.id) : null;
-      let status = 'waiting';
-      if (p.role === 'spectator') status = 'spectator';
-      else if (hs) status = hs.folded ? 'folded' : hs.allIn ? 'allin' : 'inhand';
-      else if (this.phase === 'playing' && shownStack(p) + p.pendingRebuy + (p.pendingAdd || 0) === 0) status = 'busted';
-      else if (p.sittingOut) status = 'away';
-      let cards = null;
-      if (hs) {
-        if (p.id === viewerId) cards = hs.hole;
-        else if (showdown && h.result.hands[p.id] && this.handShown(p.id) && (!rv || rv.shown.includes(p.id))) cards = h.result.hands[p.id].hole;
-        else if (h.finished && (this.showIds || []).includes(p.id) && !this.revealing) cards = hs.hole; // 판이 끝나고 스스로 보여 준 패
-        else if (h.finished && this.showOne && this.showOne[p.id] && !this.revealing) cards = hs.hole.map((c, i) => (this.showOne[p.id].includes(i) ? c : '??')); // 한 장만 보여 줌
-        else if (!hs.folded) cards = hs.hole.map((c, i) => (hs.open === i ? c : '??')); // 남의 카드는 뒷면 (세 장 섯다 공개 모드: 공개한 한 장만 앞면)
-      }
-     
-      const aiPeekSeat = !!(aiPeek && p.isBot && hs && (!cards || cards.includes('??')));
-      if (aiPeekSeat) cards = hs.hole;
-      return {
-        id: p.id,
-        name: p.name,
-        avatar: p.avatar,
-        role: p.role,
-        seat: p.seat,
-        stack: shownStack(p),
-        pendingRebuy: p.pendingRebuy,
-        pendingAdd: p.pendingAdd || 0,
-        rebuys: p.rebuys,
-        ready: p.ready,
-        connected: p.connected,
-        isBot: !!p.isBot,
-        photo: p.photo ? p.photoV : 0,
-        member: !!p.userId,
-        nk: p.userId ? noteKey(p.userId) : null, // 상대 메모 열쇠 (계정 번호를 섞은 글자 · 닉네임을 바꿔도 메모가 따라감)
-        memberNext: !!p.pendingUserId, // 방 안에서 로그인 → 다음 판부터 기록
-        master: !!p.isMaster,
-        seatRequest: !!p.seatRequest,
-        nextSeat: p.nextSeat == null ? null : p.nextSeat, // 다음 판부터 옮길 자리
-        rating: p.userId && this.settings.game === 'omok' ? p.omokRating : null,
-        buyIn: p.totalBuyIn || 0,
-        rs: p.rs ? { hands: p.rs.hands, vpip: p.rs.vpip, won: p.rs.won, lost: p.rs.lost || 0, sd: p.rs.sd, best: p.rs.best, bigPot: p.rs.bigPot } : null,
-        isHost: p.id === this.hostId,
-        sittingOut: p.sittingOut,
-        leaving: p.leaving,
-        status,
-        bet: hs ? hs.bet : 0,
-        lastAction: hs ? hs.lastAction : null,
-        cards,
-        ...(aiPeekSeat ? { lens: true } : null), // 화면: 원래는 안 보이는 AI 패 표시 — 켠 사람 화면에만 (쇼다운에서 원래 공개되는 패는 없음)
-        isDealer: p.id === dealerId,
-        isSB: p.id === sbId,
-        isBB: p.id === bbId,
-        isTurn: h && !h.finished && h.currentId === p.id,
-      };
-    });
+setAiPeek(pid, on) {
+  const p = this.get(pid);
+  if (!p) throw new RoomError('방에 없는 사람이에요');
 
-    const view = {
-      serverTime: this.now(),
-      room: {
-        code: this.code,
-        phase: this.phase,
-        hostId: this.hostId,
-        handNo: this.handNo,
-        waiting: !!this.waiting,
-        tournament: this.isTournament ? this.tourneyView() : null,
-        practice: !!this.practice, wallet: !!this.wallet, daily: !!this.isDaily,
-        practiceTable: this.wallet ? this.wallet.tableName : null,
-        nextHandAt: this.nextHandAt,
-        settings: { ...this.settings, password: undefined, hasPassword: !!this.settings.password },
-        startBlocker: this.phase === 'lobby' ? this.startCheck() : null,
-        endsAt: this.phase === 'playing' ? this.endsAt || null : null,
-        settlement: this.phase === 'lobby' ? this.settlement || null : null,
-        myLastCards: this.phase === 'lobby' && this.settlement && me && this.lastHoles && this.settlement.lastHand && this.lastHoles.no === this.settlement.lastHand.no ? this.lastHoles.cards[me.id] || null : null,
-        tableSeats: this.tableSeats,
-        blindVote: this.blindVoteView(),
-        // 끝내기를 정했으면 마지막 판이 끝난 뒤(정산 직전)에도 1로 둔다 — 버튼이 '종료'로 돌아가 취소된 것처럼 보이지 않게
-        finalLeft: this.phase !== 'playing' ? 0 : this.finalHands ? Math.max(1, this.finalLeft()) : this.pendingEnd ? 1 : 0,
-        finalDone: this.phase === 'playing' && !!(this.finalHands ? this.finalLeft() === 0 : this.pendingEnd && this.hand && this.hand.finished),
-        needLogin: this.needLogin(), // 실제 돈 방: 로그인한 사람만 앉을 수 있음
-      },
-      me: me && {
-        id: me.id,
-        name: me.name,
-        role: me.role,
-        seat: me.seat,
-        isHost: me.id === this.hostId,
-        stack: shownStack(me),
-        ready: me.ready,
-        rebuys: me.rebuys,
-        pendingRebuy: me.pendingRebuy,
-        canRebuy: this.canRebuy(me),
-        rebuyWhy: this.rebuyWhy(me),
-        comeBack: this.comeBackInfo(me), // 칩을 다 잃어 관전 중: 리바인하고 앉기 · 다시 참가 (못 하면 why)
-        canAddon: this.canAddon(me),
-        addonLeft: this.canAddon(me) ? Math.min(this.capLeft(me), this.addonLimit() * (this.settings.money === 'won' ? 1 : this.addonLeftFor(me))) : 0, // 실제 돈 방은 한 번에 2만 원까지
-        capLeft: Number.isFinite(this.capLeft(me)) ? this.capLeft(me) : null, // 5만 원 상한까지 남은 칩 (상한 없는 방은 null)
-        sitPick: this.buyPickView(me), // 들고 앉을 금액 고르기 (친구 방만)
-        won: this.wonInfo(me), // 실제 돈 한도 (원): 이 방에서 넣은 돈 · 오늘 모든 방 합계 — 화면 위 '한도' 표시용
-        addonPer: this.addonLimit(),
-        addonLo: this.settings.rebuyFlex ? Math.min(this.settings.rebuyLo, this.addonLimit()) : 0,
-        pendingAdd: me.pendingAdd || 0,
-        buyIn: me.totalBuyIn || 0,
-        addonTotal: me.addonTotal || 0,
-        timeBank: me.bank === undefined ? this.settings.timeBank : me.bank,
-        canShow: !!(h && h.finished && !h.kind && this.handPlayers.includes(me.id) && !this.revealing && !(this.showIds || []).includes(me.id) && !this.shownAtShowdown(me.id)),
-        shownOne: (this.showOne && this.showOne[me.id]) || [],
-        bounty27: bountyOffer && bountyOffer.id === me.id ? { per: bountyOffer.per, total: bountyOffer.total } : null, // 2·7로 모두 폴드시키고 이김: 두 장을 보여 주면 받을 칩 (본인에게만)
-        sittingOut: me.sittingOut,
-        awayReason: me.sittingOut ? me.awayReason || 'timeout' : null,
-        masterPeek: !!me.masterPeek, // 운영자 관전(비밀번호·승인 건너뜀) — 자리에 앉을 수 없음
-        ...(this.aiPeekAllowed(me) ? { lens: me.aiPeek ? { on: true, t: 'AI 패 숨기기', s: '기록 안 남음' } : { on: false, t: 'AI 패 보기', s: this.practice ? '혼자 연습용' : 'AI 하고만' } } : null), // 스위치 · 글자는 허용된 사람 화면에만
-      },
-      players,
-      feed: this.feed.slice(-40),
-      chat: (this.chat || []).slice(-30),
-      hand: null,
+  if (this.hand && !this.hand.finished && (on || p.aiPeek)) this.hand.aiPeeked = true; // 이번 판은 전적에서 뺌
+  if (on && this.isTournament && this.tourney && !this.tourney.result) this.tourney.aiPeeked = true; // 이 토너먼트는 참가 · 우승 기록에서 뺌
+  p.aiPeek = !!on;
+  this.touch();
+  return { on: p.aiPeek, msg: p.aiPeek ? '전체 패를 보여 줘요' : '전체 패를 다시 가렸어요' };
+}
+
+// ── 화면 데이터: 각자 볼 수 있는 정보만 ───────────────
+viewFor(viewerId) {
+  const me = this.get(viewerId) || null;
+  const h = this.hand;
+  const showdown = h && h.finished && h.result && h.result.type === 'showdown';
+  const n = h ? h.seats.length : 0;
+  const seatId = (i) => (h && h.seats[i] ? h.seats[i].id : null); // 오목에는 딜러·블라인드가 없다
+  const dealerId = h && h.kind !== 'omok' ? seatId(h.dealerIndex) : null;
+  const sbId = h && !h.kind ? seatId(h.sbIndex) : null;
+  const bbId = h && !h.kind ? seatId(h.bbIndex) : null;
+  const rv = this.revealing ? this.reveal : null;           // 쇼다운 연출 중이면 아직 결과를 숨긴다
+  const payouts = rv && h.result ? h.result.payouts : {};
+  const bountyOffer = h && h.finished && !rv ? this.bountyOffer() : null;
+  const shownStack = (p) => p.stack - (payouts[p.id] || 0) - (rv ? this.bountyDelta(h.result, p.id) : 0);
+  const aiPeek = !!(this.aiPeekOn(me) && h && !h.kind); // 운영자 연습: 전체 패 보기 (이 사람 화면에만 · 조건이 깨지면 aiPeekOn 이 꺼 둠)
+  if (aiPeek && !h.finished) { h.aiPeeked = true; if (this.isTournament && this.tourney) this.tourney.aiPeeked = true; } // 패를 보여 준 판 → 전적에 안 남김 (recordResult) · 토너먼트면 우승 기록도
+
+  const players = this.players.filter((p) => !(p.leaving && !(h && h.seatOf(p.id)))).map((p) => {
+    const hs = h ? h.seatOf(p.id) : null;
+    let status = 'waiting';
+    if (p.role === 'spectator') status = 'spectator';
+    else if (hs) status = hs.folded ? 'folded' : hs.allIn ? 'allin' : 'inhand';
+    else if (this.phase === 'playing' && shownStack(p) + p.pendingRebuy + (p.pendingAdd || 0) === 0) status = 'busted';
+    else if (p.sittingOut) status = 'away';
+    let cards = null;
+    if (hs) {
+      if (p.id === viewerId) cards = hs.hole;
+      else if (showdown && h.result.hands[p.id] && this.handShown(p.id) && (!rv || rv.shown.includes(p.id))) cards = h.result.hands[p.id].hole;
+      else if (h.finished && (this.showIds || []).includes(p.id) && !this.revealing) cards = hs.hole; // 판이 끝나고 스스로 보여 준 패
+      else if (h.finished && this.showOne && this.showOne[p.id] && !this.revealing) cards = hs.hole.map((c, i) => (this.showOne[p.id].includes(i) ? c : '??')); // 한 장만 보여 줌
+      else if (!hs.folded) cards = hs.hole.map((c, i) => (hs.open === i ? c : '??')); // 남의 카드는 뒷면 (세 장 섯다 공개 모드: 공개한 한 장만 앞면)
+    }
+
+    // ★ 수정된 부분: p.isBot 조건 제거 → 모든 좌석의 패를 보여줌
+    const aiPeekSeat = !!(aiPeek && hs && (!cards || cards.includes('??')));
+    if (aiPeekSeat) cards = hs.hole;
+
+    return {
+      id: p.id,
+      name: p.name,
+      avatar: p.avatar,
+      role: p.role,
+      seat: p.seat,
+      stack: shownStack(p),
+      pendingRebuy: p.pendingRebuy,
+      pendingAdd: p.pendingAdd || 0,
+      rebuys: p.rebuys,
+      ready: p.ready,
+      connected: p.connected,
+      isBot: !!p.isBot,
+      photo: p.photo ? p.photoV : 0,
+      member: !!p.userId,
+      nk: p.userId ? noteKey(p.userId) : null, // 상대 메모 열쇠 (계정 번호를 섞은 글자 · 닉네임을 바꿔도 메모가 따라감)
+      memberNext: !!p.pendingUserId, // 방 안에서 로그인 → 다음 판부터 기록
+      master: !!p.isMaster,
+      seatRequest: !!p.seatRequest,
+      nextSeat: p.nextSeat == null ? null : p.nextSeat, // 다음 판부터 옮길 자리
+      rating: p.userId && this.settings.game === 'omok' ? p.omokRating : null,
+      buyIn: p.totalBuyIn || 0,
+      rs: p.rs ? { hands: p.rs.hands, vpip: p.rs.vpip, won: p.rs.won, lost: p.rs.lost || 0, sd: p.rs.sd, best: p.rs.best, bigPot: p.rs.bigPot } : null,
+      isHost: p.id === this.hostId,
+      sittingOut: p.sittingOut,
+      leaving: p.leaving,
+      status,
+      bet: hs ? hs.bet : 0,
+      lastAction: hs ? hs.lastAction : null,
+      cards,
+      ...(aiPeekSeat ? { lens: true } : null), // 화면: 원래는 안 보이는 패 표시 — 켠 사람 화면에만 (쇼다운에서 원래 공개되는 패는 없음)
+      isDealer: p.id === dealerId,
+      isSB: p.id === sbId,
+      isBB: p.id === bbId,
+      isTurn: h && !h.finished && h.currentId === p.id,
     };
+  });
+
+  const view = {
+    serverTime: this.now(),
+    room: {
+      code: this.code,
+      phase: this.phase,
+      hostId: this.hostId,
+      handNo: this.handNo,
+      waiting: !!this.waiting,
+      tournament: this.isTournament ? this.tourneyView() : null,
+      practice: !!this.practice, wallet: !!this.wallet, daily: !!this.isDaily,
+      practiceTable: this.wallet ? this.wallet.tableName : null,
+      nextHandAt: this.nextHandAt,
+      settings: { ...this.settings, password: undefined, hasPassword: !!this.settings.password },
+      startBlocker: this.phase === 'lobby' ? this.startCheck() : null,
+      endsAt: this.phase === 'playing' ? this.endsAt || null : null,
+      settlement: this.phase === 'lobby' ? this.settlement || null : null,
+      myLastCards: this.phase === 'lobby' && this.settlement && me && this.lastHoles && this.settlement.lastHand && this.lastHoles.no === this.settlement.lastHand.no ? this.lastHoles.cards[me.id] || null : null,
+      tableSeats: this.tableSeats,
+      blindVote: this.blindVoteView(),
+      // 끝내기를 정했으면 마지막 판이 끝난 뒤(정산 직전)에도 1로 둔다 — 버튼이 '종료'로 돌아가 취소된 것처럼 보이지 않게
+      finalLeft: this.phase !== 'playing' ? 0 : this.finalHands ? Math.max(1, this.finalLeft()) : this.pendingEnd ? 1 : 0,
+      finalDone: this.phase === 'playing' && !!(this.finalHands ? this.finalLeft() === 0 : this.pendingEnd && this.hand && this.hand.finished),
+      needLogin: this.needLogin(), // 실제 돈 방: 로그인한 사람만 앉을 수 있음
+    },
+    me: me && {
+      id: me.id,
+      name: me.name,
+      role: me.role,
+      seat: me.seat,
+      isHost: me.id === this.hostId,
+      stack: shownStack(me),
+      ready: me.ready,
+      rebuys: me.rebuys,
+      pendingRebuy: me.pendingRebuy,
+      canRebuy: this.canRebuy(me),
+      rebuyWhy: this.rebuyWhy(me),
+      comeBack: this.comeBackInfo(me), // 칩을 다 잃어 관전 중: 리바인하고 앉기 · 다시 참가 (못 하면 why)
+      canAddon: this.canAddon(me),
+      addonLeft: this.canAddon(me) ? Math.min(this.capLeft(me), this.addonLimit() * (this.settings.money === 'won' ? 1 : this.addonLeftFor(me))) : 0, // 실제 돈 방은 한 번에 2만 원까지
+      capLeft: Number.isFinite(this.capLeft(me)) ? this.capLeft(me) : null, // 5만 원 상한까지 남은 칩 (상한 없는 방은 null)
+      sitPick: this.buyPickView(me), // 들고 앉을 금액 고르기 (친구 방만)
+      won: this.wonInfo(me), // 실제 돈 한도 (원): 이 방에서 넣은 돈 · 오늘 모든 방 합계 — 화면 위 '한도' 표시용
+      addonPer: this.addonLimit(),
+      addonLo: this.settings.rebuyFlex ? Math.min(this.settings.rebuyLo, this.addonLimit()) : 0,
+      pendingAdd: me.pendingAdd || 0,
+      buyIn: me.totalBuyIn || 0,
+      addonTotal: me.addonTotal || 0,
+      timeBank: me.bank === undefined ? this.settings.timeBank : me.bank,
+      canShow: !!(h && h.finished && !h.kind && this.handPlayers.includes(me.id) && !this.revealing && !(this.showIds || []).includes(me.id) && !this.shownAtShowdown(me.id)),
+      shownOne: (this.showOne && this.showOne[me.id]) || [],
+      bounty27: bountyOffer && bountyOffer.id === me.id ? { per: bountyOffer.per, total: bountyOffer.total } : null, // 2·7로 모두 폴드시키고 이김: 두 장을 보여 주면 받을 칩 (본인에게만)
+      sittingOut: me.sittingOut,
+      awayReason: me.sittingOut ? me.awayReason || 'timeout' : null,
+      masterPeek: !!me.masterPeek, // 운영자 관전(비밀번호·승인 건너뜀) — 자리에 앉을 수 없음
+      ...(this.aiPeekAllowed(me) ? { lens: me.aiPeek ? { on: true, t: '전체 패 숨기기', s: '기록 안 남음' } : { on: false, t: '전체 패 보기', s: this.practice ? '혼자 연습용' : 'AI 하고만' } } : null), // 스위치 · 글자는 허용된 사람 화면에만
+    },
+    players,
+    feed: this.feed.slice(-40),
+    chat: (this.chat || []).slice(-30),
+    hand: null,
+  };
 
     if (me && me.id === this.hostId) {
       view.pending = this.pending.map((p) => ({ id: p.id, name: p.name, avatar: p.avatar, photo: p.photo ? p.photoV : 0 }))
