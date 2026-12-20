@@ -2365,7 +2365,7 @@ async function checkUpdate(now) {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 window.addEventListener('pageshow', (e) => { if (e.persisted) checkUpdate(true); }); // 저장해 둔 화면이 그대로 돌아올 때
-try { const d = sessionStorage.getItem('gw:updDone'); if (d) { sessionStorage.removeItem('gw:updDone'); if (d === APP_VER) setTimeout(() => toast('새 버전으로 바꿨어요', 'ok'), 1500); } } catch { /* 무시 */ }
+try { const d = sessionStorage.getItem('gw:updDone'); if (d) { sessionStorage.removeItem('gw:updDone'); /* 바뀌었다는 알림은 안 띄움 (사장님 12/21) */ } } catch { /* 무시 */ }
 socket.on('disconnect', () => {
   S.connected = false;
   document.body.classList.add('offline');
