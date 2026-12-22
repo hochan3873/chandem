@@ -59,11 +59,11 @@ function finishReveal(room) {
 }
 const BOARD_27 = ['2c', '7d', '9s', 'Jh', '3h']; // 2·7이면 투 페어
 
-test('처음에는 꺼져 있고, 켤 수 있는 건 게임머니 홀덤 일반 게임뿐', () => {
+test('처음에는 꺼져 있고, 켤 수 있는 건 홀덤 일반 게임뿐', () => {
   assert.equal(sanitizeSettings({}).bounty27, false);
   assert.equal(sanitizeSettings({ bounty27: true }).bounty27, true);
   assert.equal(sanitizeSettings({ bounty27: true, mode: 'tournament' }).bounty27, false);
-  assert.equal(sanitizeSettings({ bounty27: true, money: 'won', buyWon: 10000, startChips: 10000 }).bounty27, false);
+  assert.equal(sanitizeSettings({ bounty27: true, money: 'won', buyWon: 10000, startChips: 10000 }).bounty27, true, '예전 실제 돈 설정은 무시');
   assert.equal(sanitizeSettings({ bounty27: true, game: 'seotda' }).bounty27, false);
   assert.equal(sanitizeSettings({ bounty27: true, game: 'omok' }).bounty27, false);
   // 설정을 바꿀 때 안 보내면 그대로

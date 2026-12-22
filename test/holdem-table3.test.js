@@ -122,8 +122,24 @@ test('손님 닉네임: "손님" 같은 빈 이름은 안 받고, 진짜 이름�
   for (const ok of ['호찬', '손님A', '김무성']) assert.doesNotThrow(() => guestNameCheck(ok));
 });
 
-test('정산: 정한 시간이 지나면 그 판 뒤 자동으로 끝나고, 손익·송금표(칩 합 0)와 환산값이 나온다', () => {
-  const { room, ps, tick } = cash(3, { sessionMinutes: 30, settleValue: 1000, settlePer: 1000, settleUnit: '점' });
+test('예전에 저장된 실제 돈 방을 되살리면 돈 설정 · 장부가 지워지고 게임머니로 이어진다 (12/22)', () => {
+  const { room, ps } = cash(2);
+  room.start(ps[0].id);
+  const saved = JSON.parse(JSON.stringify(room.serialize()));
+  Object.assign(saved.settings, { money: 'won', buyWon: 20000, payout: '100', settlePer: 1, settleValue: 1, settleUnit: '원' });
+  saved.players.forEach((p) => { p.riskIn = 20000; p.riskDay = '2026-12-21'; p.riskDayIn = 20000; p.buyWant = 5000; });
+  room.clearAllTimers();
+  const r = Room.restore(saved, () => 1_000_000);
+  for (const k of ['money', 'buyWon', 'payout', 'settlePer', 'settleValue', 'settleUnit']) assert.equal(r.settings[k], undefined, k);
+  for (const p of r.players) assert.deepEqual([p.riskIn, p.riskDay, p.riskDayIn, p.buyWant], [undefined, undefined, undefined, undefined]);
+  const v = r.viewFor(r.players[0].id);
+  assert.equal(JSON.stringify(v).includes('"won"'), false);
+  assert.equal(v.room.needLogin, undefined);
+  r.clearAllTimers();
+});
+
+test('정한 시간이 지나면 그 판 뒤 자동으로 끝나고, 손익(칩 합 0)이 남는다 · 송금표 · 환산값은 없음', () => {
+  const { room, ps, tick } = cash(3, { sessionMinutes: 30 });
   room.start(ps[0].id);
   assert.ok(room.viewFor(ps[0].id).room.endsAt);
   // 칩을 옮겨 놓고 한 사람은 나감
@@ -137,9 +153,8 @@ test('정산: 정한 시간이 지나면 그 판 뒤 자동으로 끝나고, 손
   const st = room.viewFor(ps[0].id).room.settlement;
   assert.ok(st && st.rows.length === 3, JSON.stringify(st));
   assert.equal(st.rows.reduce((a, r) => a + r.net, 0), 0, '손익 합은 0');
-  const owed = {}; for (const t of st.transfers) { owed[t.from] = (owed[t.from] || 0) - t.chips; owed[t.to] = (owed[t.to] || 0) + t.chips; }
-  for (const r of st.rows) assert.equal(owed[r.name] || 0, r.net, r.name);
-  assert.deepEqual(st.value, { per: 1000, value: 1000, unit: '점' });
+  assert.equal(st.transfers, undefined);
+  assert.equal(st.value, undefined);
   room.clearAllTimers();
 });
 
@@ -394,20 +409,16 @@ test('빨리빨리: 지금 차례인 사람에게만 · 8초에 한 번 · 내 �
   room.clearAllTimers();
 });
 
-test('돈 방식 · 실제 금액: 시작 칩 = 리바인 = 1인 금액, 정산표는 원 (토너먼트도 실제 돈 · 참가비 = 1인 금액)', () => {
-  const s = sanitizeSettings({ money: 'won', buyWon: 20000, sb: 100, bb: 200, startChips: 1000, rebuyAmount: 500, rebuyFlex: true });
-  assert.equal(s.money, 'won');
-  assert.equal(s.startChips, 20000);
-  assert.equal(s.rebuyAmount, 20000);
-  assert.equal(s.rebuyFlex, true); // 원 방은 각자 1원~2만 원 중 선택
-  assert.deepEqual([s.rebuyLo, s.rebuyHi], [1, 20000]);
-  assert.deepEqual([s.settlePer, s.settleValue, s.settleUnit], [1, 1, '원']);
+test('돈 방식은 게임머니뿐: 예전 실제 돈 설정(money · buyWon · 정산 환산)을 보내도 무시하고 칩 그대로 (12/22)', () => {
+  const s = sanitizeSettings({ money: 'won', buyWon: 20000, sb: 100, bb: 200, startChips: 1000, rebuyAmount: 500, rebuyFlex: true, settlePer: 1, settleValue: 1, settleUnit: '원', payout: '100' });
+  assert.equal(s.money, undefined);
+  assert.equal(s.buyWon, undefined);
+  assert.equal(s.payout, undefined);
+  assert.equal(s.settleValue, undefined);
+  assert.equal(s.startChips, 1000);
+  assert.equal(s.rebuyAmount, 500);
   const t = sanitizeSettings({ money: 'won', mode: 'tournament', startChips: 1500 });
-  assert.equal(t.money, 'won');
-  assert.equal(t.startChips, 10000);
-  assert.equal(t.rebuyAmount, 10000);
-  assert.equal(t.rebuyFlex, false);
-  assert.equal(sanitizeSettings({ money: 'won', game: 'omok' }).money, 'chips');
-  assert.equal(sanitizeSettings({}).money, 'chips');
+  assert.equal(t.startChips, 1500);
+  assert.equal(t.rebuyAmount, 1500);
   assert.equal(sanitizeSettings({ sessionMinutes: 10 }).sessionMinutes, 10);
 });

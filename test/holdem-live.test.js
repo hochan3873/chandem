@@ -92,7 +92,7 @@ test('칩 추가: 리바인이 꺼져 있으면 안 되고 · 게임 중에 켜�
   room.clearAllTimers();
 });
 
-test('정산: 게임 중에 나간 사람도 (같은 인터넷의 다른 사람이 들어와도) 그대로 들어가고 장부에도 보인다', () => {
+test('게임 결과: 게임 중에 나간 사람도 (같은 인터넷의 다른 사람이 들어와도) 그대로 들어가고 장부에도 보인다', () => {
   const { room, ps } = cash(4);
   room.start(ps[0].id);
   foldOut(room);
@@ -105,7 +105,7 @@ test('정산: 게임 중에 나간 사람도 (같은 인터넷의 다른 사람�
   assert.ok(row && row.left);
   assert.equal(row.net, b0 - 600 - 1000);
   assert.equal(st.sumNet, 0);
-  assert.ok(st.transfers.some((t) => t.from === 'P1'));
+  assert.equal(st.transfers, undefined, '누가 누구에게 줄 송금표는 없음');
   const led = room.historyView().ledger.find((x) => x.name === 'P1');
   assert.ok(led && led.left);
   room.clearAllTimers();

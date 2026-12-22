@@ -94,7 +94,7 @@ test('토너먼트 기록: 400개를 넘으면 오래된 것부터 빠진다 (�
   assert.ok(!list.some((e) => e.code === 'K0'), '제일 오래된 것이 빠짐');
 });
 
-test('일반 게임 정산 기록도 같은 방식: 예전 서버가 덮어써도 다시 저장하면 둘 다 남는다', async () => {
+test('일반 게임 기록도 같은 방식: 예전 서버가 덮어써도 다시 저장하면 둘 다 남는다', async () => {
   const kv = fakeKv();
   const N = createCashHistory({ kv });
   await N.ready;
@@ -104,7 +104,7 @@ test('일반 게임 정산 기록도 같은 방식: 예전 서버가 덮어써�
   await N.flush();
   assert.deepEqual(codes(kv, 'cashHistory'), ['N1', 'O1']);
   const me = N.stats('u1').get('u:u1');
-  assert.deepEqual([me.n, me.wins, me.net], [2, 2, 10000], '친구 순위에도 예전 서버 게임이 들어감');
+  assert.deepEqual([me.n, me.wins], [2, 2], '친구 순위에도 예전 서버 게임이 들어감');
 });
 
 test('홀덤 지갑: 저장소에서 못 읽어 왔으면 저장하지 않고, 다시 읽히면 저장소 것을 바탕으로 이어서 저장한다', async () => {

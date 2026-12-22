@@ -1,5 +1,5 @@
 'use strict';
-// 친구 기록: '방 만들기' 일반 게임이 끝날 때마다 정산표를 남기고, 토너먼트 기록과 합쳐 친구 순위(실제 돈 합계 · 승률 · 우승)를 보여 준다 — 사장님 12/08
+// 친구 기록: '방 만들기' 일반 게임이 끝날 때마다 결과를 남기고, 토너먼트 기록과 합쳐 친구 순위(승률 · 우승)를 보여 준다 — 12/22부터 돈 없이
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createServer } = require('../server/index');
@@ -33,9 +33,9 @@ async function makeRoom(t, us, settings) {
   room.players.forEach((p) => { p.ready = true; });
   return { room, P: (i) => room.get(ids[i]) };
 }
-const CASH = { money: 'won', buyWon: 20000, sb: 100, bb: 200 };
+const CASH = { startChips: 20000, sb: 100, bb: 200 };
 
-test('친구 일반 게임: 게임 끝내기 → 친구 순위(실제 돈 합계 · 승률)와 지난 게임 정산표가 남고, 같이 한 사람만 본다', async () => {
+test('친구 일반 게임: 게임 끝내기 → 친구 순위(승률)가 남고, 같이 한 사람만 본다 · 돈 · 정산표는 안 보냄', async () => {
   const t = await boot();
   try {
     const [a, b, c, d] = await users(t, ['fcash01', 'fcash02', 'fcash03', 'fcash04']);
@@ -52,21 +52,16 @@ test('친구 일반 게임: 게임 끝내기 → 친구 순위(실제 돈 합계
     const fa = await t.api('/api/holdem/friends', a.token);
     assert.equal(fa.login, true);
     assert.equal(fa.count, 1);
-    assert.deepEqual(fa.ranking.map((r) => [r.name, r.net, r.cash.n, r.cash.wins, r.cash.rate]), [['cash01', 5000, 1, 1, null], ['cash03', 0, 1, 0, null], ['cash02', -5000, 1, 0, null]]); // 끝난 판이 없으면 승률은 아직 없음 ('-')
+    assert.deepEqual(fa.ranking.map((r) => [r.name, r.cash.n, r.cash.wins, r.cash.rate]), [['cash01', 1, 1, null], ['cash03', 1, 0, null], ['cash02', 1, 0, null]]); // 끝난 판이 없으면 승률은 아직 없음 ('-')
     assert.deepEqual(fa.ranking.map((r) => [r.cash.losses, r.cash.gameRate]), [[0, 100], [0, 0], [1, 0]]); // 게임 승률 = 딴 채로 끝낸 게임 ÷ 한 게임 (본전은 승도 패도 아님)
     assert.equal(fa.ranking[0].me, true);
     assert.equal(fa.ranking[1].me, false);
-    const g = fa.recent[0];
-    assert.deepEqual(g.rows.map((r) => [r.name, r.in, r.out, r.netWon, r.me]), [['cash01', buy, buy + 5000, 5000, true], ['cash03', buy, buy, 0, false], ['cash02', buy, buy - 5000, -5000, false]]);
-    assert.deepEqual(g.transfers, [{ from: 'cash02', to: 'cash01', chips: 5000 }]);
-    assert.equal(g.rate, 1);
-    assert.ok(g.hands >= 1);
-    assert.equal(g.mine, true, 'A가 만든 방');
+    assert.equal(fa.recent, undefined, '지난 게임 정산표는 안 보냄');
+    for (const k of ['net', 'money', 'paid', 'won', 'netWon', 'transfers', 'rate']) assert.equal(JSON.stringify(fa).includes(`"${k}":`) && k !== 'won' && k !== 'rate', false, k);
     assert.equal(JSON.stringify(fa).includes(a.user.id), false, '아이디는 화면에 안 보냄');
 
     const fb = await t.api('/api/holdem/friends', b.token);
-    assert.equal(fb.ranking.find((r) => r.me).net, -5000);
-    assert.equal(fb.recent[0].mine, false);
+    assert.equal(fb.ranking.find((r) => r.me).cash.losses, 1);
     // 같이 안 한 사람은 못 봄 · 로그인 안 하면 없음
     const fd = await t.api('/api/holdem/friends', d.token);
     assert.deepEqual([fd.count, fd.ranking.length], [0, 0]);
@@ -74,7 +69,7 @@ test('친구 일반 게임: 게임 끝내기 → 친구 순위(실제 돈 합계
   } finally { await t.close(); }
 });
 
-test('친구 기록: \'게임 끝내기\' 없이 모두 나가서 방이 닫혀도 남고, 친구 순위는 토너먼트(상금 − 참가비 · 우승)와 합쳐진다', async () => {
+test('친구 기록: \'게임 끝내기\' 없이 모두 나가서 방이 닫혀도 남고, 친구 순위는 토너먼트(우승)와 합쳐진다', async () => {
   const t = await boot();
   try {
     const [a, b] = await users(t, ['fmix01', 'fmix02']);
@@ -86,54 +81,55 @@ test('친구 기록: \'게임 끝내기\' 없이 모두 나가서 방이 닫혀�
     const [idA, idB] = [P(0).id, P(1).id];
     room.leave(idB);
     room.leave(idA);
-    room.cashOutAll(); // 비어 있는 방을 정리할 때
+    room.closeOut(); // 비어 있는 방을 정리할 때
     let f = await t.api('/api/holdem/friends', a.token);
     assert.equal(f.count, 1);
-    assert.deepEqual(f.ranking.map((r) => [r.name, r.net]), [['fmix01', 3000], ['fmix02', -3000]]);
-    assert.deepEqual(f.recent[0].rows.map((r) => r.left), [true, true]);
+    assert.deepEqual(f.ranking.map((r) => [r.name, r.cash.wins, r.cash.losses]), [['fmix01', 1, 0], ['fmix02', 0, 1]]);
 
-    // 실제 돈 토너먼트: A 우승
-    const tr = await makeRoom(t, [a, b], { mode: 'tournament', money: 'won', buyWon: 10000, levelMinutes: 5, payout: '100' });
+    // 토너먼트: A 우승
+    const tr = await makeRoom(t, [a, b], { mode: 'tournament', startChips: 10000, levelMinutes: 5 });
     tr.room.start(tr.room.hostId);
     tr.P(1).stack = 0; tr.room.hand.finished = true; tr.room.startHand();
     assert.equal(tr.room.phase, 'lobby');
     f = await t.api('/api/holdem/friends', a.token);
     const me = f.ranking.find((r) => r.me);
-    assert.deepEqual([me.tourney.n, me.tourney.wins, me.tourney.paid, me.tourney.won], [1, 1, 10000, 20000]);
-    assert.equal(me.net, 3000 + 10000, '일반 게임 +3천 + 토너먼트 +1만');
+    assert.deepEqual([me.tourney.n, me.tourney.wins, me.tourney.paid, me.tourney.won], [1, 1, undefined, undefined]);
+    assert.equal(me.net, undefined);
     assert.equal(me.cash.n, 1);
     const other = f.ranking.find((r) => !r.me);
-    assert.equal(other.net, -3000 - 10000);
+    assert.deepEqual([other.tourney.n, other.tourney.wins], [1, 0]);
     assert.equal(f.count, 1, '지난 일반 게임 목록엔 토너먼트가 안 들어감');
   } finally { await t.close(); }
 });
 
-test('친구 기록 저장소: 사람이 둘 이상 · 판을 했을 때만 · 게임머니 게임은 승률만 (돈 합계엔 안 들어감)', () => {
+test('친구 기록 저장소: 사람이 둘 이상 · 판을 했을 때만 · 승률만 (돈 · 송금표는 안 남김)', () => {
   const h = createCashHistory({ now: () => 1000 });
   const row = (name, uid, inn, out, hp, hw) => ({ name, uid, in: inn, out, ...(hp != null ? { hp, hw } : {}) });
-  assert.equal(h.record({ code: 'A', at: 1, rate: 1, rows: [row('가', 'u1', 100, 200)] }), null, '혼자면 안 남김');
-  assert.equal(h.record({ code: 'A', at: 2, rate: 1, rows: [row('가', 'u1', 100, 100), row('나', 'u2', 100, 100)] }), null, '아무도 안 따고 안 잃음');
-  assert.ok(h.record({ code: 'A', at: 3, rate: 1, rows: [row('가', 'u1', 100, 150, 4, 3), row('나', 'u2', 100, 50, 4, 1)] }));
-  assert.equal(h.record({ code: 'A', at: 3, rate: 1, rows: [row('가', 'u1', 100, 150), row('나', 'u2', 100, 50)] }), null, '같은 게임 두 번 안 남김');
-  assert.ok(h.record({ code: 'B', at: 4, rate: 0, rows: [row('가', 'u1', 1000, 0, 2, 1), row('나', 'u2', 1000, 2000, 2, 1)] })); // 게임머니 (승률엔 들어감)
+  assert.equal(h.record({ code: 'A', at: 1, rows: [row('가', 'u1', 100, 200)] }), null, '혼자면 안 남김');
+  assert.equal(h.record({ code: 'A', at: 2, rows: [row('가', 'u1', 100, 100), row('나', 'u2', 100, 100)] }), null, '아무도 안 따고 안 잃음');
+  assert.ok(h.record({ code: 'A', at: 3, rows: [row('가', 'u1', 100, 150, 4, 3), row('나', 'u2', 100, 50, 4, 1)] }));
+  assert.equal(h.record({ code: 'A', at: 3, rows: [row('가', 'u1', 100, 150), row('나', 'u2', 100, 50)] }), null, '같은 게임 두 번 안 남김');
+  const B = h.record({ code: 'B', at: 4, rate: 1, transfers: [{ from: '가', to: '나', chips: 1000 }], rows: [row('가', 'u1', 1000, 0, 2, 1), row('나', 'u2', 1000, 2000, 2, 1)] });
+  assert.ok(B);
+  assert.deepEqual([B.rate, B.transfers], [undefined, undefined], '예전처럼 보내도 돈 · 송금표는 안 남김');
   const s = h.stats('u1');
-  assert.deepEqual([s.get('u:u1').n, s.get('u:u1').wins, s.get('u:u1').net, s.get('u:u1').money], [2, 1, 50, 1]);
-  assert.deepEqual([s.get('u:u2').n, s.get('u:u2').wins, s.get('u:u2').net], [2, 1, -50]);
+  assert.deepEqual([s.get('u:u1').n, s.get('u:u1').wins, s.get('u:u1').net, s.get('u:u1').money], [2, 1, undefined, undefined]);
+  assert.deepEqual([s.get('u:u2').n, s.get('u:u2').wins], [2, 1]);
   const board = friendBoard(s, new Map());
   // 승률 = 친 판 중 이긴 판: 가 4판/6판 → 67% · 나 2판/6판 → 33% (게임 단위 '딴 채로 끝냄'과 따로)
-  assert.deepEqual(board.map((r) => [r.name, r.net, r.cash.hands, r.cash.won, r.cash.rate]), [['가', 50, 6, 4, 67], ['나', -50, 6, 2, 33]]);
+  assert.deepEqual(board.map((r) => [r.name, r.cash.hands, r.cash.won, r.cash.rate]), [['가', 6, 4, 67], ['나', 6, 2, 33]]);
   // 게임 승률 = 딴 채로 끝낸 게임 ÷ 한 게임: 둘 다 한 번 따고 한 번 잃음 → 50%
   assert.deepEqual(board.map((r) => [r.name, r.cash.n, r.cash.wins, r.cash.losses, r.cash.gameRate]), [['가', 2, 1, 1, 50], ['나', 2, 1, 1, 50]]);
   // 이긴 판은 친 판을 못 넘음 · 예전 기록(친 판 없음)은 승률 없음
   const h2 = createCashHistory({ now: () => 1000 });
-  h2.record({ code: 'Z', at: 1, rate: 1, rows: [row('가', 'u1', 100, 150, 2, 9), row('나', 'u2', 100, 50, 2, 0)] });
+  h2.record({ code: 'Z', at: 1, rows: [row('가', 'u1', 100, 150, 2, 9), row('나', 'u2', 100, 50, 2, 0)] });
   assert.deepEqual([h2.stats('u1').get('u:u1').hp, h2.stats('u1').get('u:u1').hw], [2, 2]);
   const h3 = createCashHistory({ now: () => 1000 });
-  h3.record({ code: 'Y', at: 1, rate: 1, rows: [row('가', 'u1', 100, 150), row('나', 'u2', 100, 50)] });
+  h3.record({ code: 'Y', at: 1, rows: [row('가', 'u1', 100, 150), row('나', 'u2', 100, 50)] });
   assert.deepEqual(friendBoard(h3.stats('u1'), new Map()).map((r) => r.cash.rate), [null, null]);
   assert.deepEqual(friendBoard(h3.stats('u1'), new Map()).map((r) => [r.cash.gameRate, r.cash.losses]), [[100, 0], [0, 1]], '게임 승률은 예전 기록도 셈');
   const h4 = createCashHistory({ now: () => 1000 });
-  h4.record({ code: 'X', at: 1, rate: 1, rows: [row('가', 'u1', 100, 150), row('나', 'u2', 100, 50), row('다', 'u3', 100, 100)] });
+  h4.record({ code: 'X', at: 1, rows: [row('가', 'u1', 100, 150), row('나', 'u2', 100, 50), row('다', 'u3', 100, 100)] });
   assert.deepEqual(friendBoard(h4.stats('u1'), new Map()).map((r) => [r.name, r.cash.wins, r.cash.losses, r.cash.gameRate]), [['가', 1, 0, 100], ['다', 0, 0, 0], ['나', 0, 1, 0]], '본전은 승도 패도 아님');
   assert.equal(h.stats('u9').size, 0, '같이 안 한 사람');
 });
@@ -170,14 +166,11 @@ test('친구 순위 승률: 게임에서 친 판 중 이긴 판 (실제 게임�
     const f = await t.api('/api/holdem/friends', a.token);
     assert.deepEqual(f.ranking.map((r) => [r.name, r.cash.n, r.cash.wins, r.cash.hands, r.cash.won, r.cash.rate]),
       [['hand01', 1, 1, 3, 2, 67], ['hand02', 1, 0, 3, 1, 33]]);
-    assert.deepEqual(f.recent[0].rows.map((r) => [r.name, r.hp, r.hw]), [['hand01', 3, 2], ['hand02', 3, 1]]);
-    // 계정 닉네임을 바꾸면 친구 순위 · 지난 게임 정산표 · 누가 누구에게 줄도 지금 닉네임으로
+    // 계정 닉네임을 바꾸면 친구 순위도 지금 닉네임으로
     const ch = await t.post('/api/site/account/nickname', { nickname: '찬이왕' }, a.token);
     assert.equal(ch.user && ch.user.nickname, '찬이왕', JSON.stringify(ch));
     const fb = await t.api('/api/holdem/friends', b.token);
     assert.deepEqual(fb.ranking.map((r) => r.name), ['찬이왕', 'hand02']);
-    assert.deepEqual(fb.recent[0].rows.map((r) => r.name), ['찬이왕', 'hand02']);
-    assert.deepEqual(fb.recent[0].transfers, [{ from: 'hand02', to: '찬이왕', chips: 1000 }]);
   } finally { await t.close(); }
 });
 
@@ -259,17 +252,15 @@ test('손님일 때 아무 이름이나 넣었어도 로그인하면 계정 닉�
   room.clearAllTimers();
 });
 
-test('운영자(마스터) 계정은 같이 안 친 친구 게임도 친구 순위 · 지난 게임에 보인다 (관전만 해서 비어 있던 문제 · 12/09 밤)', () => {
+test('운영자(마스터) 계정은 같이 안 친 친구 게임도 친구 순위에 보인다 (관전만 해서 비어 있던 문제 · 12/09 밤)', () => {
   const h = createCashHistory({ now: () => 1000 });
   const row = (name, uid, inn, out) => ({ name, uid, in: inn, out });
-  h.record({ code: 'M1', at: 1, by: 'u1', rate: 1, rows: [row('가', 'u1', 100, 160), row('나', 'u2', 100, 40)] });
+  h.record({ code: 'M1', at: 1, by: 'u1', rows: [row('가', 'u1', 100, 160), row('나', 'u2', 100, 40)] });
   assert.equal(h.stats('m9').size, 0, '보통은 같이 한 사람만');
-  assert.equal(h.view('m9').count, 0);
+  assert.equal(h.count('m9'), 0);
   const s = h.stats('m9', true);
-  assert.deepEqual([...s.values()].map((x) => [x.name, x.net]).sort(), [['가', 60], ['나', -60]]);
-  const v = h.view('m9', 30, new Map(), true);
-  assert.equal(v.count, 1);
-  assert.equal(v.recent[0].rows.some((r) => r.me), false, '운영자 줄은 없음');
+  assert.deepEqual([...s.values()].map((x) => [x.name, x.wins, x.me]).sort(), [['가', 1, false], ['나', 0, false]], '운영자 줄은 없음');
+  assert.equal(h.count('m9', true), 1);
   const { createTourneyHistory } = require('../server/tourney-history');
   const t = createTourneyHistory({ now: () => 1000 });
   t.record({ code: 'T1', at: 1, by: 'u1', rows: [{ name: '가', uid: 'u1', place: 1 }, { name: '나', uid: 'u2', place: 2 }] });

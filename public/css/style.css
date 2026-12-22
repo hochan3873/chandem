@@ -1918,7 +1918,7 @@ body[data-theme="holdem"] .game-home .gh-shade, body[data-theme="holdem"] .game-
 .ana-row > small { grid-column: 1 / -1; font-size: .7rem; color: var(--muted); }
 .ana-tips { margin: 4px 0; padding-left: 18px; font-size: .84rem; line-height: 1.5; }
 
-/* 정산 · 앱 설치 권하기 */
+/* 앱 설치 권하기 */
 .settle-rate { display: flex; align-items: center; gap: 6px; font-size: .86rem; }
 .settle-rate .input { width: 0; flex: 1; min-width: 0; }
 .settle-rate .input[name=settleUnit] { flex: .7; }
@@ -2760,11 +2760,6 @@ body[data-felt="felt-xmas"] .felt::before, .shop-prev[data-v="felt-xmas"] i { ba
 .fx-hurry small { padding: 1px 8px; border-radius: 8px; background: rgba(0, 0, 0, .6); color: #fff; font-size: .72rem; white-space: nowrap; }
 
 /* 돈 방식: 게임머니 / 실제 금액 */
-form:not([data-money="won"]) .money-won-only { display: none !important; }
-form[data-money="won"] .money-chips-only { display: none !important; }
-/* 실제 돈 토너먼트만: 상금 나누기 (12/08 토너먼트도 실제 돈 가능 · 일반 게임과 합쳐 하루 5만 원) */
-form:not([data-money="won"]) .tourney-won-only, form:not([data-mode="tournament"]) .tourney-won-only { display: none !important; }
-form[data-mode="tournament"] .money-mode .cash-only { display: none !important; }
 
 /* ── 2026-11-24: 폴드해도 내 카드 잘 보이게 · 메뉴 묶음 · 칩 추가 · 채팅 창 내 패 · 설치 안내 ── */
 /* 폴드: 내 자리 전체를 흐리게 하지 않고, 카드만 살짝 어둡게 + '폴드' 띠 */
@@ -2831,7 +2826,7 @@ body.in-room .seat-me.seat-folded, body.in-room[data-theme="holdem"] .seat-me.se
 .live-note { margin: 0 0 10px; padding: 9px 11px; border-radius: 10px; background: rgba(255, 224, 138, .1); border: 1px solid rgba(255, 224, 138, .35); font-size: .82rem; line-height: 1.45; }
 .form .locked { opacity: .45; pointer-events: none; }
 
-/* 정산표: 나간 사람 · 마지막 판 */
+/* 표: 나간 사람 · 마지막 판 */
 .tag-left { display: inline-block; padding: 0 6px; border-radius: 6px; background: rgba(255, 140, 110, .16); color: #ffb3a0; font-size: .68rem; font-weight: 800; }
 .row-sub { display: block; font-size: .66rem; }
 .ledger tr.row-left td { background: rgba(255, 140, 110, .05); }
@@ -2905,17 +2900,13 @@ body.in-room[data-theme="holdem"] .fx-chat { max-width: min(58vw, 150px); word-b
 /* 카카오톡에서 열었을 때: 크롬·사파리로 넘기는 화면 */
 .ko-hello { border-color: rgba(241, 199, 106, .7) !important; }
 
-/* 게임 끝내기(방장) · 실제 돈 한도 표시 (2026-12-07) */
+/* 게임 끝내기(방장) */
 .tb-fin span { font-size: .74rem; }
 .tb-fin.on { border-color: #ffcf5a; background: linear-gradient(180deg, #d99a1e, #8a5a08); color: #fff8e0; animation: finPulse 1.6s ease-in-out infinite; }
 @keyframes finPulse { 50% { box-shadow: 0 0 0 3px rgba(255, 207, 90, .35), 0 2px 6px rgba(0, 0, 0, .4); } }
 .tb-final { color: #ffd36b !important; font-weight: 900; font-style: normal; }
 .tb-pills { display: flex; gap: 4px; justify-content: center; max-width: 100%; min-width: 0; margin-top: 1px; }
 .tb-pills .tb-spec { margin: 0; min-width: 0; }
-.tb-cap { flex: none; border: 1px solid rgba(120, 220, 150, .5); background: rgba(10, 60, 30, .55); color: #c9f5d6; border-radius: 99px; padding: 1px 9px; font: 700 .66rem/1.5 var(--font); white-space: nowrap; cursor: pointer; }
-.tb-cap b { color: #fff; font-size: inherit; }
-.tb-cap.warn { border-color: rgba(255, 140, 120, .6); background: rgba(90, 20, 14, .6); color: #ffd2c8; }
-.g-info .tb-cap { margin-left: 6px; }
 .fin-btn { white-space: nowrap; }
 .fin-pick { display: flex; flex-direction: column; gap: 10px; }
 .fin-now { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(255, 200, 80, .14); border: 1px solid rgba(255, 200, 80, .4); }
@@ -2936,34 +2927,21 @@ body.in-room[data-theme="holdem"] .fx-chat { max-width: min(58vw, 150px); word-b
 .lobby-cap.warn { cursor: default; border-color: rgba(255, 140, 120, .55); }
 .lobby-cap.warn b { color: #ffd2c8; }
 .lobby-cap .row { margin-top: 6px; gap: 6px; }
-.won-today { margin: 10px 0; gap: 5px; }
-.won-today.warn { cursor: pointer; }
-.won-today .cap-bar { display: block; height: 8px; }
-.won-seated { display: block; color: #f0c674; margin-top: 2px; }
 .won-hist-btn { width: 100%; margin: -4px 0 10px; }
 .cap-box .won-hist-btn { margin: 8px 0 0; }
-/* 사장님 아이디만: 하루 한도 정하기 (12/14) */
-.won-owner { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.12); display: flex; flex-direction: column; gap: 8px; word-break: keep-all; }
-.won-owner h3 { margin: 0; font-size: 1rem; }
-.won-owner .field { margin: 0; }
-.won-owner p { margin: 0; }
 .wh-sums { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .wh-sum { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, .06); }
 .wh-sum small { opacity: .8; font-size: .78rem; }
 .wh-net { font-size: 1.25rem; font-weight: 800; }
-.won-plus { color: #6fe39a; }
-.won-minus { color: #ff8f80; }
 .wh-h { margin: 12px 0 2px; font-size: .95rem; }
 .wh-row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(255, 255, 255, .08); font-size: .88rem; }
 .wh-row > span:last-child { text-align: right; white-space: nowrap; }
 @media (max-width: 380px) { .wh-sums { grid-template-columns: 1fr; } .wh-row { flex-wrap: wrap; } }
-.won-today small { opacity: .8; }
 /* 좁은 폰: 가운데 글이 두 줄로 밀려 한도 표시가 잘리지 않게 한 줄로 */
 .tb-mid small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 @media (max-width: 430px) {
   .g-top.top2 { gap: 4px; padding: 6px 5px; }
   .g-top.top2 .tb-ico { min-width: 36px; padding: 0 6px; }
-  .tb-cap { padding: 0 7px; font-size: .62rem; }
 }
 
 /* 방장이 나갈 때 방장 넘길 사람 고르기 */
@@ -2984,14 +2962,6 @@ body.in-room[data-theme="holdem"] .fx-chat { max-width: min(58vw, 150px); word-b
 .rank-rebuy { margin-left: auto; padding: 2px 8px; border-radius: 99px; font-size: .74rem; color: var(--muted, #9aa3b2); background: rgba(255, 255, 255, .05); white-space: nowrap; }
 .rank-rebuy.on { color: #ffd2a1; background: rgba(255, 150, 70, .14); border: 1px solid rgba(255, 150, 70, .4); font-weight: 700; }
 .rank-rebuy + .rank-prize { margin-left: 6px; }
-/* 내 실제 돈 기록: 오늘 남은 한도 (일반 게임 + 토너먼트 합계) */
-.wh-limit { margin: 8px 0 2px; padding: 8px 12px; border-radius: 10px; background: rgba(241, 199, 106, .1); border: 1px solid rgba(241, 199, 106, .3); font-size: .88rem; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
-.wh-limit b { color: var(--gold-hi); font-size: 1rem; }
-/* 실제 돈 토너먼트 결과: 상금 합계 · 줄마다 낸 참가비 → 받은 상금 */
-.money-sum { margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; background: rgba(111, 227, 154, .08); border: 1px solid rgba(111, 227, 154, .32); font-size: .88rem; line-height: 1.55; }
-.money-sum b { color: #9df0bb; }
-.rank-list li.has-money { flex-wrap: wrap; row-gap: 3px; }
-.rank-money { flex-basis: 100%; font-size: .8rem; opacity: .95; }
 .rebuy-sum { margin: -6px 0 14px; padding: 8px 12px; border-radius: 10px; background: rgba(255, 150, 70, .08); font-size: .85rem; line-height: 1.5; }
 .row-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .tr-last .rank-list li { padding: 6px 10px; }
@@ -3050,16 +3020,11 @@ body.in-room[data-theme="holdem"] .fx-chat { max-width: min(58vw, 150px); word-b
 .ledger tr.is-me td { background: rgba(255, 215, 0, .08); }
 .fr-box .row-btns { justify-content: stretch; margin-top: 10px; }
 .fr-box .row-btns .btn { flex: 1; }
-/* 홈 정리 (사장님 12/08: 방 만들기로 실제 돈 게임을 제일 많이 하니까) — 방 만들기 큰 버튼 · 코드 참가/혼자 연습 · 오늘 한도 한 줄 */
+/* 홈 정리 (12/08) — 방 만들기 큰 버튼 · 코드 참가/혼자 연습 · 기록 버튼 줄 */
 #hl-myrooms:empty, .hl-won-home:empty { display: none; }
 .hf-solo { background: rgba(0, 0, 0, .35); color: #ffe8a8; border: 1px solid rgba(255, 220, 150, .3); }
 .hl-won-home { display: flex; flex-direction: column; gap: 6px; }
 .hl-won-home .rec-row { margin: 0; }
-.won-mini { margin: 0; gap: 4px; padding: 9px 12px; }
-.won-mini .wm-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.won-mini .wm-top b { font-size: .95rem; }
-.won-mini .wm-top small { flex: none; font-size: .74rem; white-space: nowrap; }
-.won-mini .cap-bar { height: 6px; }
 /* 방 만들기: 지난번 설정 알림 · 자세한 설정 접기 */
 .last-set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 8px 10px; border-radius: 12px; background: rgba(120, 220, 150, .08); border: 1px solid rgba(120, 220, 150, .3); font-size: .82rem; }
 .last-set b { color: #c9f5d6; }
