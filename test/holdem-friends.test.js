@@ -35,7 +35,7 @@ async function makeRoom(t, us, settings) {
 }
 const CASH = { startChips: 20000, sb: 100, bb: 200 };
 
-test('친구 일반 게임: 게임 끝내기 → 친구 순위(승률)가 남고, 같이 한 사람만 본다 · 돈 · 정산표는 안 보냄', async () => {
+test('친구 일반 게임: 게임 끝내기 → 친구 순위(승률)가 남고, 같이 한 사람만 본다 · 칩 정산표는 보내고 돈은 안 보냄', async () => {
   const t = await boot();
   try {
     const [a, b, c, d] = await users(t, ['fcash01', 'fcash02', 'fcash03', 'fcash04']);
@@ -56,15 +56,18 @@ test('친구 일반 게임: 게임 끝내기 → 친구 순위(승률)가 남고
     assert.deepEqual(fa.ranking.map((r) => [r.cash.losses, r.cash.gameRate]), [[0, 100], [0, 0], [1, 0]]); // 게임 승률 = 딴 채로 끝낸 게임 ÷ 한 게임 (본전은 승도 패도 아님)
     assert.equal(fa.ranking[0].me, true);
     assert.equal(fa.ranking[1].me, false);
-    assert.equal(fa.recent, undefined, '지난 게임 정산표는 안 보냄');
-    for (const k of ['net', 'money', 'paid', 'won', 'netWon', 'transfers', 'rate']) assert.equal(JSON.stringify(fa).includes(`"${k}":`) && k !== 'won' && k !== 'rate', false, k);
+    assert.equal(fa.recent.length, 1, '지난 게임 칩 정산표');
+    assert.equal(fa.recent[0].rows.length, 3);
+    assert.equal(fa.recent[0].rows.filter((r) => r.me).length, 1);
+    for (const r of fa.recent[0].rows) assert.equal(r.net, r.out - r.in);
+    for (const k of ['money', 'paid', 'won', 'netWon', 'transfers', 'rate']) assert.equal(JSON.stringify(fa).includes(`"${k}":`) && k !== 'won' && k !== 'rate', false, k);
     assert.equal(JSON.stringify(fa).includes(a.user.id), false, '아이디는 화면에 안 보냄');
 
     const fb = await t.api('/api/holdem/friends', b.token);
     assert.equal(fb.ranking.find((r) => r.me).cash.losses, 1);
     // 같이 안 한 사람은 못 봄 · 로그인 안 하면 없음
     const fd = await t.api('/api/holdem/friends', d.token);
-    assert.deepEqual([fd.count, fd.ranking.length], [0, 0]);
+    assert.deepEqual([fd.count, fd.ranking.length, fd.recent.length], [0, 0, 0]);
     assert.equal((await t.api('/api/holdem/friends')).login, false);
   } finally { await t.close(); }
 });
@@ -266,4 +269,16 @@ test('운영자(마스터) 계정은 같이 안 친 친구 게임도 친구 순�
   t.record({ code: 'T1', at: 1, by: 'u1', rows: [{ name: '가', uid: 'u1', place: 1 }, { name: '나', uid: 'u2', place: 2 }] });
   assert.equal(t.stats('m9').size, 0);
   assert.equal(t.stats('m9', true).size, 2);
+});
+
+test('지난 게임 칩 정산표: 같이 한 사람만 · 칩만 보임 (아이디 · 예전 돈 환산 · 송금표는 안 보냄 · 12/23)', () => {
+  const h = createCashHistory({ now: () => 1000 });
+  h.record({ code: 'R1', at: 1, by: 'u1', hands: 7, rows: [{ name: '가', uid: 'u1', in: 100, out: 40, rebuys: 1 }, { name: '나', uid: 'u2', in: 100, out: 160, left: true }] });
+  h.record({ code: 'R2', at: 2, by: 'u3', rows: [{ name: '다', uid: 'u3', in: 100, out: 0 }, { name: '라', uid: 'u4', in: 100, out: 200 }] });
+  const r = h.recent('u1', 30, new Map([['u2', '새이름']]));
+  assert.equal(r.length, 1);
+  assert.deepEqual(r[0].rows.map((x) => [x.name, x.me, x.in, x.out, x.net, x.rebuys, x.left]), [['새이름', false, 100, 160, 60, 0, true], ['가', true, 100, 40, -60, 1, false]]);
+  assert.equal(/"(uid|by|rate|transfers|netWon)"/.test(JSON.stringify(r)), false);
+  assert.equal(h.recent('u9').length, 0);
+  assert.equal(h.recent('u9', 30, new Map(), true).length, 2, '운영자는 모두');
 });

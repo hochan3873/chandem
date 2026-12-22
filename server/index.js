@@ -547,7 +547,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       await tourneyHistory.ready;
       return { login: true, ...tourneyHistory.view(id.user.id) };
     }));
-    // 친구 순위: 같이 한 친구들끼리 일반 게임 승률 · 토너먼트 우승 (같이 한 게임 · 내가 만든 방만)
+    // 친구 순위: 같이 한 친구들끼리 일반 게임 승률 · 토너먼트 우승 + 지난 게임 칩 정산표 (같이 한 게임 · 내가 만든 방만)
     r.get('/friends', wrap(async (req) => {
       const id = await who(req);
       if (!id.user) return { login: false };
@@ -561,7 +561,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       try { if (acct.store && acct.store.nicknames) nick = await acct.store.nicknames(uids); } catch (e) { console.error('[friends] 닉네임', e.message); }
       // 친구를 누르면 실력까지 보임 (12/10) — 계정 있는 친구만 (손님은 실력 기록이 없음)
       const skill = (k) => { try { return pro.skillOf(k); } catch { return null; } };
-      return { login: true, all, ranking: friendBoard(cs, ts, nick, skill), count: cashHistory.count(id.user.id, all) };
+      return { login: true, all, ranking: friendBoard(cs, ts, nick, skill), count: cashHistory.count(id.user.id, all), recent: cashHistory.recent(id.user.id, 30, nick, all) };
     }));
     // 같은 아이디로 들어가 있는 방 (PC에서 하다가 폰으로 넘어가도 그 자리 그대로 이어서 하기)
     r.get('/my-rooms', wrap(async (req) => {
