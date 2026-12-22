@@ -178,8 +178,8 @@ test('섯다 · 아무도 없는 일반 방에서는 운영자도 못 켬 — �
   // 지갑 칩 · 실제 돈 방(AI 넣음): 스위치 보이고 켜면 AI 패 앞면
   const cases = [
     ['연습 테이블(지갑 칩)', { wallet: true }],
-    ['실제 돈 방 (AI 넣음)', { practice: false, settings: { money: 'won' } }],
-    ['실제 돈 토너먼트 (AI 넣음)', { practice: false, settings: { mode: 'tournament', money: 'won' } }],
+    ['친구 방 (AI 넣음)', { practice: false, settings: {} }],
+    ['친구 토너먼트 (AI 넣음)', { practice: false, settings: { mode: 'tournament' } }],
   ];
   for (const [name, opt] of cases) {
     const { room, me } = practiceRoom(master, { practice: opt.practice !== false, settings: opt.settings || {} });

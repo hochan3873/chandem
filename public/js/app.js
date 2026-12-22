@@ -15,7 +15,7 @@ import * as BS from './betsize.js';
 const $app = document.getElementById('app');
 const $modal = document.getElementById('modal-root');
 const $toast = document.getElementById('toast');
-// 기기 표시: 이 브라우저에만 두는 무작위 글자 (처음 열 때 한 번 만듦) · 실제 돈 하루 한도를 같은 기기의 아이디끼리 묶는 데만 씀 (12/13 · 인터넷 주소 대신)
+// 기기 표시: 이 브라우저에만 두는 무작위 글자 (처음 열 때 한 번 만듦) (12/13 · 인터넷 주소 대신)
 const DEV_ID = (() => {
   const ok = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(v);
   try { const v = JSON.parse(localStorage.getItem('chandem:dev') || 'null'); if (ok(v)) return v; } catch { /* 새로 만듦 */ }
@@ -1512,7 +1512,7 @@ async function enterTable(t, me) {
   });
 }
 async function loadHoldemLobby() {
-  loadWonToday('hl-won-home', 'hl-won');
+  loadRecRow('hl-won-home', 'hl-won');
   loadMyRooms('hl-myrooms', 'holdem');
   const [r, rk] = await Promise.all([hApi('/me', { name: S.user ? S.user.nickname : LS.get('chandem:name', '') }), fetch('/api/holdem/rank', { cache: 'no-store' }).then((x) => x.json()).catch(() => null)]);
   if (S.view !== 'gamehome' || (S.game || 'holdem') !== 'holdem') return;
@@ -1651,13 +1651,13 @@ function maybeInstallPrompt() {
     });
   }, 1800);
 }
-/** 홀덤 첫 화면 갈래 — fr: 친구랑 (방 만들기 · 실제 돈 · 친구 순위) · ai: 혼자 연습 (AI 상대 · 내 칩 · 티어 순위)
+/** 홀덤 첫 화면 갈래 — fr: 친구랑 (방 만들기 · 친구 순위) · ai: 혼자 연습 (AI 상대 · 내 칩 · 티어 순위)
  *  사장님 12/09 밤: 친구들과 하는 것과 AI 연습이 섞여 있어 순위도 돈도 헷갈린다 → 위쪽 스위치로 화면을 통째로 나눈다 (처음엔 친구랑) */
 function hlMode() { return LS.get('chandem:hlMode', 'fr') === 'ai' ? 'ai' : 'fr'; }
 function hlModeSwHTML() {
   const m = hlMode();
   const b = (k, ic, t, sub) => `<button type="button" role="tab" data-mode="${k}" class="${m === k ? 'on' : ''}" aria-selected="${m === k}">${IC(ic)}<span><b>${t}</b><small>${sub}</small></span></button>`;
-  return `<div class="hl-mode" role="tablist" aria-label="친구랑 · 혼자 연습">${b('fr', 'friends', '친구랑', S.auth ? '방 만들기 · 💵 실제 돈' : '방 만들기 · 친구 부르기')}${b('ai', 'cards', '혼자 연습', 'AI 상대 · 내 칩')}</div>`;
+  return `<div class="hl-mode" role="tablist" aria-label="친구랑 · 혼자 연습">${b('fr', 'friends', '친구랑', '방 만들기 · 친구 부르기')}${b('ai', 'cards', '혼자 연습', 'AI 상대 · 내 칩')}</div>`;
 }
 function renderHoldemLobby() {
   // 탭 4개 (홈 · 테이블 · 순위 · 내 정보) + 위쪽 「친구랑 | 혼자 연습」 스위치 (12/09 밤) — 갈래마다 보이는 칸이 다르다 (data-only="fr" · "ai")
@@ -1676,10 +1676,10 @@ function renderHoldemLobby() {
       ${hlModeSwHTML()}
       <div id="hl-myrooms"></div>
       <div class="hl-play" data-only="fr">
-        <button class="hl-quick hl-create" id="go-create" type="button"><span>${IC('chip')}</span><b>방 만들기</b><small>${S.auth ? '친구랑 · 💵 실제 돈 · 일반 / 토너먼트' : '친구 부르기 · 일반 / 토너먼트'}</small></button>
+        <button class="hl-quick hl-create" id="go-create" type="button"><span>${IC('chip')}</span><b>방 만들기</b><small>친구 부르기 · 일반 / 토너먼트</small></button>
         <div class="hl-play2">
           <button class="hf-btn hf-code" id="go-code" type="button"><span>${IC('key')}</span><b>코드로 참가</b><small>받은 방 코드</small></button>
-          <button class="hf-btn hf-solo" data-records="friends" type="button"><span>${IC('medal')}</span><b>지난 게임</b><small>정산표 · 친구 순위</small></button>
+          <button class="hf-btn hf-solo" data-records="friends" type="button"><span>${IC('medal')}</span><b>지난 게임</b><small>친구 순위 · 승률</small></button>
         </div>
       </div>
       <div class="hl-play" data-only="ai">
@@ -1692,7 +1692,7 @@ function renderHoldemLobby() {
       <div id="hl-xshop"></div>
       <div class="live-rooms hf-live" id="live-rooms" data-only="fr"><div class="hf-live-head"><b>지금 열린 친구 방</b><i class="live-dot"></i></div><div class="lr-list"><p class="muted small">불러오는 중…</p></div></div>
       <div id="hl-won-home" class="hl-won-home" data-mini data-only="fr"></div>
-      <section class="panel hl-podium-box hl-fr-home" data-only="fr" data-go-tab="rank"><div class="pd-head"><b>${IC('handshake', 'ic-in')}친구 순위</b><small>방 만들기 · 실제 돈 합계</small><span class="pd-more">전체 ›</span></div><div id="hl-fr-mini"><p class="muted small">불러오는 중…</p></div></section>
+      <section class="panel hl-podium-box hl-fr-home" data-only="fr" data-go-tab="rank"><div class="pd-head"><b>${IC('handshake', 'ic-in')}친구 순위</b><small>방 만들기 · 승률</small><span class="pd-more">전체 ›</span></div><div id="hl-fr-mini"><p class="muted small">불러오는 중…</p></div></section>
       <div class="hl-icons hl-icons6" data-only="ai">
         <button class="hl-ico" data-hlx="checkin" type="button">${IC('calendar')}출석<i class="dot" id="ci-dot" hidden>!</i></button>
         <button class="hl-ico" data-hl="missions" type="button">${IC('target')}미션<i class="dot" id="mis-dot" hidden></i></button>
@@ -1711,10 +1711,10 @@ function renderHoldemLobby() {
     </div>
     <div class="hl-pane ${tab === 'rank' ? 'on' : ''}" data-pane="rank">
       ${hlModeSwHTML()}
-      <section class="panel hl-rank-top hl-fr-top" data-only="fr"><div class="sec-head"><h2 class="sec-title">${IC('handshake', 'ic-in')}친구 순위</h2><small class="muted">방 만들기 · 실제 돈 합계</small></div><div id="hl-fr-box"><p class="muted small">불러오는 중…</p></div></section>
+      <section class="panel hl-rank-top hl-fr-top" data-only="fr"><div class="sec-head"><h2 class="sec-title">${IC('handshake', 'ic-in')}친구 순위</h2><small class="muted">방 만들기 · 승률</small></div><div id="hl-fr-box"><p class="muted small">불러오는 중…</p></div></section>
       <section class="panel hl-rank-top" data-only="ai"><div class="sec-head"><h2 class="sec-title">${IC('trophy', 'ic-in')}티어 순위</h2><small class="muted">혼자 연습 테이블 실력 점수</small></div><div id="hl-myrank"></div><div id="hl-rank-box" class="hl-rank-box open"><p class="muted small">불러오는 중…</p></div></section>
       <p class="muted tiny hl-mode-note" data-only="fr">티어 · 시즌 순위는 위 「혼자 연습」을 누르면 보여요 (친구 방 판은 안 들어가요)</p>
-      <p class="muted tiny hl-mode-note" data-only="ai">친구들과 한 게임의 순위 · 돈은 위 「친구랑」을 누르면 보여요</p>
+      <p class="muted tiny hl-mode-note" data-only="ai">친구들과 한 게임의 순위 · 승률은 위 「친구랑」을 누르면 보여요</p>
     </div>
     <div class="hl-pane ${tab === 'me' ? 'on' : ''}" data-pane="me">
       ${hlModeSwHTML()}
@@ -1917,7 +1917,7 @@ function hlMeBarHTML(me) {
   const name = hlMyName(me);
   return `<span class="mb-av" data-av-edit role="button" aria-label="캐릭터 · 사진 바꾸기"><img class="hl-av" src="${myAvatarSrc()}" alt=""><i>✎</i></span><span class="mb-who"><b>${name}</b><span class="mb-ai" data-only="ai">${me.tier ? tierBadge(me.tier, 'sm') : `<small class="muted">배치까지 ${me.placement || 0}판</small>`}</span><span class="mb-fr" id="hl-mb-fr" data-only="fr">${hlMbFrHTML(frCache())}</span></span><span class="mb-chip" data-only="ai"><span class="chip-icon"></span>${fmt(me.wallet)}</span><i class="mb-go">›</i>`;
 }
-/** 위쪽 내 정보 줄의 「친구랑」 요약 — 친구 순위 몇 위 · 실제 돈 합계 (12/09 밤) */
+/** 위쪽 내 정보 줄의 「친구랑」 요약 — 친구 순위 몇 위 · 게임 승률 */
 function hlMbFrHTML(d) {
   if (!d) return '<small class="muted">친구 순위…</small>';
   if (!d.ok) return '';
@@ -1925,7 +1925,8 @@ function hlMbFrHTML(d) {
   const rk = d.ranking || [];
   const i = rk.findIndex((r) => r.me);
   if (i < 0) return '<small class="muted">친구 게임 기록 없음</small>';
-  return `<small>친구 ${i + 1}위 · <span class="mb-net ${wonCls(rk[i].net)}">${signWon(rk[i].net)}</span></small>`;
+  const gr = rk[i].cash && rk[i].cash.gameRate;
+  return `<small>친구 ${i + 1}위${gr != null ? ` · 승률 ${gr}%` : ''}</small>`;
 }
 // 홈 순위 시상대: 1~3등 크게 + 4·5등 한 줄 + 내 순위
 function hlPodiumHTML(rk, me) {
@@ -2522,112 +2523,14 @@ function seatBubble(id, text) {
 }
 
 // ── 손님에게 로그인 권하기 (막지 않음 · 닫으면 이 방에서는 안 뜸) ──
-/** 대기실: 실제 돈 방이면 내 하루 한도를 보여 준다 */
-// 오늘 실제 돈 한도 (한 아이디 하루 · 모든 방 합계 · 기본 3만 원 · 12/14부터 사장님 아이디만 정함) — 게임월드 첫 화면 · 홀덤 내 정보. 로그인한 사람만 보임
-/** 하루 한도(순손실) 한 줄: 쓴 돈이 마이너스면 '딴 돈' 으로 */
-function wonNetText(used, cap) {
-  if (used < 0) return `오늘 딴 돈 ${fmt(-used)}원만큼 한도가 늘었어요 (오늘만 · 밤 12시에 다시 ${fmt(cap)}원)`;
-  return `하루 ${fmt(cap)}원 중 ${fmt(used)}원 사용`;
-}
-const WON_NET_HELP = '넣은 돈(시작 금액 · 리바인 · 칩 추가)에서 가지고 나간 칩을 뺀 금액이에요. 딴 돈을 가지고 나가면(방을 나가거나 게임이 끝나면) 그만큼 다시 넣을 수 있어요 — 하루 한도보다 많이 잃지만 않게. 테이블에 있는 칩은 나갈 때 셈해요. 딴 돈으로 늘어난 한도는 그날만이에요 — 밤 12시가 되면 누구나 다시 하루 한도에서 시작해요.';
-/** 모든 사람의 하루 한도 (원) — 서버가 /won-today 로 알려 줌 (사장님이 바꿀 수 있음 · 기본 3만 원) */
-function wonAllCap() { return S.wonAll || 30000; }
-/** 이 방에서 내 하루 한도 (원) — 방이 알려 준 값, 없으면 모든 사람 한도 */
-function wonMyCap(me) { return (me && me.won && me.won.dailyCap) || wonAllCap(); }
-/** 30000 → '3만 원' · 25000 → '2만 5천 원' · 5000 → '5천 원' */
-function wonKo(v) {
-  const n = Math.round(Number(v) || 0);
-  const man = Math.floor(n / 10000), chun = (n % 10000) / 1000;
-  if (n >= 1000 && n % 1000 === 0) return `${man ? `${fmt(man)}만` : ''}${man && chun ? ' ' : ''}${chun ? `${chun}천` : ''} 원`;
-  return `${fmt(n)}원`;
-}
-/** 사장님 아이디만: 하루 한도 정하기 칸 (서버가 limit 를 보낸 사람만 보임 · 저장도 서버가 아이디로 다시 확인) */
-function wonOwnerHTML(d) {
-  const L = d && d.limit;
-  if (!L) return '';
-  return `<div class="won-owner">
-    <h3>한도 정하기 <small class="muted">(사장님 아이디만 보여요)</small></h3>
-    <label class="field"><span>내 하루 한도 (원)</span><input class="input" type="number" inputmode="numeric" name="wonMine" min="${L.min}" max="${L.max}" step="1000" value="${L.mine}"></label>
-    <label class="field"><span>모든 사람 하루 한도 (원)</span><input class="input" type="number" inputmode="numeric" name="wonAll" min="${L.min}" max="${L.max}" step="1000" value="${L.all}"></label>
-    <p class="muted small">천 원 단위 · ${wonKo(L.min)} ~ ${wonKo(L.max)} · 저장하면 바로 적용돼요 · 모든 사람 한도는 방 만들 때 1인 금액 · 시작 칩의 최대이기도 해요 (기본 ${wonKo(L.def)})</p>
-    <div class="row center"><button type="button" class="btn btn-gold" data-won-save>저장</button></div>
-  </div>`;
-}
-function bindWonOwner(body, d) {
-  const b = body && body.querySelector('[data-won-save]');
-  if (!b) return;
-  b.onclick = async () => {
-    const mine = Number(body.querySelector('[name="wonMine"]').value);
-    const all = Number(body.querySelector('[name="wonAll"]').value);
-    b.disabled = true;
-    const r = await hApi('/won-limit', { all, mine });
-    b.disabled = false;
-    if (!r || !r.ok) { toast((r && r.message) || '저장하지 못했어요', 'warn'); return; }
-    S.wonAll = r.allCap;
-    toast(`저장했어요 · 내 한도 ${wonKo(r.limit.mine)} · 모든 사람 ${wonKo(r.limit.all)}`, 'ok');
-    closeModal();
-    loadWonToday('hl-won-home', 'hl-won', 'hub-won');
-  };
-}
-/** 같은 기기(폰 · 컴퓨터)의 다른 아이디와 하루 한도를 같이 쓸 때 보여 주는 말 (서버가 shared 로 알려 줌) */
-const WON_SHARED_HELP = '이 폰(컴퓨터)에서 실제 돈 방을 친 다른 아이디와 하루 한도를 같이 써요. 아이디가 여러 개여도 한 기기에서는 한도가 하나예요.';
-const wonSharedHTML = (on) => (on ? `<p class="small won-shared">👥 ${WON_SHARED_HELP}</p>` : '');
-function wonTodayHTML(d) {
-  if (!d || !d.ok || !d.login) return '';
-  const pct = Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)));
-  const out = d.left <= 0;
-  return `<button type="button" class="panel lobby-cap won-today${out ? ' warn' : ''}" data-won-today>
-    <b>${out ? '오늘 한도를 다 썼어요' : `오늘 한도 ${fmt(d.left)}원 남음`}</b>
-    <span class="cap-bar"><i style="width:${pct}%"></i></span>
-    <small>${wonNetText(d.used, d.cap)} · 모든 방 합계${d.shared ? ' · 이 폰의 다른 아이디와 합침' : ''} · 밤 12시에 다시 ${fmt(d.cap)}원</small>${wonSeatedHTML(d)}</button>`;
-}
-/** 아직 칩을 들고 앉아 있는 방: 나가야(또는 다른 방에 들어가야) 남은 칩이 한도에 돌려 적힌다 */
-function wonSeatedHTML(d) {
-  const a = (d && Array.isArray(d.seated)) ? d.seated : [];
-  if (!a.length) return '';
-  return `<small class="won-seated">🪑 아직 ${a.map((x) => `${x.code} 방에 ${fmt(x.won)}원어치`).join(', ')} 칩을 들고 앉아 있어요 · 그 방에서 나가거나 다른 방에 들어가면 남은 칩만큼 한도가 다시 열려요</small>`;
-}
-/** 홀덤 첫 화면용 짧은 오늘 한도 (한 줄 + 막대) — 누르면 자세히 */
-function wonMiniHTML(d) {
-  if (!d || !d.ok || !d.login) return '';
-  const pct = Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)));
-  const out = d.left <= 0;
-  const seated = Array.isArray(d.seated) && d.seated.length ? `<small class="won-seated">🪑 ${d.seated.map((x) => `${esc(x.code)} 방`).join(', ')}에 칩을 들고 앉아 있어요 · 나가면 남은 칩만큼 한도가 다시 열려요</small>` : '';
-  return `<button type="button" class="panel lobby-cap won-today won-mini${out ? ' warn' : ''}" data-won-today>
-    <span class="wm-top"><b>💵 ${out ? '오늘 한도를 다 썼어요' : `오늘 한도 ${fmt(d.left)}원 남음`}</b><small>${d.used < 0 ? `딴 돈 +${fmt(-d.used)}원` : `${fmt(d.used)} / ${fmt(d.cap)}원`} ›</small></span>
-    <span class="cap-bar"><i style="width:${pct}%"></i></span>${seated}</button>`;
-}
-/** 오늘 한도 자세히 (창) */
-function openWonToday(d) {
-  openModal('오늘 한도', `<div class="cap-box">
-    <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${d.used < 0 ? `+${fmt(-d.used)}원 땀` : `${fmt(d.used)}원 / ${fmt(d.cap)}원`}</span></div><div class="cap-bar"><i style="width:${Math.max(0, Math.min(100, Math.round((d.used / d.cap) * 100)))}%"></i></div>
-    <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(d.left)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(d.cap)}원으로 시작해요 (딴 돈으로 늘어난 한도는 오늘만)</p>
-    ${wonSeatedHTML(d) ? `<p class="small">${wonSeatedHTML(d)}</p>` : ''}
-    ${wonSharedHTML(d.shared)}
-    <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(d.cap)}원'이에요. ${WON_NET_HELP} (실제 돈 일반 게임과 실제 돈 토너먼트 참가비를 합쳐서 셈해요 · 게임머니 방·연습은 한도 없음)</p>
-    ${wonHistBtnHTML()}
-    ${wonOwnerHTML(d)}
-  </div>`, (body) => bindWonOwner(body, d));
-}
-/** 오늘 한도 + 기록 버튼 줄을 칸 여러 개에 한 번에 (data-mini 칸은 짧게) */
-async function loadWonToday(...ids) {
-  const boxes = ids.map((id) => document.getElementById(id)).filter(Boolean);
-  if (!boxes.length) return;
-  if (!S.auth) { boxes.forEach((x) => { x.innerHTML = ''; }); return; } // 로그인 정보(S.user)는 늦게 올 수 있어 열쇠만 보고 묻는다 · 열쇠가 틀리면 서버가 login:false
-  const d = await hApi('/won-today', null);
-  if (d && d.ok && d.allCap) S.wonAll = d.allCap; // 모든 사람 한도 (방 만들기 금액 · 시작 칩 최대)
+/** 기록 버튼 줄을 칸 여러 개에 한 번에 (로그인했을 때만) */
+function loadRecRow(...ids) {
   for (const id of ids) {
     const el = document.getElementById(id);
-    if (!el) continue;
-    el.innerHTML = (el.hasAttribute('data-mini') ? wonMiniHTML(d) : wonTodayHTML(d)) + (d && d.login ? recordsRowHTML() : '');
-    const b = el.querySelector('[data-won-today]');
-    if (b) b.onclick = () => openWonToday(d);
+    if (el) el.innerHTML = S.auth ? recordsRowHTML() : '';
   }
 }
-// ── 내 실제 돈 기록: 친구 방에서 앉았다 일어날 때마다 넣은 돈 · 가지고 나간 돈 (오늘 · 최근 7일 · 전체) ──
-const WON_GAME = { holdem: '홀덤', seotda: '섯다', omok: '오목' };
-const signWon = (n) => (n > 0 ? `+${fmt(n)}원` : n < 0 ? `−${fmt(-n)}원` : '0원');
-const wonCls = (n) => (n > 0 ? 'won-plus' : n < 0 ? 'won-minus' : '');
+const GAME_KO = { holdem: '홀덤', seotda: '섯다', omok: '오목' };
 // ── 다른 기기에서 하던 방 이어서 하기 (같은 아이디면 PC → 폰, 폰 → PC 그대로) ──
 async function myRooms() {
   if (!S.auth) return [];
@@ -2657,12 +2560,8 @@ async function loadMyRooms(id, game) {
     };
   });
 }
-function wonHistBtnHTML() {
-  return S.auth ? '<button type="button" class="btn btn-sm btn-outline won-hist-btn" data-won-hist>📒 내 실제 돈 기록 (딴 돈 · 잃은 돈)</button>' : '';
-}
-// ── 기록 (창 하나에 탭 3개): 🏅 친구 순위 · 💵 내 돈 · 🏆 토너먼트 ──
-// 친구들과 '방 만들기'로 실제 돈 일반 게임·토너먼트를 자주 하니까 순위·승률·정산표·내 돈 기록을 한곳에서 (사장님 12/08)
-const REC_TABS = [['friends', '🏅 친구 순위'], ['money', '💵 내 돈'], ['tourney', '🏆 토너먼트']];
+// ── 기록 (창 하나에 탭 2개): 🏅 친구 순위 · 🏆 토너먼트 ──
+const REC_TABS = [['friends', '🏅 친구 순위'], ['tourney', '🏆 토너먼트']];
 const recTime = (t) => { const x = new Date(t + 9 * 3600e3); return `${x.getUTCMonth() + 1}/${x.getUTCDate()} ${String(x.getUTCHours()).padStart(2, '0')}:${String(x.getUTCMinutes()).padStart(2, '0')}`; };
 const recFail = (d) => `<p>${d && d.ok ? '로그인한 다음에 볼 수 있어요.' : esc((d && d.message) || '불러오지 못했어요. 잠시 뒤 다시 해 주세요.')}</p>`;
 async function recCopy(text, msg) {
@@ -2671,12 +2570,12 @@ async function recCopy(text, msg) {
 function recordsBtnHTML(tab = 'friends', label = '📊 기록 · 친구 순위') {
   return S.auth ? `<button type="button" class="btn btn-sm btn-outline won-hist-btn" data-records="${tab}">${label}</button>` : '';
 }
-/** 기록 버튼 3개 한 줄 (홀덤 첫 화면 · 게임월드 첫 화면의 오늘 한도 아래) */
+/** 기록 버튼 한 줄 (홀덤 첫 화면 · 게임월드 첫 화면) */
 function recordsRowHTML() {
   return S.auth ? `<div class="rec-row">${REC_TABS.map(([k, label]) => `<button type="button" class="btn btn-sm btn-outline" data-records="${k}">${label}</button>`).join('')}</div>` : '';
 }
 let recSeq = 0;
-/** 기록 창: tab = friends(친구 순위 · 지난 일반 게임 정산표) | money(내 실제 돈 기록) | tourney(토너먼트 순위표 · 리바인) */
+/** 기록 창: tab = friends(친구 순위 · 승률) | tourney(토너먼트 순위표 · 리바인) */
 function openRecords(tab = 'friends') {
   if (!S.auth) { openLogin(); return; }
   if (!REC_TABS.some(([k]) => k === tab)) tab = 'friends';
@@ -2702,14 +2601,8 @@ const REC_LOAD = {
     const d = await hApi('/friends', null);
     if (!d || !d.ok || !d.login) return [recFail(d)];
     return [recFriendsHTML(d), (b) => {
-      b.querySelectorAll('[data-cash-copy]').forEach((x) => { x.onclick = () => recCopy(cashHistText(d.recent[+x.dataset.cashCopy]), '정산표를 복사했어요 · 단톡방에 붙여 넣어 보세요'); });
       bindFrTap(b, d.ranking || [], () => openRecords('friends')); // 친구를 누르면 정보 · 실력 → 「← 기록으로」 (12/10)
     }];
-  },
-  async money() {
-    const [d, lim] = await Promise.all([hApi('/won-history', null), hApi('/won-today', null)]);
-    if (!d || !d.ok || !d.login) return [recFail(d)];
-    return [recMoneyHTML(d, lim)];
   },
   async tourney() {
     const d = await hApi('/tourney-history', null);
@@ -2720,11 +2613,11 @@ const REC_LOAD = {
   },
 };
 document.addEventListener('click', (e) => {
-  const x = e.target.closest('[data-records],[data-won-hist],[data-tourney-hist]');
+  const x = e.target.closest('[data-records],[data-tourney-hist]');
   if (!x) return;
-  openRecords(x.hasAttribute('data-won-hist') ? 'money' : x.hasAttribute('data-tourney-hist') ? 'tourney' : (x.dataset.records || 'friends'));
+  openRecords(x.hasAttribute('data-tourney-hist') ? 'tourney' : (x.dataset.records || 'friends'));
 });
-// ── 🏅 친구 순위: 일반 게임(실제 돈 손익 · 승률) + 토너먼트(우승 · 상금 − 참가비)를 사람별로 · 지난 일반 게임 정산표 ──
+// ── 🏅 친구 순위: 일반 게임(승률) + 토너먼트(우승)를 사람별로 ──
 const frMedal = (i) => (i < 3 ? ['🥇', '🥈', '🥉'][i] : String(i + 1));
 /** 일반 게임 몇 승 몇 패 (승 = 딴 채로 끝냄 · 패 = 잃은 채로 끝냄 · 무 = 본전) · long: 위 카드용 긴 말 */
 function frWL(c, long) {
@@ -2736,7 +2629,7 @@ function frWL(c, long) {
 const frSub = (r) => [r.cash.n ? `일반 ${r.cash.n}번 · ${frWL(r.cash)}${r.cash.rate != null ? ` · 판 승률 ${r.cash.rate}%` : ''}` : '', r.tourney.n ? `토너 ${r.tourney.n}번${r.tourney.wins ? ` · 우승 ${r.tourney.wins}번` : ''}` : ''].filter(Boolean).join(' · ');
 /** 친구 순위 한 줄 (i = 0부터 센 등수) — 기록 창 · 홀덤 순위 탭이 같이 씀 · tap: 누르면 친구 정보 (12/10) */
 function frRowHTML(r, i, tap) {
-  return `<li class="fr-row${r.me ? ' is-me' : ''}${tap ? ' fr-tap' : ''}"${tap ? ` data-fr-i="${i}" role="button" tabindex="0"` : ''}><span class="fr-rank${i < 3 ? ' top' : ''}">${frMedal(i)}</span><span class="fr-who"><span class="fr-name"><b>${esc(r.name)}</b>${r.me ? '<small class="muted">(나)</small>' : ''}</span><small class="fr-sub">${frSub(r) || '-'}</small></span><b class="fr-net ${wonCls(r.net)}">${signWon(r.net)}</b>${tap ? '<span class="fr-go" aria-hidden="true">›</span>' : ''}</li>`;
+  return `<li class="fr-row${r.me ? ' is-me' : ''}${tap ? ' fr-tap' : ''}"${tap ? ` data-fr-i="${i}" role="button" tabindex="0"` : ''}><span class="fr-rank${i < 3 ? ' top' : ''}">${frMedal(i)}</span><span class="fr-who"><span class="fr-name"><b>${esc(r.name)}</b>${r.me ? '<small class="muted">(나)</small>' : ''}</span><small class="fr-sub">${frSub(r) || '-'}</small></span><b class="fr-net">${r.cash.gameRate != null ? `${r.cash.gameRate}%` : r.tourney.wins ? `우승 ${r.tourney.wins}` : '-'}</b>${tap ? '<span class="fr-go" aria-hidden="true">›</span>' : ''}</li>`;
 }
 /** 친구 순위 줄을 누르면 그 사람 정보 · 실력 (12/10) — back: 창 안에서 열었으면 되돌아갈 곳 */
 function bindFrTap(root, rk, back) {
@@ -2748,7 +2641,7 @@ function bindFrTap(root, rk, back) {
 }
 /**
  * 친구 정보 창 (12/10 사장님 "순위 보았을 때 친구들 정보 다 볼 수 있었으면 · 실력하고")
- * 친구들과 한 기록(돈 합계 · 승률 · 순위 · 토너먼트) + 실력(친구 방 / 혼자 연습 스위치 · 점수 · 막대 · 숫자 표)
+ * 친구들과 한 기록(승률 · 순위 · 토너먼트) + 실력(친구 방 / 혼자 연습 스위치 · 점수 · 막대 · 숫자 표)
  * 실력은 서버가 계정 있는 사람만 보내 줌 (r.skill) · 손님은 기록이 없음
  */
 function openFriendInfo(rk, i, back) {
@@ -2758,7 +2651,7 @@ function openFriendInfo(rk, i, back) {
   let mode = sk && !sk.friend && sk.practice ? 'ai' : 'fr';
   openModal(r.me ? '내 정보' : '친구 정보', `<div class="ana fi">
     <div class="fi-head"><b class="fi-name">${esc(r.name)}</b>${r.me ? '<small class="muted">(나)</small>' : ''}${sk && sk.title ? `<span class="hl-title">${IC('crown', 'ic-in')}${esc(sk.title)}</span>` : ''}</div>
-    ${frCardHTML(r, i + 1, rk.length, '친구들과 한 실제 돈 합계')}
+    ${frCardHTML(r, i + 1, rk.length)}
     <h3 class="sub-title">실력</h3>
     <div class="fi-skill">${fiSkillHTML(r, mode)}</div>
     ${back ? '<button type="button" class="btn btn-outline btn-sm hl-wide fi-back" data-fi-back>← 기록으로</button>' : ''}
@@ -2802,24 +2695,24 @@ function fiSkillHTML(r, mode) {
   }
   return sw + skill;
 }
-/** 홀덤 순위 탭(「친구랑」): 친구 순위 위 5명(+ 나) · 전체·정산표는 기록 창에서 */
+/** 홀덤 순위 탭(「친구랑」): 친구 순위 위 5명(+ 나) · 전체는 기록 창에서 */
 function hlFriendRankHTML(d) {
   if (!d || !d.ok) return `<p class="muted small">${esc((d && d.message) || '불러오지 못했어요. 잠시 뒤 다시 해 주세요.')}</p>`;
-  if (!d.login) return '<p class="muted small">로그인하면 친구들과 한 게임의 순위·승률·정산표가 쌓여요.</p><button type="button" class="btn btn-sm btn-gold hl-wide" data-hl-login>로그인하고 기록 보기</button>';
+  if (!d.login) return '<p class="muted small">로그인하면 친구들과 한 게임의 순위·승률이 쌓여요.</p><button type="button" class="btn btn-sm btn-gold hl-wide" data-hl-login>로그인하고 기록 보기</button>';
   const rk = d.ranking || [];
   if (!rk.length) return '<p class="muted small">아직 기록이 없어요. 친구들과 \'방 만들기\'로 게임을 하고 끝내면 여기에 순위·승률이 쌓여요.</p>';
   const rows = rk.slice(0, 5).map((r, i) => frRowHTML(r, i, true));
   const mi = rk.findIndex((r) => r.me);
   if (mi >= 5) rows.push('<li class="fr-gap" aria-hidden="true">⋯</li>', frRowHTML(rk[mi], mi, true));
   return `<ol class="fr-list fr-list-mini">${rows.join('')}</ol>
-    <p class="muted tiny fr-more">이름을 누르면 실력까지 보여요 · ${rk.length > 5 ? `${rk.length}명 중 위 5명${mi >= 5 ? ' + 나' : ''} · ` : ''}지금 하는 게임은 끝나고 정산되면 들어가요${d.all ? ' · 운영자 계정이라 모든 친구 게임을 보여요' : ''}</p>
-    <button type="button" class="btn btn-sm btn-outline hl-wide" data-records="friends">📊 전체 기록 · 지난 게임 정산표</button>`;
+    <p class="muted tiny fr-more">이름을 누르면 실력까지 보여요 · ${rk.length > 5 ? `${rk.length}명 중 위 5명${mi >= 5 ? ' + 나' : ''} · ` : ''}지금 하는 게임은 끝나면 들어가요${d.all ? ' · 운영자 계정이라 모든 친구 게임을 보여요' : ''}</p>
+    <button type="button" class="btn btn-sm btn-outline hl-wide" data-records="friends">📊 전체 기록</button>`;
 }
 /** 홀덤 홈(「친구랑」)의 친구 순위 칸: 위 3명 + 나 · 누르면 순위 탭 */
 function hlFriendMiniHTML(d) {
   if (!d) return '<p class="muted small">불러오는 중…</p>';
   if (!d.ok) return `<p class="muted small">${esc(d.message || '불러오지 못했어요. 잠시 뒤 다시 해 주세요.')}</p>`;
-  if (!d.login) return '<div class="pd-empty"><b>로그인하면 친구 순위가 쌓여요</b><small>친구들과 \'방 만들기\'로 한 게임의 돈 · 승률 · 순위</small></div><button type="button" class="btn btn-sm btn-gold hl-wide" data-hl-login>로그인</button>';
+  if (!d.login) return '<div class="pd-empty"><b>로그인하면 친구 순위가 쌓여요</b><small>친구들과 \'방 만들기\'로 한 게임의 승률 · 순위</small></div><button type="button" class="btn btn-sm btn-gold hl-wide" data-hl-login>로그인</button>';
   const rk = d.ranking || [];
   if (!rk.length) return '<div class="pd-empty"><b>아직 친구들과 끝낸 게임이 없어요</b><small>\'방 만들기\'로 게임을 하고 끝내면 순위 · 승률이 쌓여요</small></div>';
   const rows = rk.slice(0, 3).map((r, i) => frRowHTML(r, i));
@@ -2830,8 +2723,8 @@ function hlFriendMiniHTML(d) {
 /** 홀덤 내 정보(「친구랑」): 내 친구 기록 요약 카드 */
 function hlFrMeHTML(d) {
   if (!d || !d.ok) return '';
-  if (!d.login) return '<section class="panel hl-fr-me"><p class="muted small">로그인하면 친구들과 한 게임의 내 돈 · 승률 · 순위가 여기에 쌓여요.</p><button type="button" class="btn btn-sm btn-gold hl-wide" data-hl-login>로그인</button></section>';
-  return `<section class="panel hl-fr-me">${frMeBoxHTML(d.ranking || []) || '<p class="muted small">아직 친구들과 끝낸 게임이 없어요. \'방 만들기\'로 게임을 하고 끝내면 내 돈 · 승률 · 순위가 여기에 쌓여요.</p>'}</section>`;
+  if (!d.login) return '<section class="panel hl-fr-me"><p class="muted small">로그인하면 친구들과 한 게임의 내 승률 · 순위가 여기에 쌓여요.</p><button type="button" class="btn btn-sm btn-gold hl-wide" data-hl-login>로그인</button></section>';
+  return `<section class="panel hl-fr-me">${frMeBoxHTML(d.ranking || []) || '<p class="muted small">아직 친구들과 끝낸 게임이 없어요. \'방 만들기\'로 게임을 하고 끝내면 내 승률 · 순위가 여기에 쌓여요.</p>'}</section>`;
 }
 let frSeq = 0;
 /** 지난번에 불러온 친구 순위 (같은 로그인일 때만) — 화면을 다시 그릴 때 먼저 보여 줌 */
@@ -2857,90 +2750,39 @@ async function loadFriendRank() {
   if (d && d.ok) { S.hlFr = d; S.hlFrKey = key; } else if (frCache()) return; // 잠깐 못 불러오면 지난 것 그대로
   renderFriendBits(d);
 }
-const REC_FR_NOTE = '<p class="muted small">\'방 만들기\'로 친구들과 한 게임만 셈해요 (정기전·연습 테이블·AI 연습은 빼요). 실제 돈 합계 = 일반 게임에서 딴 돈·잃은 돈 + 토너먼트에서 받은 상금 − 낸 참가비. 승률은 두 가지예요 — <b>게임 승률</b>: 일반 게임을 딴 채로 끝낸 비율 (승 = 딴 채로 끝냄 · 패 = 잃은 채로 끝냄 · 무 = 본전) · <b>판 승률</b>: 일반 게임에서 친 판 중 이긴 판의 비율 (판을 나눠 가진 것도 이긴 판 · 12월 9일 밤 업데이트 뒤에 끝난 게임부터 셈해요). 둘 다 게임머니 게임도 들어가요. 내가 같이 했거나 내가 만든 방의 게임만 보여요. 계정이 있는 사람은 지금 계정 닉네임으로 보이고, 로그인 안 한 사람은 닉네임으로 따로 셈해요. <b>지금 하는 게임은 끝나야</b>(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 들어가요.</p>';
-/** 내 친구 기록 요약 카드 (실제 돈 합계 · 게임 승률 · 판 승률 · 순위 · 토너먼트) — 기록 창 · 홀덤 내 정보(「친구랑」)가 같이 씀 */
+const REC_FR_NOTE = '<p class="muted small">\'방 만들기\'로 친구들과 한 게임만 셈해요 (정기전·연습 테이블·AI 연습은 빼요). 순위는 우승 · 딴 채로 끝낸 게임이 많은 순이에요. 승률은 두 가지예요 — <b>게임 승률</b>: 일반 게임을 딴 채로 끝낸 비율 (승 = 딴 채로 끝냄 · 패 = 잃은 채로 끝냄 · 무 = 본전) · <b>판 승률</b>: 일반 게임에서 친 판 중 이긴 판의 비율 (판을 나눠 가진 것도 이긴 판). 내가 같이 했거나 내가 만든 방의 게임만 보여요. <b>지금 하는 게임은 끝나야</b>(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 들어가요.</p>';
+/** 내 친구 기록 요약 카드 (게임 승률 · 판 승률 · 순위 · 토너먼트) — 기록 창 · 홀덤 내 정보(「친구랑」)가 같이 씀 */
 function frMeBoxHTML(rk) {
   const me = rk.find((r) => r.me);
   if (!me) return '';
-  return frCardHTML(me, rk.indexOf(me) + 1, rk.length, '내 실제 돈 합계');
+  return frCardHTML(me, rk.indexOf(me) + 1, rk.length);
 }
 /** 친구 기록 카드 한 사람 것 (pos = 친구 순위 · total = 몇 명 중) — 내 것 · 친구 정보 창(12/10)이 같이 씀 */
-function frCardHTML(r, pos, total, top) {
+function frCardHTML(r, pos, total) {
   const c = r.cash; const t = r.tourney;
   return `<div class="fr-me">
-      <div class="fr-me-top"><span>${top}</span><b class="${wonCls(r.net)}">${signWon(r.net)}</b></div>
       <div class="fr-me-grid">
         <div><small>일반 게임 승률</small><b>${c.n ? `${c.gameRate != null ? c.gameRate : Math.round((c.wins / c.n) * 100)}%` : '-'}</b><small>${c.n ? frWL(c, true) : '아직 없음'}</small></div>
         <div><small>판 승률</small><b>${c.rate != null ? `${c.rate}%` : '-'}</b><small>${c.hands ? `${fmt(c.hands)}판 중 ${fmt(c.won)}판 이김` : c.n ? '다음 게임부터 셈해요' : '아직 없음'}</small></div>
         <div><small>친구 순위</small><b>${pos}위</b><small>${total}명 중</small></div>
         <div><small>토너먼트 우승</small><b>${t.n ? `${t.wins}번` : '-'}</b><small>${t.n ? `${t.n}번 중 · 1~3위 ${t.top3}번` : '아직 없음'}</small></div>
       </div>
-      <small class="muted">일반 게임 ${signWon(c.net)} · 토너먼트 ${signWon(t.net)} (받은 상금 − 낸 참가비)</small>
     </div>`;
 }
 function recFriendsHTML(d) {
   const rk = d.ranking || [];
-  if (!rk.length) return `<div class="cap-box fr-box"><p class="muted">아직 기록이 없어요. 친구들과 '방 만들기'로 게임을 하고 끝내면(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 여기에 순위와 정산표가 쌓여요.</p>${REC_FR_NOTE}</div>`;
+  if (!rk.length) return `<div class="cap-box fr-box"><p class="muted">아직 기록이 없어요. 친구들과 '방 만들기'로 게임을 하고 끝내면(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 여기에 순위와 승률이 쌓여요.</p>${REC_FR_NOTE}</div>`;
   const meBox = frMeBoxHTML(rk);
   const board = rk.map((r, i) => frRowHTML(r, i, true)).join('');
-  const recent = (d.recent || []).map((e, i) => (e.rate > 0 ? cashGameHTML(e, i) : '')).join(''); // 정산표는 실제 돈 게임만 (게임머니는 순위·승률에만 · 사장님 12/21)
-  const nMoney = (d.recent || []).filter((e) => e.rate > 0).length;
   return `<div class="cap-box fr-box">
     ${meBox}
-    <h3 class="wh-h">친구 순위 <small class="muted">실제 돈 합계 순 · 이름을 누르면 실력까지</small></h3>
+    <h3 class="wh-h">친구 순위 <small class="muted">이름을 누르면 실력까지</small></h3>
     <ol class="fr-list">${board}</ol>
-    <h3 class="wh-h">지난 실제 돈 게임 <small class="muted">${nMoney}번 · 눌러서 정산표 보기</small></h3>
-    ${recent || '<p class="muted small">아직 실제 돈 게임 기록이 없어요. 실제 돈 방에서 게임을 끝내면 정산표가 여기에 쌓여요.</p>'}
-    ${d.count > (d.recent || []).length ? `<p class="muted tiny">최근 ${(d.recent || []).length}게임 중에서만 보여요 (순위·승률은 전체로 셈해요)</p>` : ''}
-    <p class="muted tiny">게임머니 게임은 정산표 없이 순위·승률에만 들어가요</p>
-    <div class="row-btns"><button type="button" class="btn btn-outline btn-sm" data-rec-go="tourney">🏆 토너먼트 보기</button><button type="button" class="btn btn-outline btn-sm" data-rec-go="money">💵 내 돈 보기</button></div>
+    <div class="row-btns"><button type="button" class="btn btn-outline btn-sm" data-rec-go="tourney">🏆 토너먼트 보기</button></div>
     ${REC_FR_NOTE}
   </div>`;
 }
-/** 지난 일반 게임 하나 (정산표) */
-function cashGameHTML(e, i) {
-  const money = e.rate > 0;
-  const cls = (n) => (n > 0 ? 'plus' : n < 0 ? 'minus' : '');
-  const net = (r) => (money ? signWon(r.netWon) : `${signed(r.net)}칩`);
-  const mine = e.rows.find((r) => r.me);
-  const game = e.game && e.game !== 'holdem' ? ` · ${WON_GAME[e.game] || ''}` : '';
-  return `<details class="th-game cg-game"${i === 0 ? ' open' : ''}><summary><b>${recTime(e.at)}</b>${game} · ${e.rows.length}명${e.hands ? ` · ${e.hands}판` : ''}${money ? '' : ' · 🎲 게임머니'}${mine ? ` · 나 <b class="${wonCls(mine.net)}">${net(mine)}</b>` : ''}</summary>
-    <table class="ledger"><thead><tr><th>이름</th><th>바이인</th><th>최종 칩</th><th>손익</th></tr></thead><tbody>
-    ${e.rows.map((r) => `<tr class="${r.me ? 'is-me' : ''}${r.left ? ' row-left' : ''}"><td>${esc(r.name)}${r.me ? ' <small class="muted">(나)</small>' : ''}${r.left ? ' <small class="tag-left">중간에 나감</small>' : ''}${r.rebuys ? `<small class="muted row-sub">리바인 ${r.rebuys}번</small>` : ''}</td><td>${fmt(r.in)}</td><td>${fmt(r.out)}</td><td class="${cls(r.net)}">${net(r)}</td></tr>`).join('')}
-    </tbody></table>
-    ${e.transfers.length ? `<h3 class="sub-title">누가 누구에게</h3><ul class="settle-list">${e.transfers.map((t) => `<li><b>${esc(t.from)}</b> → <b>${esc(t.to)}</b><span>${money ? `${fmt(Math.round(t.chips * e.rate))}원` : `${fmt(t.chips)}칩`}</span></li>`).join('')}</ul>` : ''}
-    <p class="muted tiny">${esc(e.code)} 방${e.hostName ? ` · 방장 ${esc(e.hostName)}` : ''}${money && e.rate !== 1 ? ` · 칩 1,000개 = ${fmt(Math.round(1000 * e.rate))}원으로 셈` : ''}${e.bots ? ' · AI와 오간 칩은 정산에서 빠져요' : ''}</p>
-    <button type="button" class="btn btn-outline btn-sm" data-cash-copy="${i}">이 정산표 복사</button>
-  </details>`;
-}
-function cashHistText(e) {
-  const money = e.rate > 0;
-  const lines = [`[찬덤 정산] ${recTime(e.at)} · ${e.code} 방 · ${e.rows.length}명${e.hands ? ` · ${e.hands}판` : ''}${money ? '' : ' · 게임머니'}`];
-  for (const r of e.rows) lines.push(`${r.name}: ${fmt(r.in)} → ${fmt(r.out)} (${money ? signWon(r.netWon) : `${signed(r.net)}칩`})${r.rebuys ? ` · 리바인 ${r.rebuys}번` : ''}${r.left ? ' · 중간에 나감' : ''}`);
-  if (e.transfers.length) { lines.push('— 보내기 —'); for (const t of e.transfers) lines.push(`${t.from} → ${t.to} ${money ? `${fmt(Math.round(t.chips * e.rate))}원` : `${fmt(t.chips)}칩`}`); }
-  return lines.join('\n');
-}
-// ── 💵 내 실제 돈 기록: 친구 방에서 앉았다 일어날 때마다 넣은 돈 · 가지고 나간 돈 (오늘 · 최근 7일 · 전체) ──
-function recMoneyHTML(d, lim) {
-  const md = (day) => String(day).slice(5).replace('-', '/');
-  const sum = (label, s) => `<div class="wh-sum"><b>${label}</b><span class="wh-net ${wonCls(s.net)}">${signWon(s.net)}</span>
-    <small>딴 돈 +${fmt(s.win)}원 · 잃은 돈 −${fmt(s.lose)}원 · ${fmt(s.n)}번 앉음</small></div>`;
-  const row = (left, inn, out, net, note = '') => `<div class="wh-row"><span>${left}</span><span>${fmt(inn)} → ${fmt(out)}원 <b class="${wonCls(net)}">${signWon(net)}</b>${note}</span></div>`;
-  const seated = (d.seated || []).map((x) => row(`🪑 ${esc(x.code)} 방 · ${WON_GAME[x.game] || ''} · 지금`, x.in, x.won, x.won - x.in, ' <small class="muted">(나갈 때 기록)</small>')).join('');
-  const days = (d.days || []).map((x) => `<div class="wh-row"><span>${md(x.day)}</span><span><b class="${wonCls(x.net)}">${signWon(x.net)}</b> <small class="muted">+${fmt(x.win)} / −${fmt(x.lose)} · ${x.n}번</small></span></div>`).join('');
-  const recent = (d.recent || []).map((x) => row(x.kind === 'tourney' ? `${recTime(x.t)} · 🏆 ${WON_GAME[x.game] || ''} 토너먼트${x.place ? ` <b>${x.place}위</b>` : ''} ${esc(x.code)}` : `${recTime(x.t)} · ${WON_GAME[x.game] || ''} ${esc(x.code)}`, x.in, x.out, x.out - x.in)).join('');
-  const limit = lim && lim.ok && lim.login ? `<div class="wh-limit">오늘 남은 한도 <b>${fmt(lim.left)}원</b> <small class="muted">하루 ${fmt(lim.cap)}원 · 일반 게임과 토너먼트를 합쳐서 · 내일 0시에 새로 시작</small></div>` : '';
-  return `<div class="cap-box wh-box">
-    <div class="wh-sums">${sum('오늘', d.today)}${sum(`전체 (${md(d.since)}부터)`, d.total)}</div>
-    ${limit}
-    ${seated ? `<h3 class="wh-h">지금 앉아 있는 방</h3>${seated}` : ''}
-    ${days ? `<h3 class="wh-h">날짜별 (최근 7일)</h3>${days}` : ''}
-    <h3 class="wh-h">최근 기록 <small class="muted">넣은 돈 → 가지고 나간 돈 (토너먼트는 낸 참가비 → 받은 상금)</small></h3>
-    ${recent || '<p class="muted small">아직 기록이 없어요. 친구 방에서 게임을 하고 나가면(또는 게임이 끝나면) 여기에 쌓여요.</p>'}
-    <p class="muted small">실제 돈으로 한 일반 게임과 토너먼트를 모두 셈해요 (원 방·원 단위 정산 방 · 실제 돈 토너먼트). 게임머니 방·연습 테이블·AI 연습은 빼요. 앉아 있는 동안 딴 돈·잃은 돈은 방을 나가거나 게임이 끝날 때 기록돼요. 기록은 ${md(d.since)}부터 쌓였어요.</p>
-  </div>`;
-}
-// ── 🏆 친구 토너먼트 기록: '방 만들기'로 한 토너먼트의 누적 순위표 · 지난 순위 · 리바인 횟수 · 상품 (나중에 정산할 때 확인용) ──
+// ── 🏆 친구 토너먼트 기록: '방 만들기'로 한 토너먼트의 누적 순위표 · 지난 순위 · 리바인 횟수 · 상품 ──
 function tourneyHistBtnHTML() {
   return S.auth ? '<button type="button" class="btn btn-sm btn-outline won-hist-btn" data-tourney-hist>🏆 토너먼트 기록 (순위표 · 리바인)</button>' : '';
 }
@@ -2948,79 +2790,29 @@ function tourneyHistText(e) {
   const people = e.rows.filter((r) => !r.bot);
   const total = people.reduce((a, r) => a + r.rebuys, 0);
   const lines = [`[찬덤 토너먼트] ${recTime(e.at)} · ${e.code} 방 · ${people.length}명`];
-  if (e.money) lines.push(`실제 돈 · 참가비 ${fmt(e.money.fee)}원 · 상금 ${fmt(e.money.pool)}원 (${e.money.label})`);
-  for (const r of e.rows) lines.push(`${r.place}위 ${r.name}${r.bot ? ' (AI)' : ''} · ${r.rebuys ? `리바인 ${r.rebuys}번` : '리바인 없음'}${r.paid || r.won ? ` · 낸 돈 ${fmt(r.paid || 0)}원 → 받은 돈 ${fmt(r.won || 0)}원 (${signWon(tourneyNet(r))})` : ''}${r.prize ? ` · ${r.prize}` : ''}`);
+  for (const r of e.rows) lines.push(`${r.place}위 ${r.name}${r.bot ? ' (AI)' : ''} · ${r.rebuys ? `리바인 ${r.rebuys}번` : '리바인 없음'}${r.prize ? ` · ${r.prize}` : ''}`);
   lines.push(`바이인 합계: 참가 ${people.length}번 + 리바인 ${total}번 = 총 ${people.length + total}번`);
   return lines.join('\n');
 }
 function recTourneyHTML(d) {
-  const money = (d.ranking || []).some((b) => b.paid || b.won); // 실제 돈 토너먼트를 한 적이 있으면 돈 칸도
-  const board = (d.ranking || []).map((b, i) => `<tr class="${b.me ? 'is-me' : ''}"><td>${i + 1}</td><td class="th-name">${esc(b.name)}${b.me ? ' <small class="muted">(나)</small>' : ''}</td><td>${b.n}</td><td>${b.wins}</td><td>${b.n ? Math.round((b.wins / b.n) * 100) : 0}%</td><td>${b.top3}</td><td class="${b.rebuys ? 'th-rb' : ''}">${b.rebuys}</td><td>${b.avg}</td>${money ? `<td>${fmt(b.paid || 0)}</td><td>${fmt(b.won || 0)}</td><td class="${wonCls(b.net || 0)}"><b>${signWon(b.net || 0)}</b></td>` : ''}</tr>`).join('');
+  const board = (d.ranking || []).map((b, i) => `<tr class="${b.me ? 'is-me' : ''}"><td>${i + 1}</td><td class="th-name">${esc(b.name)}${b.me ? ' <small class="muted">(나)</small>' : ''}</td><td>${b.n}</td><td>${b.wins}</td><td>${b.n ? Math.round((b.wins / b.n) * 100) : 0}%</td><td>${b.top3}</td><td class="${b.rebuys ? 'th-rb' : ''}">${b.rebuys}</td><td>${b.avg}</td></tr>`).join('');
   const recent = (d.recent || []).map((e, i) => {
     const people = e.rows.filter((r) => !r.bot);
     const total = people.reduce((a, r) => a + r.rebuys, 0);
-    return `<details class="th-game"${i === 0 ? ' open' : ''}><summary><b>${recTime(e.at)}</b> · ${esc(e.code)} 방 · ${people.length}명 · 우승 ${esc((e.rows[0] || {}).name || '-')}${e.money ? ` · 💵 상금 ${fmt(e.money.pool)}원` : ''}${total ? ` · <span class="th-rb">리바인 ${total}번</span>` : ''}</summary>
-      <ol class="rank-list">${e.rows.map((r) => `<li class="${r.me ? 'is-me' : ''}${r.paid || r.won ? ' has-money' : ''}"><span class="rank-medal">${r.place}위</span><b>${esc(r.name)}</b>${r.bot ? ' <small class="muted">(AI)</small>' : ''}${r.me ? ' <small class="muted">(나)</small>' : ''}<span class="rank-rebuy ${r.rebuys ? 'on' : ''}">${r.rebuys ? `리바인 ${r.rebuys}번` : '리바인 없음'}</span>${r.prize ? `<span class="rank-prize">${esc(r.prize)}</span>` : ''}${tourneyMoneyLine(r)}</li>`).join('')}</ol>
-      <div class="rebuy-sum">바이인 합계: 참가 <b>${people.length}</b>번 + 리바인 <b>${total}</b>번 = 총 <b>${people.length + total}</b>번${e.money ? ` · 참가비 ${fmt(e.money.fee)}원씩 모은 상금 <b>${fmt(e.money.pool)}원</b> (${esc(e.money.label)})` : e.startChips ? ` <small class="muted">(시작 칩 ${fmt(e.startChips)}${e.rebuyMax ? ` · 리바인 최대 ${e.rebuyMax}번` : ''})</small>` : ''}</div>
+    return `<details class="th-game"${i === 0 ? ' open' : ''}><summary><b>${recTime(e.at)}</b> · ${esc(e.code)} 방 · ${people.length}명 · 우승 ${esc((e.rows[0] || {}).name || '-')}${total ? ` · <span class="th-rb">리바인 ${total}번</span>` : ''}</summary>
+      <ol class="rank-list">${e.rows.map((r) => `<li class="${r.me ? 'is-me' : ''}"><span class="rank-medal">${r.place}위</span><b>${esc(r.name)}</b>${r.bot ? ' <small class="muted">(AI)</small>' : ''}${r.me ? ' <small class="muted">(나)</small>' : ''}<span class="rank-rebuy ${r.rebuys ? 'on' : ''}">${r.rebuys ? `리바인 ${r.rebuys}번` : '리바인 없음'}</span>${r.prize ? `<span class="rank-prize">${esc(r.prize)}</span>` : ''}</li>`).join('')}</ol>
+      <div class="rebuy-sum">바이인 합계: 참가 <b>${people.length}</b>번 + 리바인 <b>${total}</b>번 = 총 <b>${people.length + total}</b>번${e.startChips ? ` <small class="muted">(시작 칩 ${fmt(e.startChips)}${e.rebuyMax ? ` · 리바인 최대 ${e.rebuyMax}번` : ''})</small>` : ''}</div>
       <button type="button" class="btn btn-outline btn-sm" data-th-copy="${i}">이 결과 복사</button>
     </details>`;
   }).join('');
   return `<div class="cap-box th-box">
     ${d.count ? `<h3 class="wh-h">누적 순위표 <small class="muted">${d.count}번 한 토너먼트 합계</small></h3>
-    <div class="th-scroll"><table class="th-table"><thead><tr><th>#</th><th>이름</th><th>참가</th><th>우승</th><th>우승률</th><th>1~3위</th><th>리바인</th><th>평균 순위</th>${money ? '<th>낸 돈</th><th>받은 돈</th><th>순이익</th>' : ''}</tr></thead><tbody>${board}</tbody></table></div>
+    <div class="th-scroll"><table class="th-table"><thead><tr><th>#</th><th>이름</th><th>참가</th><th>우승</th><th>우승률</th><th>1~3위</th><th>리바인</th><th>평균 순위</th></tr></thead><tbody>${board}</tbody></table></div>
     <h3 class="wh-h">지난 토너먼트 <small class="muted">눌러서 펼치기</small></h3>${recent}` : '<p class="muted">아직 기록이 없어요. 친구들과 \'방 만들기\'로 토너먼트를 하면 끝날 때마다 여기에 쌓여요.</p>'}
-    <p class="muted small">'방 만들기'로 만든 토너먼트만 기록해요 (정기전·연습 테이블·AI 연습은 빼요). 실제 돈 토너먼트는 낸 참가비·받은 상금도 같이 남아요 (돈은 원 단위). 내가 참가했거나 내가 만든 방의 토너먼트만 보여요. 로그인 안 한 사람은 닉네임으로 따로 셈해요.</p>
+    <p class="muted small">'방 만들기'로 만든 토너먼트만 기록해요 (정기전·연습 테이블·AI 연습은 빼요). 내가 참가했거나 내가 만든 방의 토너먼트만 보여요. 로그인 안 한 사람은 닉네임으로 따로 셈해요.</p>
   </div>`;
 }
-function lobbyCapHTML(st) {
-  if (!st.room.needLogin || !st.me) return '';
-  const w = st.me.won;
-  if (!w || w.dayLeft == null) return `<section class="panel lobby-cap warn"><b>🔒 실제 돈 방은 로그인해야 앉을 수 있어요</b><small>로그인하면 바로 앉을 수 있어요 · 그 전엔 관전만</small>${S.user ? '' : '<div class="row"><button class="btn btn-sm btn-gold" data-nudge="login">로그인</button><button class="btn btn-sm btn-outline" data-nudge="quick">바로 시작</button></div>'}</section>`;
-  return `<button type="button" class="panel lobby-cap" id="lobby-cap"><b>오늘 남은 한도 ${fmt(w.dayLeft)}원</b><small>${wonNetText(w.dayUsed, w.dailyCap)} (모든 방 합계) · 눌러서 자세히</small></button>${buyPickBtnHTML(st)}`;
-}
-/** 들고 앉을 금액 버튼 (친구 방 · 아직 이번 게임에 안 넣었을 때) */
-function buyPickBtnHTML(st) {
-  const k = st.me && st.me.sitPick;
-  if (!k || !k.open || !k.max) return '';
-  return `<button type="button" class="panel lobby-cap lobby-buy" data-buy-pick><b>들고 앉을 돈 ${fmt(k.now)}${k.unit}${k.now < k.start ? ` <small>(시작 ${fmt(k.start)})</small>` : ''}</b><small>눌러서 ${fmt(k.min)}~${fmt(k.max)}${k.unit} 중에서 바꾸기</small></button>`;
-}
-/** 들고 앉을 금액 고르기 창 · then: 정한 뒤 할 일 (예: 자리에 앉기) */
-function openBuyPick(st, then) {
-  const k = st.me && st.me.sitPick;
-  if (!k || !k.max) { if (then) then(); return; }
-  const hi = k.max; const lo = Math.min(k.min, hi);
-  const step = k.unit === '원' && hi >= 1000 && lo % 1000 === 0 ? 1000 : Math.max(1, 10 ** Math.max(0, Math.floor(Math.log10(hi)) - 2));
-  const snap = (v) => Math.min(hi, lo + Math.round((v - lo) / step) * step);
-  const start = Math.min(hi, Math.max(lo, k.now || hi));
-  const quick = [...new Set([lo, snap(hi / 4), snap(hi / 2), hi])].filter((v) => v >= lo && v <= hi);
-  openModal('들고 앉을 돈', `<div class="rebuy-pick">
-    <p class="muted small">이번 게임에 들고 앉을 금액을 골라요 · 최대 ${fmt(hi)}${k.unit}${hi < k.start ? ' (오늘 남은 한도만큼)' : ''} · 최소 ${fmt(lo)}${k.unit} (빅 블라인드)</p>
-    <div class="rp-amt"><b id="bp-v">${fmt(start)}</b> ${k.unit}</div>
-    <input type="range" id="bp-r" min="${lo}" max="${hi}" step="${step}" value="${start}">
-    <div class="rp-quick">${quick.map((v) => `<button type="button" class="btn btn-sm btn-outline" data-bp="${v}">${fmt(v)}</button>`).join('')}</div>
-    <p class="muted tiny">게임이 시작되면 이 금액이 바이인이 돼요 · 칩이 모자라면 게임 중에 리바인·칩 추가로 더 넣을 수 있어요</p>
-    <button class="btn btn-gold btn-lg" id="bp-go" type="button">${then ? '이 금액으로 앉기' : '이 금액으로 정하기'}</button></div>`, (b) => {
-    const r = b.querySelector('#bp-r'); const v = b.querySelector('#bp-v');
-    const set = (x) => { r.value = x; v.textContent = fmt(Number(r.value)); };
-    set(start);
-    r.oninput = () => set(r.value);
-    b.querySelectorAll('[data-bp]').forEach((q) => { q.onclick = () => set(q.dataset.bp); });
-    b.querySelector('#bp-go').onclick = async () => {
-      const n = Number(r.value) >= hi ? hi : Number(r.value);
-      const res = await emit('lobby:buyin', { chips: n >= k.start ? k.start : n });
-      if (!res.ok) return;
-      closeModal();
-      if (then) then(); else toast(`들고 앉을 돈을 ${fmt(res.buyIn)}${k.unit}로 정했어요`, 'ok');
-    };
-  });
-}
-/** 게임 중에 관전하다 앉을 때: 금액을 고를 수 있으면 먼저 고르고 앉는다 */
 const BLIND_BACK = '자리에 앉았어요 · 판 도중 다시 앉아서 첫 판에 빅 블라인드만큼 내요';
-function pickThenSit(st, sit) {
-  const k = st.me && st.me.sitPick;
-  if (st.room.phase === 'playing' && st.me && st.me.role === 'spectator' && k && k.open && k.max > k.min) return openBuyPick(st, sit);
-  return sit();
-}
 function guestNudgeHTML(st, compact = false) {
   if (!st || (S.info && S.info.accounts === false)) return '';
   const meRow = st.me && st.players.find((p) => p.id === st.me.id);
@@ -3485,12 +3277,6 @@ function tourneyPrizeOf(st, res) {
   const last = res.ranking.length;
   return (place) => (place <= 3 && pz[place - 1]) || (place === last && place > 1 && pz[3]) || ''; // 꼴찌 벌칙은 맨 마지막 순위에
 }
-// 실제 돈 토너먼트: 낸 참가비(다시 참가 포함) → 받은 상금 → 순이익 (끝나고 정산할 때 보는 줄)
-const tourneyNet = (r) => (r.won || 0) - (r.paid || 0);
-function tourneyMoneyLine(r) {
-  if (!r.paid && !r.won) return '';
-  return `<span class="rank-money">낸 참가비 ${fmt(r.paid || 0)}원 → 받은 상금 <b>${fmt(r.won || 0)}원</b> · <b class="${wonCls(tourneyNet(r))}">${signWon(tourneyNet(r))}</b></span>`;
-}
 function tourneyResultHTML(st, res) {
   const medal = ['', '', ''];
   const meId = st.me && st.me.id;
@@ -3498,18 +3284,14 @@ function tourneyResultHTML(st, res) {
   const rb = res.ranking.filter((r) => r.rebuys > 0);
   const total = rb.reduce((a, r) => a + r.rebuys, 0);
   const showRb = res.rebuyOn || total > 0;
-  const m = res.money && res.money.pool > 0 ? res.money : null;
   return `
-      ${m ? `<div class="money-sum">💰 <b>상금 ${fmt(m.pool)}원</b> · ${esc(m.label || '')}<br><span class="muted small">참가비 ${fmt(m.fee)}원 · 다시 참가한 것까지 모두 모아 나눴어요 · 각자 '내 실제 돈 기록'에 남아요</span></div>` : ''}
-      <ol class="rank-list">${res.ranking.map((r) => `<li class="${r.id === meId ? 'is-me' : ''}${r.paid || r.won ? ' has-money' : ''}"><span class="rank-medal">${medal[r.place - 1] || r.place + '위'}</span><b>${esc(r.name)}</b>${r.id === meId ? ' <span class="muted small">(나)</span>' : ''}${showRb ? `<span class="rank-rebuy ${r.rebuys ? 'on' : ''}">${r.rebuys ? `리바인 ${r.rebuys}번` : '리바인 없음'}</span>` : ''}${prizeOf(r.place) ? `<span class="rank-prize">${esc(prizeOf(r.place))}</span>` : ''}${tourneyMoneyLine(r)}</li>`).join('')}</ol>
+      <ol class="rank-list">${res.ranking.map((r) => `<li class="${r.id === meId ? 'is-me' : ''}"><span class="rank-medal">${medal[r.place - 1] || r.place + '위'}</span><b>${esc(r.name)}</b>${r.id === meId ? ' <span class="muted small">(나)</span>' : ''}${showRb ? `<span class="rank-rebuy ${r.rebuys ? 'on' : ''}">${r.rebuys ? `리바인 ${r.rebuys}번` : '리바인 없음'}</span>` : ''}${prizeOf(r.place) ? `<span class="rank-prize">${esc(prizeOf(r.place))}</span>` : ''}</li>`).join('')}</ol>
       ${showRb ? `<div class="rebuy-sum">${total ? `<b>리바인 합계 ${total}번</b> · ${rb.map((r) => `${esc(r.name)} ${r.rebuys}번`).join(' · ')}` : '리바인한 사람이 없어요'}</div>` : ''}`;
 }
 function tourneyResultText(st, res) {
   const prizeOf = tourneyPrizeOf(st, res);
-  const m = res.money && res.money.pool > 0 ? res.money : null;
-  const lines = [`[찬덤 토너먼트 결과] ${res.ranking.length}명${m ? ' · 실제 돈' : ''}`];
-  if (m) lines.push(`상금 ${fmt(m.pool)}원 (${m.label}) · 참가비 ${fmt(m.fee)}원`);
-  for (const r of res.ranking) lines.push(`${r.place}위 ${r.name}${r.rebuys ? ` · 리바인 ${r.rebuys}번` : ''}${r.paid || r.won ? ` · 낸 돈 ${fmt(r.paid || 0)}원 → 받은 돈 ${fmt(r.won || 0)}원 (${signWon(tourneyNet(r))})` : ''}${prizeOf(r.place) ? ` · ${prizeOf(r.place)}` : ''}`);
+  const lines = [`[찬덤 토너먼트 결과] ${res.ranking.length}명`];
+  for (const r of res.ranking) lines.push(`${r.place}위 ${r.name}${r.rebuys ? ` · 리바인 ${r.rebuys}번` : ''}${prizeOf(r.place) ? ` · ${prizeOf(r.place)}` : ''}`);
   const total = res.ranking.reduce((a, r) => a + (r.rebuys || 0), 0);
   if (res.rebuyOn || total) lines.push(`리바인 합계 ${total}번`);
   return lines.join('\n');
@@ -3518,7 +3300,7 @@ function openTourneyResult(st) {
   const res = st.room.tournament && st.room.tournament.result;
   if (!res) return;
   openModal('토너먼트 결과', `${tourneyResultHTML(st, res)}
-      <div class="row-btns"><button class="btn btn-outline" id="tr-copy">결과 복사하기</button><button class="btn btn-gold btn-lg" data-close>확인</button></div>${S.auth && !st.room.daily && !st.room.practice && !st.room.wallet ? `<p class="muted small center">이 결과는 '기록'(토너먼트 · 친구 순위${res.money && res.money.pool > 0 ? ' · 내 돈' : ''})에 저장돼요 ${recordsBtnHTML('tourney', '🏆 기록 보기')}</p>` : ''}`, (b) => {
+      <div class="row-btns"><button class="btn btn-outline" id="tr-copy">결과 복사하기</button><button class="btn btn-gold btn-lg" data-close>확인</button></div>${S.auth && !st.room.daily && !st.room.practice && !st.room.wallet ? `<p class="muted small center">이 결과는 '기록'(토너먼트 · 친구 순위)에 저장돼요 ${recordsBtnHTML('tourney', '🏆 기록 보기')}</p>` : ''}`, (b) => {
     const c = b.querySelector('#tr-copy');
     if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(tourneyResultText(st, res)); toast('결과를 복사했어요 · 단톡방에 붙여 넣어 보세요', 'ok'); } catch { toast('복사하지 못했어요', 'error'); } };
   });
@@ -3992,7 +3774,7 @@ function renderHome() {
   if (!(S.info && S.info.accounts === false)) RK.loadHubChamps();
   startRoomList('');
   loadHubLive();
-  loadWonToday('hub-won');
+  loadRecRow('hub-won');
   loadMyRooms('hub-myrooms');
   // 영상이 재생되지 않는 기기(절전 모드 등): 멈춘 첫 장면(포스터)만 보이게
   // 랑방 대전 타이틀 영상: 카드가 화면에 보일 때만 재생 (안 보이면 멈춤 · 데이터 아끼기)
@@ -4023,10 +3805,6 @@ function gamePickHTML(cur, name = 'game') {
   return `<div class="seg game-pick">${Object.entries(GAME_NAMES).map(([k, t]) => `<label class="seg-opt"><input type="radio" name="${name}" value="${k}" ${cur === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
 }
 
-// 실제 돈 토너먼트: 모인 참가비를 순위대로 나누는 방법 (서버 room.js 의 payoutLabel 과 같은 이름)
-const PAYOUTS = [['60/30/10', '1등 60% · 2등 30% · 3등 10%'], ['50/30/20', '1등 50% · 2등 30% · 3등 20%'], ['70/30', '1등 70% · 2등 30%'], ['100', '1등이 다 가져가기']];
-const payoutText = (k) => (PAYOUTS.find(([v]) => v === k) || PAYOUTS[0])[1];
-
 function settingsFormHTML(s, { forCreate = false } = {}) {
   return `
   ${forCreate ? `
@@ -4049,24 +3827,13 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
       <p class="muted tiny">한 장 공개: 두 장 중 한 장을 골라 모두에게 보여 준 뒤 베팅, 세 번째 카드를 받고 다시 베팅, 마지막에 세 장 중 두 장을 골라 승부 (한게임·피망 방식). 공개 없음: 공개·고르기 없이 가장 좋은 두 장이 자동</p>
     </div>
   </fieldset>
-  <fieldset class="fieldset chips-only money-mode">
-    <legend>돈 · 방식</legend>
-    <div class="field-lbl">돈</div>
+  <fieldset class="fieldset chips-only">
+    <legend>방식</legend>
     <div class="seg">
-      <label class="seg-opt"><input type="radio" name="money" value="won" ${s.money === 'won' ? 'checked' : ''}><span>💵 실제 돈<small>칩 1개 = 1원 · 정산표에 원</small></span></label>
-      <label class="seg-opt"><input type="radio" name="money" value="chips" ${s.money !== 'won' ? 'checked' : ''}><span>🎲 게임머니<small>칩으로만 · 돈 계산 없음</small></span></label>
-    </div>
-    <div class="field-lbl">방식</div>
-    <div class="seg">
-      <label class="seg-opt"><input type="radio" name="mode" value="cash" ${s.mode !== 'tournament' ? 'checked' : ''}><span>일반<small>리바인 가능 · 언제든 정산</small></span></label>
+      <label class="seg-opt"><input type="radio" name="mode" value="cash" ${s.mode !== 'tournament' ? 'checked' : ''}><span>일반<small>리바인 가능 · 언제든 끝내기</small></span></label>
       <label class="seg-opt"><input type="radio" name="mode" value="tournament" ${s.mode === 'tournament' ? 'checked' : ''}><span>토너먼트<small>블라인드 상승·탈락·순위</small></span></label>
     </div>
-    <label class="field money-won-only"><span><span class="cash-only">1인 금액</span><span class="tourney-only">참가비 <small class="muted">(1인 · 시작 칩 = 참가비 · 다시 참가도 같은 금액)</small></span></span>
-      <select class="input" name="buyWon">${(() => { const all = wonAllCap(); const vs = [1000, 3000, 5000, 10000, 20000, 30000, 50000, 100000, 200000, 300000, 500000, 1000000].filter((v) => v <= all); if (!vs.includes(all)) vs.push(all); const pick = Math.min(all, Number(s.buyWon || 10000)); if (!vs.includes(pick)) { vs.push(pick); vs.sort((a, b) => a - b); } return vs.map((v) => `<option value="${v}" ${pick === v ? 'selected' : ''}>${wonKo(v)}</option>`).join(''); })()}</select></label>
-    <label class="field money-chips-only"><span>시작 칩 <small class="muted">(1인)</small></span><input class="input" type="number" inputmode="numeric" name="startChips" min="100" value="${s.startChips}"></label>
-    <label class="field tourney-won-only"><span>상금 나누기 <small class="muted">(모인 참가비를 순위대로 · 100원 단위, 남는 돈은 1등)</small></span>
-      <select class="input" name="payout">${PAYOUTS.map(([v, t]) => `<option value="${v}" ${(s.payout || '60/30/10') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-    <p class="muted tiny money-won-only"><span class="cash-only">칩 1개 = 1원 · 리바인은 1번에 1원~2만 원 중 각자 선택 · 한 사람이 넣는 돈은 시작 금액·리바인·칩 추가 합쳐 최대 ${wonKo(wonAllCap())} · 블라인드는 금액에 맞춰 자동 · </span>${S.auth ? '' : '<b>실제 돈 방은 로그인해야 앉을 수 있어요</b> · '}하루 한도: 로그인한 아이디마다 <b>일반 게임과 토너먼트를 합쳐 하루 ${wonKo(wonAllCap())}</b>까지 잃을 수 있어요 (딴 돈을 가지고 나가면 그날은 그만큼 더 열려요 · 내일 0시에 누구나 ${wonKo(wonAllCap())}으로 새로 시작)</p>
+    <label class="field"><span>시작 칩 <small class="muted">(1인)</small></span><input class="input" type="number" inputmode="numeric" name="startChips" min="100" value="${s.startChips}"></label>
   </fieldset>
   <fieldset class="fieldset chips-only tourney-only">
     <legend>토너먼트 설정</legend>
@@ -4080,24 +3847,21 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
     <div class="prize-grid tourney-only"><span class="prize-head">순위별 상품 · 벌칙 <small class="muted">(선택 · 결과 화면에 나와요)</small></span>
       ${[['1등', '예: 치킨 쏘기 면제'], ['2등', '예: 음료수'], ['3등', ''], ['꼴찌', '예: 커피 쏘기']].map(([t, ph], i) => `<label class="prize-row"><b>${t}</b><input class="input" name="prize${i}" maxlength="24" placeholder="${ph}" value="${esc((s.prizes || [])[i] || '')}" autocomplete="off"></label>`).join('')}</div>
     <p class="muted small tourney-only">토너먼트는 정해진 시간마다 블라인드가 올라가고, 칩을 다 잃으면 탈락해요. 마지막까지 남은 사람이 우승이에요. 리바이 시간 안에는 다 잃어도 시작 칩으로 다시 들어오고, 늦게 온 친구도 앉을 수 있어요. 리바이 횟수를 「없음 (노리바인)」으로 하면 늦게 온 친구는 앉을 수 있지만, 다 잃으면 바로 탈락이에요.</p>
-    <p class="muted small tourney-won-only">💵 실제 돈 토너먼트: 모두 낸 참가비를 모아 순위대로 나눠요. 다시 참가할 때도 참가비를 한 번 더 내요. 결과는 '내 실제 돈 기록'과 '토너먼트 기록'에 남아요. 끝까지 안 하고 끝내면 참가비는 없던 걸로 해요.</p>
   </fieldset>
   <fieldset class="fieldset chips-only cash-only">
-    <legend>게임 시간 · 정산</legend>
-    <label class="field"><span>게임 시간 <small class="muted">(지나면 그 판이 끝난 뒤 자동으로 끝나고 정산표가 떠요)</small></span>
-      <select class="input" name="sessionMinutes">${[[0, '무제한 (방장이 끝낼 때 정산)'], [10, '10분'], [20, '20분'], [30, '30분'], [45, '45분'], [60, '1시간'], [90, '1시간 30분'], [120, '2시간'], [180, '3시간'], [240, '4시간']].map(([v, t]) => `<option value="${v}" ${Number(s.sessionMinutes || 0) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-    <div class="field money-chips-only"><span>정산 환산 <small class="muted">(선택 · 친구끼리 정한 값을 정산표에 같이 보여 줘요)</small></span>
-      <div class="settle-rate">칩 <input class="input" type="number" inputmode="numeric" name="settlePer" min="1" value="${s.settlePer || 1000}"> = <input class="input" type="number" inputmode="numeric" name="settleValue" min="0" value="${s.settleValue || ''}" placeholder="0"> <input class="input" name="settleUnit" maxlength="6" value="${esc(s.settleUnit || '')}" placeholder="단위"></div></div>
+    <legend>게임 시간</legend>
+    <label class="field"><span>게임 시간 <small class="muted">(지나면 그 판이 끝난 뒤 자동으로 끝나요)</small></span>
+      <select class="input" name="sessionMinutes">${[[0, '무제한 (방장이 끝낼 때까지)'], [10, '10분'], [20, '20분'], [30, '30분'], [45, '45분'], [60, '1시간'], [90, '1시간 30분'], [120, '2시간'], [180, '3시간'], [240, '4시간']].map(([v, t]) => `<option value="${v}" ${Number(s.sessionMinutes || 0) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
   </fieldset>
   <fieldset class="fieldset chips-only cash-only">
     <legend>리바인</legend>
     <label class="switch"><input type="checkbox" name="rebuyEnabled" ${s.rebuyEnabled ? 'checked' : ''}><span>리바인 허용</span></label>
     <div class="grid2">
-      <label class="field money-chips-only"><span>리바인 금액</span><input class="input" type="number" inputmode="numeric" name="rebuyAmount" min="1" value="${s.rebuyAmount}"></label>
+      <label class="field"><span>리바인 금액</span><input class="input" type="number" inputmode="numeric" name="rebuyAmount" min="1" value="${s.rebuyAmount}"></label>
       <label class="field"><span>1인당 최대 횟수</span><input class="input" type="number" inputmode="numeric" name="rebuyMax" min="1" max="99" value="${s.rebuyMax}"></label>
     </div>
-    <label class="switch money-chips-only"><input type="checkbox" name="rebuyFlex" ${s.rebuyFlex ? 'checked' : ''}><span>리바인 금액을 각자 정하기 <small class="muted">(아래 범위 안에서 신청하는 사람이 골라요)</small></span></label>
-    <div class="grid2 rebuy-range money-chips-only">
+    <label class="switch"><input type="checkbox" name="rebuyFlex" ${s.rebuyFlex ? 'checked' : ''}><span>리바인 금액을 각자 정하기 <small class="muted">(아래 범위 안에서 신청하는 사람이 골라요)</small></span></label>
+    <div class="grid2 rebuy-range">
       <label class="field"><span>최소 금액</span><input class="input" type="number" inputmode="numeric" name="rebuyLo" min="1" value="${s.rebuyLo || Math.round((s.rebuyAmount || 1000) / 2)}"></label>
       <label class="field"><span>최대 금액</span><input class="input" type="number" inputmode="numeric" name="rebuyHi" min="1" value="${s.rebuyHi || (s.rebuyAmount || 1000) * 2}"></label>
     </div>
@@ -4123,7 +3887,7 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
     <fieldset class="fieldset holdem-only-f">
       <legend>앤티 · 시간</legend>
       <label class="switch"><input type="checkbox" name="ante" ${s.ante === 'bb' ? 'checked' : ''}><span>BB 앤티 <small class="muted">(빅 블라인드 자리가 BB만큼 더 내서 팟이 커져요)</small></span></label>
-      <label class="switch b27-sw cash-only money-chips-only"><input type="checkbox" name="bounty27" ${s.bounty27 ? 'checked' : ''}><span>27 바운티 <small class="muted">(제일 안 좋은 패 2·7로 이기면 모두에게서 5BB씩 받아요)</small></span></label>
+      <label class="switch b27-sw cash-only"><input type="checkbox" name="bounty27" ${s.bounty27 ? 'checked' : ''}><span>27 바운티 <small class="muted">(제일 안 좋은 패 2·7로 이기면 모두에게서 5BB씩 받아요)</small></span></label>
       <label class="field"><span>타임뱅크 <small class="muted">(턴 시간이 끝나면 자동으로 더 생각할 시간)</small></span>
         <select class="input" name="timeBank">${[[0, '없음'], [15, '15초'], [30, '30초'], [60, '60초'], [90, '90초']].map(([v, t]) => `<option value="${v}" ${Number(s.timeBank === undefined ? 30 : s.timeBank) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="field"><span>결과 보는 시간 <small class="muted">(판이 끝나고 카드를 보여 주는 시간 · 다음 판까지)</small></span>
@@ -4144,7 +3908,7 @@ function bindMoreSet(form) {
     const parts = [g === 'seotda' ? `판돈 ${fmt(Number(v('bb')) || 0)}` : `블라인드 ${fmt(Number(v('sb')) || 0)}/${fmt(Number(v('bb')) || 0)}${tour && String(v('blindLevels')).trim() ? ' (표 직접)' : ''}`, `${v('minPlayers')}~${v('maxPlayers')}명`, `턴 ${v('turnSeconds')}초`];
     if (tour) parts.push(`테이블 ${v('tableSize')}명`);
     if (g === 'holdem' && v('ante') === true) parts.push('BB 앤티');
-    if (g === 'holdem' && !tour && (form.querySelector('input[name=money]:checked') || {}).value !== 'won' && v('bounty27') === true) parts.push('27 바운티');
+    if (g === 'holdem' && !tour && v('bounty27') === true) parts.push('27 바운티');
     el.textContent = '· ' + parts.join(' · ');
   };
   form.addEventListener('input', upd); form.addEventListener('change', upd);
@@ -4180,8 +3944,7 @@ function bindTourneyEst(form) {
   const upd = () => {
     const fd = new FormData(form);
     form.dataset.mode = fd.get('mode') === 'tournament' ? 'tournament' : 'cash';
-    // 실제 돈 토너먼트는 참가비가 곧 시작 칩 (칩 1개 = 1원)
-    const start = (fd.get('money') === 'won' ? Number(fd.get('buyWon')) : Number(fd.get('startChips'))) || 1000; const sb = Number(fd.get('sb')) || 10; const bb = Number(fd.get('bb')) || 20;
+    const start = Number(fd.get('startChips')) || 1000; const sb = Number(fd.get('sb')) || 10; const bb = Number(fd.get('bb')) || 20;
     const mins = Number(fd.get('levelMinutes')) || 7;
     const L = blindLadder(sb, bb, fd.get('blindLevels'));
     const est = (n) => { const tot = n * start; let i = L.findIndex((x) => x.bb >= tot / 25); if (i < 0) i = L.length - 1; return (i + 1) * mins; };
@@ -4205,27 +3968,6 @@ function bindGamePick(form, name = 'game') {
   form.querySelectorAll(`input[name=${name}]`).forEach((r) => { r.onchange = upd; });
   upd();
   bindSd3(form);
-  bindMoney(form);
-}
-// 돈 방식: 실제 돈이면 금액에 맞춰 블라인드를 자동으로
-// (일반 1만 원 → 50/100 = 100BB · 토너먼트 참가비 1만 원 → 100/200 = 50BB, 친구끼리 너무 길어지지 않게)
-// 게임머니로 바꾸면 시작 칩에 맞춰 (1,000 → 10/20)
-function bindMoney(form) {
-  const upd = (pick) => {
-    const won = (form.querySelector('input[name=money]:checked') || {}).value === 'won';
-    if (won) form.dataset.money = 'won'; else delete form.dataset.money;
-    if (!pick || !form.bb || !form.sb) return;
-    const tour = (form.querySelector('input[name=mode]:checked') || {}).value === 'tournament';
-    const base = won ? Number(form.buyWon && form.buyWon.value) || 10000 : Number(form.startChips && form.startChips.value) || 1000;
-    const per = won && !tour ? 100 : 50;
-    form.bb.value = Math.max(2, Math.round(base / per));
-    form.sb.value = Math.max(1, Math.round(base / per / 2));
-  };
-  // (칸에 붙인 처리는 폼 전체 처리보다 먼저 돌아서, 토너먼트 예상 시간은 바뀐 블라인드로 다시 계산돼요)
-  form.querySelectorAll('input[name=money]').forEach((r) => r.addEventListener('change', () => upd(true)));
-  form.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', () => { if (form.dataset.money === 'won') upd(true); }));
-  if (form.buyWon) form.buyWon.addEventListener('change', () => upd(true));
-  upd(false);
 }
 // 세 장 섯다를 고르면 '세장섯다 공개' 칸을 보인다
 function bindSd3(form) {
@@ -4239,15 +3981,12 @@ function readSettings(form) {
   const num = (k) => Number(fd.get(k));
   // 섯다는 스몰 블라인드가 없다: 기본 판돈(삥) = 빅 블라인드 칸
   if ((fd.get('game') || form.dataset.game) === 'seotda') fd.set('sb', fd.get('bb'));
-  // 실제 돈: 일반 게임 · 토너먼트 둘 다 (오목은 빼요) — 하루 한도는 둘을 합쳐서
-  const won = fd.get('money') === 'won' && (fd.get('game') || form.dataset.game) !== 'omok';
   const cash = fd.get('mode') !== 'tournament';
   return {
-    bounty27: !won && cash && (fd.get('game') || form.dataset.game || 'holdem') === 'holdem' && fd.get('bounty27') === 'on', // 게임머니 일반 게임만
-    money: won ? 'won' : 'chips', buyWon: num('buyWon') || 10000, payout: String(fd.get('payout') || '60/30/10'),
-    startChips: won ? num('buyWon') || 10000 : num('startChips'), turnSeconds: num('turnSeconds'), sb: num('sb'), bb: num('bb'),
+    bounty27: cash && (fd.get('game') || form.dataset.game || 'holdem') === 'holdem' && fd.get('bounty27') === 'on', // 홀덤 일반 게임만
+    startChips: num('startChips'), turnSeconds: num('turnSeconds'), sb: num('sb'), bb: num('bb'),
     minPlayers: num('minPlayers'), maxPlayers: num('maxPlayers'),
-    rebuyEnabled: fd.get('rebuyEnabled') === 'on', rebuyAmount: won ? num('buyWon') || 10000 : num('rebuyAmount'), rebuyFlex: !won && fd.get('rebuyFlex') === 'on', rebuyLo: num('rebuyLo') || undefined, rebuyHi: num('rebuyHi') || undefined, rebuyMax: fd.get('mode') === 'tournament' && fd.get('rebuyMaxT') ? num('rebuyMaxT') : num('rebuyMax'),
+    rebuyEnabled: fd.get('rebuyEnabled') === 'on', rebuyAmount: num('rebuyAmount'), rebuyFlex: fd.get('rebuyFlex') === 'on', rebuyLo: num('rebuyLo') || undefined, rebuyHi: num('rebuyHi') || undefined, rebuyMax: fd.get('mode') === 'tournament' && fd.get('rebuyMaxT') ? num('rebuyMaxT') : num('rebuyMax'),
     password: String(fd.get('password') || ''), approval: fd.get('approval') === 'on',
     mode: fd.get('mode') === 'tournament' ? 'tournament' : 'cash', levelMinutes: num('levelMinutes') || 7,
     ante: fd.get('ante') === 'on' ? 'bb' : 'none', timeBank: fd.get('timeBank') === null ? 30 : num('timeBank'),
@@ -4255,26 +3994,15 @@ function readSettings(form) {
     prizes: [0, 1, 2, 3].map((i) => String(fd.get('prize' + i) || '').trim()),
     tableSize: num('tableSize') || 9,
     resultSeconds: num('resultSeconds') || 10,
-    sessionMinutes: num('sessionMinutes') || 0, settlePer: num('settlePer') || 1000, settleValue: num('settleValue') || 0, settleUnit: String(fd.get('settleUnit') || '').trim(),
+    sessionMinutes: num('sessionMinutes') || 0,
     ...(fd.get('game') ? { game: fd.get('game') } : {}),
     cards: Number(fd.get('cards')) === 3 ? 3 : 2,
     sdOpen: fd.get('sdOpen') === 'none' ? 'none' : 'one',
   };
 }
 
-/** 칩 1개가 몇 원인지 — 서버 wonRateOf 와 같은 규칙 (실제 돈 방만 · 게임머니 방·오목은 0 = 한도 없음)
- *  게임머니 방은 정산 환산을 적어도 0 (12/12 사장님: 게임머니 방이 3만 원 한도에 걸려 안 만들어지던 것)
- *  토너먼트는 '실제 돈'을 고른 것만 1 (참가비 = 시작 칩) · 일반 게임과 합쳐 하루 3만 원 */
-function wonRateOf(s) {
-  if (s.game === 'omok') return 0;
-  if (s.mode === 'tournament') return s.money === 'won' ? 1 : 0;
-  if (s.money === 'won') return 1;
-  return 0;
-}
 function validateSettings(s) {
   if (!(s.startChips >= 100)) return '시작 칩은 100 이상이어야 해요';
-  const rate = wonRateOf(s);
-  if (rate > 0 && s.startChips * rate > wonAllCap() + 1e-6) return `시작 칩은 하루 한도(${wonKo(wonAllCap())}) 때문에 ${fmt(Math.floor(wonAllCap() / rate + 1e-9))}개까지예요`;
   if (!(s.sb >= 1) || !(s.bb >= 1)) return '블라인드는 1 이상이어야 해요';
   if (s.sb > s.bb) return '스몰 블라인드는 빅 블라인드보다 클 수 없어요';
   if (s.bb > s.startChips) return '빅 블라인드는 시작 칩보다 클 수 없어요';
@@ -4286,22 +4014,22 @@ function validateSettings(s) {
 
 const DEFAULTS = { startChips: 1000, sb: 10, bb: 20, minPlayers: 2, maxPlayers: 9, turnSeconds: 20, rebuyEnabled: true, rebuyAmount: 1000, rebuyMax: 3, password: '', approval: false, mode: 'cash', levelMinutes: 5, game: 'holdem' };
 
-/** 방 설정 한 줄 요약 (지난번 설정 알림): 💵 실제 돈 · 토너먼트 · 참가비 1만 원 */
+/** 방 설정 한 줄 요약 (지난번 설정 알림): 일반 · 시작 칩 1,000 */
 function setSummaryText(s) {
   if (s.game === 'omok') return '';
-  const won = (n) => (n >= 10000 && n % 10000 === 0 ? `${n / 10000}만 원` : n >= 1000 && n % 1000 === 0 ? `${n / 1000}천 원` : `${fmt(n)}원`);
   const mode = s.mode === 'tournament' ? '토너먼트' : '일반';
-  if (s.money === 'won') return `💵 실제 돈 · ${mode} · ${s.mode === 'tournament' ? '참가비 ' : ''}${won(Number(s.buyWon) || 10000)}`;
-  return `🎲 게임머니 · ${mode} · 시작 칩 ${fmt(Number(s.startChips) || 1000)}${s.bounty27 && mode === '일반' && (s.game || 'holdem') === 'holdem' ? ' · 27 바운티' : ''}`;
+  return `${mode} · 시작 칩 ${fmt(Number(s.startChips) || 1000)}${s.bounty27 && mode === '일반' && (s.game || 'holdem') === 'holdem' ? ' · 27 바운티' : ''}`;
 }
 function renderCreate() {
-  // 친구끼리는 실제 돈으로 칠 때가 더 많아서, 로그인했으면 '실제 돈 · 1만 원'이 기본 (손님은 실제 돈 방에 앉을 수 없어 게임머니)
   // 지난번에 방을 만든 설정이 있으면 그걸로 채운다 (게임마다 따로 · 비밀번호는 빼고) — 사장님 12/08: 같은 친구들과 같은 방식으로 자주 하니까
   const setKey = 'chandem:lastSet:' + (S.game || LS.get('chandem:lastGame', 'holdem'));
   const saved = LS.get(setKey, null);
-  let base = S.auth ? { ...DEFAULTS, money: 'won', buyWon: 10000, sb: 50, bb: 100 } : { ...DEFAULTS };
-  if (saved && typeof saved === 'object') base = { ...base, ...saved };
-  if (!S.auth && base.money === 'won') Object.assign(base, { money: 'chips', sb: DEFAULTS.sb, bb: DEFAULTS.bb });
+  let base = { ...DEFAULTS };
+  if (saved && typeof saved === 'object') {
+    base = { ...base, ...saved };
+    if (saved.money === 'won') { base.startChips = Number(saved.buyWon) || 10000; base.rebuyAmount = base.startChips; } // 예전 '실제 돈' 설정: 금액을 칩 수로
+    for (const k of ['money', 'buyWon', 'payout', 'settlePer', 'settleValue', 'settleUnit']) delete base[k];
+  }
   const sum = saved ? setSummaryText(base) : '';
   $app.innerHTML = `
   <main class="page">
@@ -4336,11 +4064,10 @@ function renderCreate() {
     if (!S.user) LS.set('chandem:name', name);
     const res = await emit('room:create', { name, settings, avatar: readAvatar(form), photo: readPhoto(form), auth: S.auth });
     if (!res.ok) return;
-    { // 다음에 방 만들 때 이 설정으로 채우기 (비밀번호는 안 남김 · 실제 돈이면 게임머니 칸은 처음 값으로)
+    { // 다음에 방 만들 때 이 설정으로 채우기 (비밀번호는 안 남김)
       const g = settings.game || S.game || 'holdem';
       const keep = { ...settings };
       delete keep.password;
-      if (keep.money === 'won') { delete keep.startChips; delete keep.rebuyAmount; }
       LS.set('chandem:lastSet:' + g, keep);
       LS.set('chandem:lastGame', g);
     }
@@ -4453,7 +4180,7 @@ function renderJoin() {
       <ul class="facts">
         <li><span>방장</span><b>${esc(d.hostName || '-')}</b></li>
         <li><span>참가 인원</span><b>${d.players} / ${d.maxPlayers}명</b></li>
-        <li><span>${d.settings.money === 'won' && d.game !== 'omok' ? (d.settings.mode === 'tournament' ? '참가비 (실제 돈)' : '1인 금액 (실제 돈)') : '시작 칩'}</span><b>${fmt(d.settings.startChips)}${d.settings.money === 'won' && d.game !== 'omok' ? '원' : ''}</b></li>
+        <li><span>시작 칩</span><b>${fmt(d.settings.startChips)}</b></li>
         <li><span>블라인드</span><b>${fmt(d.settings.sb)} / ${fmt(d.settings.bb)}</b></li>
         ${d.settings.bounty27 ? `<li><span>27 바운티</span><b>2·7로 이기면 모두에게서 5BB(${fmt(d.settings.bb * 5)})씩 받아요</b></li>` : ''}
         <li><span>상태</span><b>${d.phase === 'lobby' ? '대기실' : '게임 중 (다음 판부터 참가)'}</b></li>
@@ -4550,22 +4277,19 @@ function statusBadges(p, st) {
 
 function settingsSummaryHTML(s) {
   const tour = s.mode === 'tournament';
-  const won = s.money === 'won' && s.game !== 'omok'; // 실제 돈 방 (일반 게임 · 토너먼트 둘 다)
   const sm = Number(s.sessionMinutes) || 0;
   return `<ul class="facts">
-    <li><span>${won ? '돈 방식' : '시작 칩'}</span><b>${won ? `💵 실제 돈 · ${tour ? '참가비' : '1인'} ${fmt(s.startChips)}원` : fmt(s.startChips)}</b></li>
-    ${won && tour ? `<li><span>상금 나누기</span><b>${payoutText(s.payout)} · 모인 참가비를 순위대로</b></li>` : ''}
+    <li><span>시작 칩</span><b>${fmt(s.startChips)}</b></li>
     <li><span>블라인드</span><b>${fmt(s.sb)} / ${fmt(s.bb)}</b></li>
     ${s.bounty27 ? `<li><span>27 바운티</span><b>2·7로 이기면 모두에게서 5BB(${fmt(s.bb * 5)})씩 받아요</b></li>` : ''}
     <li><span>인원</span><b>${s.minPlayers}~${s.maxPlayers}명</b></li>
     <li><span>턴 제한</span><b>${s.turnSeconds}초</b></li>
-    <li><span>${tour ? '다시 참가' : '리바인'}</span><b>${tour ? (s.reentryLevels > 0 && s.rebuyMax === 0 ? `없음 (노리바인) · 늦은 참가는 레벨 ${s.reentryLevels}까지` : s.reentryLevels > 0 ? `레벨 ${s.reentryLevels}까지 · 1인 ${s.rebuyMax >= 99 ? '제한 없음' : `최대 ${s.rebuyMax}번`}${won ? ` · 1번에 참가비 ${fmt(s.startChips)}원` : ''}` : '없음') : s.rebuyEnabled ? `${won ? `1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 선택` : fmt(s.rebuyAmount)} · 최대 ${s.rebuyMax}번${won ? ' · 1인 합계 최대 3만 원' : ''}` : '없음'}</b></li>
-    ${won ? `<li><span>하루 한도</span><b>아이디마다 일반 게임과 토너먼트를 합쳐 하루 ${wonKo(wonAllCap())}까지 잃을 수 있어요</b></li>` : ''}
+    <li><span>${tour ? '다시 참가' : '리바인'}</span><b>${tour ? (s.reentryLevels > 0 && s.rebuyMax === 0 ? `없음 (노리바인) · 늦은 참가는 레벨 ${s.reentryLevels}까지` : s.reentryLevels > 0 ? `레벨 ${s.reentryLevels}까지 · 1인 ${s.rebuyMax >= 99 ? '제한 없음' : `최대 ${s.rebuyMax}번`}` : '없음') : s.rebuyEnabled ? `${fmt(s.rebuyAmount)} · 최대 ${s.rebuyMax}번` : '없음'}</b></li>
     ${s.mode !== 'tournament' && s.game !== 'omok' && s.rebuyEnabled ? `<li><span>칩 추가</span><b>리바인 횟수 안에서 언제든 · 한 번에 ${fmt(s.rebuyFlex ? s.rebuyHi : s.rebuyAmount)}까지</b></li>` : ''}
     ${s.game !== 'omok' ? `<li><span>결과 보는 시간</span><b>${s.resultSeconds || 10}초</b></li>` : ''}
     <li><span>게임</span><b>${GAME_NAMES[s.game || 'holdem']}${s.game === 'seotda' ? ` (${s.cards === 3 ? `세 장 · ${s.sdOpen === 'one' ? '한 장 공개' : '공개 없음'}` : '두 장'})` : ''}</b></li>
     <li><span>방식</span><b>${s.mode === 'tournament' ? `토너먼트 · ${s.levelMinutes}분마다 블라인드 상승` : '일반'}</b></li>
-    ${s.mode !== 'tournament' && s.game !== 'omok' ? `<li><span>게임 시간</span><b>${sm ? `${sm >= 60 ? `${Math.floor(sm / 60)}시간${sm % 60 ? ` ${sm % 60}분` : ''}` : `${sm}분`} · 끝나면 자동 정산` : '무제한'}</b></li>` : ''}
+    ${s.mode !== 'tournament' && s.game !== 'omok' ? `<li><span>게임 시간</span><b>${sm ? `${sm >= 60 ? `${Math.floor(sm / 60)}시간${sm % 60 ? ` ${sm % 60}분` : ''}` : `${sm}분`} · 끝나면 자동으로 끝나요` : '무제한'}</b></li>` : ''}
     ${s.mode === 'tournament' && (s.prizes || []).some(Boolean) ? `<li><span>상품·벌칙</span><b>${(s.prizes || []).map((t, i) => (t ? `${['1등', '2등', '3등', '꼴찌'][i]} ${esc(t)}` : '')).filter(Boolean).join(' · ')}</b></li>` : ''}
     <li><span>입장</span><b>${[s.hasPassword ? '비밀번호' : '', s.approval ? '방장 승인' : ''].filter(Boolean).join(' + ') || '링크만 있으면 누구나'}</b></li>
   </ul>`;
@@ -4630,9 +4354,7 @@ function renderLobby() {
       <button class="btn btn-sm btn-ghost" id="chart-btn">족보표</button>
     </header>
     ${guestNudgeHTML(st)}
-    ${st.room.settlement && st.room.needLogin ? settlementHTML(st.room.settlement, isHost) : ''}
     ${st.room.tournament && st.room.tournament.result ? `<section class="panel tr-last"><div class="sec-head"><h2 class="sec-title">지난 토너먼트 결과</h2><small class="muted">${hhmm(st.room.tournament.result.at)}</small></div>${tourneyResultHTML(st, st.room.tournament.result)}<div class="row-btns"><button class="btn btn-outline btn-sm" id="tr-open">크게 보기 · 복사</button>${tourneyHistBtnHTML()}</div></section>` : ''}
-    ${lobbyCapHTML(st)}
     <section class="panel">
       <h2 class="sec-title">친구 초대</h2>
       ${inviteHTML(st.room.code)}
@@ -4670,27 +4392,8 @@ function renderLobby() {
   </main>`;
   bindInvite($app, st.room.code);
   bindCommon();
-  const lcap = $app.querySelector('#lobby-cap');
-  if (lcap) lcap.onclick = () => openCapModal();
-  $app.querySelectorAll('[data-buy-pick]').forEach((b) => { b.onclick = () => openBuyPick(S.state); });
   const tro = $app.querySelector('#tr-open');
   if (tro) tro.onclick = () => openTourneyResult(st);
-  const cp = $app.querySelector('#settle-copy');
-  const sl = $app.querySelector('#settle-log');
-  if (sl) sl.onclick = () => openHistory('hands');
-  if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(settlementText(st.room.settlement)); toast('정산표를 복사했어요 · 단톡방에 붙여 넣어 보세요', 'ok'); } catch { toast('복사하지 못했어요', 'error'); } };
-  // 게임이 끝나면: 참여했던 사람에게 정산표(딴 돈·잃은 돈)를 바로 띄운다 (한 번만)
-  const stl = st.room.settlement;
-  if (stl && st.room.needLogin && S.settleSeen !== stl.at && st.me) { // 정산표는 실제 돈 방에서만 (게임머니·AI 연습은 없음)
-    S.settleSeen = stl.at;
-    openModal('게임 끝 · 정산표', settlementHTML(stl, false).replace('<section class="panel settle">', '<section class="settle settle-pop">'), (b) => {
-      const lg = b.querySelector('#settle-log');
-      if (lg) lg.onclick = () => openHistory('hands');
-      const c = b.querySelector('#settle-copy');
-      if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(settlementText(stl)); toast('정산표를 복사했어요 · 단톡방에 붙여 넣어 보세요', 'ok'); } catch { toast('복사하지 못했어요', 'error'); } };
-    }, { wide: true });
-    sound.play('collect');
-  }
   RK.fitNames($app);
   RK.refreshRoom(st);
   $app.querySelectorAll('[data-approve]').forEach((b) => { b.onclick = () => emit('host:approve', { id: b.dataset.approve, ok: true }); });
@@ -4724,8 +4427,6 @@ function seatMapHTML(st) {
   }).join('')}</div>`;
 }
 
-// ── 정산표 ──
-const settleMoney = (chips, v) => (v ? `${Math.round((chips / v.per) * v.value).toLocaleString('ko-KR')}${esc(v.unit)}` : '');
 async function doRebuy(amount) {
   const r = await emit('game:rebuy', amount ? { amount } : {});
   if (r.ok) { toast(`리바인 신청 완료${amount ? ` (+${fmt(amount)})` : ''}! 다음 판부터 적용돼요`, 'ok'); sound.play('chips'); }
@@ -4734,14 +4435,14 @@ async function doRebuy(amount) {
 function openAddonModal(st) {
   const me = st.me;
   const s = st.room.settings;
-  if (!me || !me.canAddon) { toast(!s.rebuyEnabled ? '이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요' : me && me.capLeft === 0 ? `더 넣을 수 없어요 — 한 아이디는 하루에 모든 방 합쳐 ${wonKo(wonMyCap(me))}까지예요 (내일 0시에 다시 열려요)` : me && me.rebuys >= s.rebuyMax ? `리바인 ${s.rebuyMax}번을 다 썼어요` : me && me.stack === 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요', 'info'); return; }
+  if (!me || !me.canAddon) { toast(!s.rebuyEnabled ? '이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요' : me && me.rebuys >= s.rebuyMax ? `리바인 ${s.rebuyMax}번을 다 썼어요` : me && me.stack === 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요', 'info'); return; }
   const hi = me.addonLeft;
   const per = Math.max(1, me.addonPer || hi);
   const left = s.rebuyMax - me.rebuys;
   const lo = Math.max(me.addonLo || 0, 1);
   const bbStep = Math.max(1, s.bb || 1);
   const step = per % bbStep === 0 && (lo <= bbStep || lo % bbStep === 0) ? bbStep : 1; // 슬라이더가 리바인 금액의 배수에 딱 맞게
-  const unit = s.money === 'won' ? '원' : '칩';
+  const unit = '칩';
   const nice = (v) => { const u = Math.max(step, v >= 1000 ? 100 : v >= 200 ? 50 : 10); return Math.max(step, Math.round(v / u) * u); };
   // 빠른 버튼: 리바인 1번치의 절반 · 1번치 · 2번치 · … · 남은 횟수 전부 (최대 5개)
   const mult = left >= 99 ? [1, 2, 3, 5] : [...new Set([1, 2, 3, left].filter((k) => k >= 1 && k <= left))];
@@ -4755,7 +4456,7 @@ function openAddonModal(st) {
     <p class="small center" id="ad-use"></p>
     <input type="range" id="ad-r" min="${Math.min(Math.max(step, lo), hi)}" max="${hi}" step="${step}" value="${start}">
     <div class="rp-quick">${quick.map((v) => `<button type="button" class="btn btn-sm btn-outline" data-ad="${v}">${label(v)}</button>`).join('')}</div>
-    <p class="muted tiny">${s.money === 'won' ? `실제 돈 방은 리바인·칩 추가를 합쳐 <b>한 번에 최대 ${fmt(Math.min(per, 20000))}원</b> (몰아 사기·겹쳐 신청 없음) · 아이디당 하루 ${wonKo(wonMyCap(me))} (모든 방 합계). 진행 중인 판이 끝나면 칩에 더해지고, 그다음에 또 살 수 있어요` : `리바인 1번 = 최대 ${fmt(per)}. 남은 횟수 안이면 <b>여러 번치를 한 번에</b> 추가할 수 있어요. 진행 중인 판이 끝나면 칩에 더해지고, 정산표에서 내 바이인에 더해져요${me.pendingAdd ? ' · 대기 중인 금액에 합쳐져요' : ''}`}</p>
+    <p class="muted tiny">리바인 1번 = 최대 ${fmt(per)}. 남은 횟수 안이면 <b>여러 번치를 한 번에</b> 추가할 수 있어요. 진행 중인 판이 끝나면 칩에 더해지고, 내 바이인에도 더해져요${me.pendingAdd ? ' · 대기 중인 금액에 합쳐져요' : ''}</p>
     <button class="btn btn-gold btn-lg" id="ad-go" type="button">칩 추가 신청</button></div>`, (b) => {
     const r = b.querySelector('#ad-r'); const v = b.querySelector('#ad-v'); const u = b.querySelector('#ad-use');
     const set = (x) => { r.value = x; const n = Number(r.value); v.textContent = fmt(n); const k = usesOf(n); u.innerHTML = `리바인 <b>${k}번</b> 사용${left >= 99 ? '' : ` · 남는 리바인 ${left - k}번`}${n % per && k > 1 ? ` <span class="muted tiny">(${fmt(per * k)}까지 같은 횟수)</span>` : ''}`; };
@@ -4778,32 +4479,29 @@ function rebuyPickable(st) {
 function openRebuyPick(st, then, label) { // then: 관전석에서 '리바인하고 앉기' (금액을 고른 뒤 앉기까지)
   const s = st.room.settings;
   const me = st.me;
-  const won = s.money === 'won';
-  const realLeft = Math.max(1, s.rebuyMax - (me ? me.rebuys : 0));
-  const left = won ? 1 : realLeft; // 실제 돈 방은 몰아 사기 없이 1번에 1원~2만 원
+  const left = Math.max(1, s.rebuyMax - (me ? me.rebuys : 0));
   const flex = s.rebuyFlex;
   const per = flex ? s.rebuyHi : s.rebuyAmount;
-  const cap = me && me.capLeft != null ? me.capLeft : Infinity; // 하루 한도까지 남은 만큼
-  const hi = Math.max(1, Math.min(per * Math.min(left, 99), cap));
+  const hi = Math.max(1, per * Math.min(left, 99));
   const lo0 = flex ? s.rebuyLo : s.rebuyAmount;
   const bbStep = Math.max(1, s.bb || 1);
-  const step = won ? (hi >= 1000 ? 1000 : 1) : per % bbStep === 0 && lo0 % bbStep === 0 ? bbStep : 1;
-  const lo = Math.min(hi, won ? Math.max(lo0, step) : lo0);
-  const unit = won ? '원' : '칩';
+  const step = per % bbStep === 0 && lo0 % bbStep === 0 ? bbStep : 1;
+  const lo = Math.min(hi, lo0);
+  const unit = '칩';
   const start = Math.min(hi, Math.max(lo, s.rebuyAmount));
   const mult = left >= 99 ? [1, 2, 3, 5] : [...new Set([1, 2, 3, left].filter((k) => k >= 1 && k <= left))];
-  const quick = [...new Set(won ? [5000, 10000, 20000, hi] : [...(flex ? [lo] : []), ...mult.map((k) => per * k)])].filter((v) => v >= lo && v <= hi).slice(0, 5);
+  const quick = [...new Set([...(flex ? [lo] : []), ...mult.map((k) => per * k)])].filter((v) => v >= lo && v <= hi).slice(0, 5);
   const usesOf = (v) => Math.max(1, Math.ceil(v / per));
   openModal('리바인 금액', `<div class="rebuy-pick">
-    <p class="muted small">${won ? `리바인 1번에 ${fmt(s.rebuyLo)}~${fmt(s.rebuyHi)}원 중 골라요 · 한 아이디가 넣는 돈은 하루에 모든 방 합쳐 최대 ${wonKo(wonMyCap(me))}` : `리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요`}</p>
+    <p class="muted small">리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요</p>
     <div class="rp-amt"><b id="rp-v">${fmt(start)}</b> ${unit}</div>
     <p class="small center" id="rp-use"></p>
     <input type="range" id="rp-r" min="${lo}" max="${hi}" step="${step}" value="${start}">
     <div class="rp-quick">${quick.map((v) => `<button type="button" class="btn btn-sm btn-outline" data-rp="${v}">${fmt(v)}${v > per ? ` · ${usesOf(v)}번` : ''}</button>`).join('')}</div>
-    <p class="muted tiny">${then ? '자리에 앉고 다음 판부터 칩이 들어가요' : '다음 판부터 적용돼요'} · 정산표에서 내 바이인에 더해져요</p>
+    <p class="muted tiny">${then ? '자리에 앉고 다음 판부터 칩이 들어가요' : '다음 판부터 적용돼요'}</p>
     <button class="btn btn-gold btn-lg" id="rp-go" type="button">${esc(label || '리바인 신청')}</button></div>`, (b) => {
     const r = b.querySelector('#rp-r'); const v = b.querySelector('#rp-v'); const u = b.querySelector('#rp-use');
-    const set = (x) => { r.value = x; const n = Number(r.value); v.textContent = fmt(n); const k = usesOf(n); u.innerHTML = won ? `리바인 1번 사용 · 더 넣을 수 있는 돈 ${fmt(Math.max(0, cap - n))}원${realLeft >= 99 ? '' : ` · 남는 리바인 ${realLeft - 1}번`}` : `리바인 <b>${k}번</b> 사용${left >= 99 ? '' : ` · 남는 리바인 ${left - k}번`}`; };
+    const set = (x) => { r.value = x; const n = Number(r.value); v.textContent = fmt(n); const k = usesOf(n); u.innerHTML = `리바인 <b>${k}번</b> 사용${left >= 99 ? '' : ` · 남는 리바인 ${left - k}번`}`; };
     set(start);
     r.oninput = () => set(r.value);
     b.querySelectorAll('[data-rp]').forEach((q) => { q.onclick = () => set(q.dataset.rp); });
@@ -4817,7 +4515,6 @@ function comeBack(st, seat) {
   if (!cb) return;
   if (cb.why) { toast(cb.why, 'info'); return; }
   if (cb.kind === 'rebuy' && rebuyPickable(st)) { openRebuyPick(st, (a) => comeBackGo(a, seat), '리바인하고 앉기'); return; }
-  if (cb.kind === 'reenter' && cb.fee > 0 && !confirm(`참가비 ${fmt(cb.fee)}원을 내고 다시 참가할까요? (칩 ${fmt(cb.chips)} · 오늘 한도에서 빠져요)`)) return;
   comeBackGo(undefined, seat);
 }
 async function comeBackGo(amount, seat) {
@@ -4826,44 +4523,9 @@ async function comeBackGo(amount, seat) {
   if (!r.ok) return;
   sound.play('chips');
   if (r.movedTo) return; // 이 테이블이 꽉 차서 다른 테이블로 옮겨 앉음 → 'room:moved' 가 화면을 바꿔요
-  if (cb && cb.kind === 'reenter') toast(`다시 참가했어요 · 칩 ${fmt(cb.chips)}${cb.fee ? ` · 참가비 ${fmt(cb.fee)}원` : ''}`, 'ok');
+  if (cb && cb.kind === 'reenter') toast(`다시 참가했어요 · 칩 ${fmt(cb.chips)}`, 'ok');
   else toast(`리바인 신청 완료${amount ? ` (+${fmt(amount)})` : ''} · ${r.seat != null ? `${r.seat + 1}번 자리에 ` : ''}앉았어요 · 다음 판부터 칩이 들어가요`, 'ok');
 }
-function settlementHTML(x, isHost) {
-  const v = x.value;
-  const cls = (n) => (n > 0 ? 'plus' : n < 0 ? 'minus' : '');
-  return `<section class="panel settle">
-    <div class="sec-head"><h2 class="sec-title">정산 결과</h2><small class="muted">${x.hands}판 · ${hhmm(x.at)}${x.reason ? ` · ${esc(x.reason)}` : ''}</small></div>
-    <table class="ledger"><thead><tr><th>이름</th><th>바이인</th><th>최종 칩</th><th>손익</th>${v ? `<th>${esc(v.unit) || '환산'}</th>` : ''}</tr></thead><tbody>
-    ${x.rows.map((r) => `<tr class="${r.left ? 'row-left' : ''}"><td>${esc(r.name)}${r.left ? ' <small class="tag-left">중간에 나감</small>' : ''}${r.rebuys ? `<small class="muted row-sub">리바인 ${r.rebuys}번${r.addon ? ` (그중 칩 추가 ${fmt(r.addon)})` : ''}</small>` : ''}</td><td>${fmt(r.buyIn)}</td><td>${fmt(r.out)}</td><td class="${cls(r.net)}">${signed(r.net)}</td>${v ? `<td class="${cls(r.net)}">${r.net > 0 ? '+' : r.net < 0 ? '−' : ''}${settleMoney(Math.abs(r.net), v)}</td>` : ''}</tr>`).join('')}
-    </tbody></table>
-    ${x.transfers.length ? `<h3 class="sub-title">누가 누구에게</h3><ul class="settle-list">${x.transfers.map((t) => `<li><b>${esc(t.from)}</b> → <b>${esc(t.to)}</b><span>${v && v.per === 1 && v.value === 1 ? settleMoney(t.chips, v) : `${fmt(t.chips)}칩${v ? ` · ${settleMoney(t.chips, v)}` : ''}`}</span></li>`).join('')}</ul>` : `<p class="muted small">${x.rows.some((r) => r.net) ? '사람끼리 주고받을 칩은 없어요 (봇과 오간 칩은 정산에서 빠져요)' : '모두 본전이에요!'}</p>`}
-    ${x.leftCount ? `<p class="muted tiny">중간에 나간 ${x.leftCount}명도 나갈 때 가지고 있던 칩으로 정산에 들어가 있어요</p>` : ''}
-    ${typeof x.sumNet === 'number' && !x.bots ? `<p class="tiny ${x.sumNet ? 'warn-txt' : 'muted'}">${x.sumNet ? `칩 합계가 ${signed(x.sumNet)} 어긋나요 (판 기록에서 확인해 주세요)` : '✓ 칩 합계 확인: 딴 칩 = 잃은 칩'}</p>` : ''}
-    ${x.lastHand ? lastHandHTML(x.lastHand, S.state && S.state.room.myLastCards) : ''}
-    ${v ? `<p class="muted tiny">환산: 칩 ${fmt(v.per)} = ${fmt(v.value)}${esc(v.unit)} (방장이 정한 값을 보여 주기만 해요. 이 앱에는 돈을 주고받는 기능이 없어요)</p>` : ''}
-    <button class="btn btn-outline" id="settle-log">판 기록 · 칩 장부 · 진행 로그 보기</button>
-    <button class="btn btn-gold" id="settle-copy">정산표 복사하기</button>
-    ${S.auth ? `<p class="muted tiny center">이 정산표는 '기록 → 친구 순위'에 저장돼요 (같이 한 사람만 봐요) ${recordsBtnHTML('friends', '📊 기록 보기')}</p>` : ''}
-    ${isHost ? '<p class="muted tiny">방장: 다시 시작하면 정산표는 사라지고 새 게임이 시작돼요</p>' : ''}
-  </section>`;
-}
-// 정산표 아래: 마지막 판 카드 (게임이 끝나도 마지막에 뭐였는지 볼 수 있게)
-function lastHandHTML(x, mine) {
-  return `<div class="last-hand"><h3 class="sub-title">마지막 판 #${x.no} · ${x.type === 'fold' ? '모두 폴드' : '쇼다운'} · 팟 ${fmt(x.pot)}</h3>
-    <div class="hh-board">${(x.board || []).map((c) => cardHTML(c, { size: 'sm' })).join('') || '<span class="muted small">바닥 카드 없이 끝남</span>'}</div>
-    ${mine && mine.length ? `<div class="hh-hand mine-last"><b>내 패</b>${mine.map((c) => cardHTML(c, { size: 'xs' })).join('')}<span>${(x.board || []).length >= 3 ? esc(bestHand(mine.concat(x.board)).name) : ''}</span></div>` : ''}
-    ${(x.hands || []).map((v) => `<div class="hh-hand ${v.won ? 'won' : ''}"><b>${esc(v.name)}</b>${(v.cards || []).map((c) => cardHTML(c || '??', { size: 'xs' })).join('')}<span>${v.hand ? esc(v.hand) : ''}${v.won ? ' 🏆' : ''}</span></div>`).join('')}
-    ${!(x.hands || []).length && (x.winners || []).length ? `<p class="muted small">${x.winners.map(esc).join(', ')} 승리</p>` : ''}</div>`;
-}
-function settlementText(x) {
-  const v = x.value;
-  const lines = [`[찬덤 홀덤 정산] ${x.hands}판`];
-  for (const r of x.rows) lines.push(`${r.name}: ${signed(r.net)}칩${v ? ` (${r.net >= 0 ? '+' : '−'}${settleMoney(Math.abs(r.net), v)})` : ''}`);
-  if (x.transfers.length) { lines.push('— 보내기 —'); for (const t of x.transfers) lines.push(`${t.from} → ${t.to} ${v && v.per === 1 && v.value === 1 ? settleMoney(t.chips, v) : `${fmt(t.chips)}칩${v ? ` (${settleMoney(t.chips, v)})` : ''}`}`); }
-  return lines.join('\n');
-}
-
 function playerRowHTML(p, st, isHost) {
   const me = st.me && st.me.id === p.id;
   return `<div class="list-row ${me ? 'is-me' : ''}${isHost && !me ? ' has-acts' : ''}" data-pid="${esc(p.id)}">
@@ -4941,22 +4603,21 @@ function openKickModal() {
 function openSettingsModal() {
   const s = S.state.room.settings;
   const live = S.state.room.phase === 'playing';
-  openModal(live ? '게임 중 설정 바꾸기' : '방 설정 바꾸기', `<form class="form" id="set-form">${live ? '<p class="live-note">게임 중이라 <b>게임 종류·방식·돈 방식·블라인드</b>는 그대로예요 (블라인드는 메뉴의 「블라인드 올리기」 투표로). 나머지는 바꾸면 <b>진행 중인 판이 끝난 뒤</b> 적용돼요.</p>' : ''}${settingsFormHTML(s)}<button class="btn btn-gold btn-lg">저장</button></form>`, (body) => {
+  openModal(live ? '게임 중 설정 바꾸기' : '방 설정 바꾸기', `<form class="form" id="set-form">${live ? '<p class="live-note">게임 중이라 <b>게임 종류·방식·블라인드</b>는 그대로예요 (블라인드는 메뉴의 「블라인드 올리기」 투표로). 나머지는 바꾸면 <b>진행 중인 판이 끝난 뒤</b> 적용돼요.</p>' : ''}${settingsFormHTML(s)}<button class="btn btn-gold btn-lg">저장</button></form>`, (body) => {
     const form = body.querySelector('#set-form');
     if (live) {
       form.dataset.live = '1';
-      ['mode', 'money', 'buyWon', 'payout', 'sb', 'bb', 'minPlayers', 'cards', 'sdOpen', 'levelMinutes', 'tableSize', 'reentryLevels', 'rebuyMaxT', 'blindLevels'].forEach((n) => form.querySelectorAll(`[name="${n}"]`).forEach((i) => { i.disabled = true; const w = i.closest('.seg') || i.closest('.field') || i.closest('label'); if (w) w.classList.add('locked'); }));
+      ['mode', 'sb', 'bb', 'minPlayers', 'cards', 'sdOpen', 'levelMinutes', 'tableSize', 'reentryLevels', 'rebuyMaxT', 'blindLevels'].forEach((n) => form.querySelectorAll(`[name="${n}"]`).forEach((i) => { i.disabled = true; const w = i.closest('.seg') || i.closest('.field') || i.closest('label'); if (w) w.classList.add('locked'); }));
     }
     form.dataset.game = s.game || 'holdem'; // 게임에 맞는 칸만 (섯다: 기본 판돈)
     bindSd3(form);
     bindTourneyEst(form); // 일반·토너먼트에 맞는 칸만
-    bindMoney(form);
     bindMoreSet(form);
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (live) form.querySelectorAll('[disabled]').forEach((i) => { i.disabled = false; }); // 잠근 칸도 값은 그대로 보낸다 (서버가 어차피 무시)
       const next = readSettings(form);
-      if (live) Object.assign(next, { mode: s.mode, money: s.money, buyWon: s.buyWon, payout: s.payout, sb: s.sb, bb: s.bb, minPlayers: s.minPlayers });
+      if (live) Object.assign(next, { mode: s.mode, sb: s.sb, bb: s.bb, minPlayers: s.minPlayers });
       const bad = validateSettings(next);
       if (bad) { openMoreSet(form); toast(bad, 'error'); return; }
       const r = await emit('lobby:settings', { settings: next });
@@ -5322,14 +4983,14 @@ function renderTop(st) {
       : `<b>${st.room.practiceTable ? esc(st.room.practiceTable) + ' · ' : ''}${fmt(st.room.settings.sb)}/${fmt(st.room.settings.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}${st.room.settings.bounty27 ? ' · 27 바운티' : ''}</b><small>${st.room.finalLeft ? `<i class="tb-final">${finalText(st)}</i>` : st.room.endsAt ? `⏰ 정산까지 <i data-level-at="${st.room.endsAt}">-</i>` : `${st.room.practiceTable ? '연습 테이블' : `방 ${esc(st.room.code)}`}${st.room.handNo ? ` · ${st.room.handNo}번째 판` : ''}`}</small>`;
     // 관전 중인 사람: 위 줄에 '관전 N명' (누르면 이름 목록)
     const specs = st.players.filter((p) => p.role === 'spectator' && !p.leaving && !p.isBot);
-    const specBtn = specs.length ? `<button type="button" class="tb-spec" id="tb-spec">관전 ${specs.length}명${capPillHTML(st) ? '' : ` · ${esc(specs.slice(0, 2).map((p) => p.name).join(', '))}${specs.length > 2 ? ' 외' : ''}`}</button>` : '';
+    const specBtn = specs.length ? `<button type="button" class="tb-spec" id="tb-spec">관전 ${specs.length}명 · ${esc(specs.slice(0, 2).map((p) => p.name).join(', '))}${specs.length > 2 ? ' 외' : ''}</button>` : '';
     // 12/14 b 나가기를 메뉴 맨 아래(스크롤해야 보임)에서 맨 왼쪽 위로 — 피망 · 한게임 포커처럼 문 그림 + 「나가기」 글자 · 예약하면 「예약」
     const rsv = exitReserved(st);
     el.innerHTML = `
       <button class="tb-ico tb-exit${rsv ? ' on' : ''}" id="exit-btn" aria-label="${rsv ? '나가기 예약됨 · 누르면 취소하거나 바로 나가기' : '나가기'}">${TI.door}<span>${rsv ? '예약' : '나가기'}</span></button>
       <button class="tb-ico" id="menu-btn" aria-label="메뉴">${TI.menu}${pendingCount ? `<span class="dot">${pendingCount}</span>` : ''}</button>
       ${finishBtnHTML(st)}
-      <div class="tb-mid">${mid}${capPillHTML(st) || specBtn ? `<div class="tb-pills">${capPillHTML(st)}${specBtn}</div>` : ''}</div>
+      <div class="tb-mid">${mid}${specBtn ? `<div class="tb-pills">${specBtn}</div>` : ''}</div>
       <button class="tb-ico" id="log-btn" aria-label="기록 · 칩 장부">${TI.list}</button>
       <button class="tb-ico" id="orient-btn" data-nolock aria-label="${S.portLock ? '화면 방향 (세로로 고정됨)' : S.landLock ? '화면 방향 (가로로 고정됨)' : '화면 방향'}">${TI.rotate}${dirLocked() ? `<i class="tb-lockb" aria-hidden="true">${TI.lock}</i>` : ''}</button>
       ${isStandalone() && IS_IOS ? '' : `<button class="tb-ico" id="fs-btn" data-nolock aria-label="${fsEl() ? '전체 화면 끄기' : '전체 화면'}">${fsEl() ? TI.unfull : TI.full}</button>`}
@@ -5352,7 +5013,7 @@ function renderTop(st) {
   el.innerHTML = `
     <button class="tb-ico tb-exit${rsv2 ? ' on' : ''}" id="exit-btn" aria-label="${rsv2 ? '나가기 예약됨 · 누르면 취소하거나 바로 나가기' : '나가기'}">${TI.door}<span>${rsv2 ? '예약' : '나가기'}</span></button>
     ${logoHTML(true)}
-    <div class="g-info"><span class="mono">${esc(st.room.code)}</span><span>${st.room.finalLeft ? `<b class="tb-final">${finalText(st)}</b>` : st.room.handNo ? `${st.room.handNo}번째 판` : ''}</span>${capPillHTML(st)}</div>
+    <div class="g-info"><span class="mono">${esc(st.room.code)}</span><span>${st.room.finalLeft ? `<b class="tb-final">${finalText(st)}</b>` : st.room.handNo ? `${st.room.handNo}번째 판` : ''}</span></div>
     <div class="spacer"></div>
     ${finishBtnHTML(st, true)}
     <button class="icon-btn share-icon" id="share-top" aria-label="초대 링크 공유">${P.hubIcon('link')}</button>
@@ -5367,41 +5028,29 @@ function renderTop(st) {
   bindTopExtras(el, st);
 }
 
-// ── 게임 끝내기(방장) · 실제 돈 한도 표시 ──
+// ── 게임 끝내기(방장): 몇 판 더 하고 끝낼지 ──
 function canFinish(st) {
-  return !!(st.me && st.me.isHost && st.room.phase === 'playing' && !st.room.tournament && gameOf(st) !== 'omok' && st.room.needLogin); // 실제 돈 방에서만
+  return !!(st.me && st.me.isHost && st.room.phase === 'playing' && !st.room.tournament && gameOf(st) !== 'omok' && !st.room.practice && !st.room.wallet); // 친구 방 일반 게임
 }
 function finalText(st) {
   const n = st.room.finalLeft;
-  return st.room.finalDone ? '🏁 곧 정산' : n === 1 ? '🏁 마지막 판!' : `🏁 남은 ${n}판`;
+  return st.room.finalDone ? '🏁 곧 끝나요' : n === 1 ? '🏁 마지막 판!' : `🏁 남은 ${n}판`;
 }
 /** 방장에게만: 위 줄의 '종료' 버튼 (예약하면 남은 판 수) */
 function finishBtnHTML(st, txt = false) {
   if (!canFinish(st)) return '';
   const n = st.room.finalLeft;
-  if (txt) return `<button class="btn btn-sm ${n ? 'btn-gold' : 'btn-outline'} fin-btn" id="fin-btn">🏁 ${st.room.finalDone ? '곧 정산' : n ? `남은 ${n}판` : '종료'}</button>`;
-  return `<button class="tb-ico tb-fin ${n ? 'on' : ''}" id="fin-btn" aria-label="게임 끝내기">${TI.flag}<span>${st.room.finalDone ? '정산' : n ? `${n}판` : '종료'}</span></button>`;
-}
-/** 실제 돈 방: 오늘 남은 한도 (누르면 자세히) · 손님은 '로그인해야 앉아요' */
-function capPillHTML(st) {
-  const me = st.me;
-  if (!me) return '';
-  const w = me.won;
-  if (!w) return st.room.needLogin && !S.user ? '<button type="button" class="tb-cap warn" id="tb-cap">🔒 로그인해야 앉아요</button>' : '';
-  if (w.dayLeft == null) return '<button type="button" class="tb-cap warn" id="tb-cap">🔒 로그인해야 앉아요</button>';
-  const left = Math.min(w.dayLeft, w.roomLeft);
-  return `<button type="button" class="tb-cap ${left <= 0 ? 'warn' : ''}" id="tb-cap">오늘 한도 <b>${fmt(w.dayLeft)}원</b> 남음</button>`;
+  if (txt) return `<button class="btn btn-sm ${n ? 'btn-gold' : 'btn-outline'} fin-btn" id="fin-btn">🏁 ${st.room.finalDone ? '곧 끝' : n ? `남은 ${n}판` : '종료'}</button>`;
+  return `<button class="tb-ico tb-fin ${n ? 'on' : ''}" id="fin-btn" aria-label="게임 끝내기">${TI.flag}<span>${st.room.finalDone ? '끝' : n ? `${n}판` : '종료'}</span></button>`;
 }
 function bindTopExtras(el, st) {
   const fb = el.querySelector('#fin-btn');
   if (fb) fb.onclick = () => openFinishModal();
-  const cb = el.querySelector('#tb-cap');
-  if (cb) cb.onclick = () => openCapModal();
   // 마지막 판이 시작되면 모두에게 크게 한 번 알림
   const n = st.room.finalLeft;
   if (n === 1 && st.room.handNo && S.finalToast !== st.room.code + ':' + st.room.handNo) {
     S.finalToast = st.room.code + ':' + st.room.handNo;
-    toast('🏁 마지막 판이에요! 이 판이 끝나면 게임을 마치고 정산표가 떠요', 'ok');
+    toast('🏁 마지막 판이에요! 이 판이 끝나면 게임을 마쳐요', 'ok');
     try { sound.play('turn'); } catch {}
   }
 }
@@ -5413,18 +5062,18 @@ function openFinishModal() {
   const running = !!(st.hand && !st.hand.finished);
   const choices = [[1, running ? '이번 판까지' : '다음 한 판까지'], [2, '2판 더'], [3, '3판 더'], [5, '5판 더'], [10, '10판 더']];
   openModal('게임 끝내기', `<div class="fin-pick">
-    ${n ? `<p class="fin-now">${n === 1 ? '🏁 지금 <b>마지막 판</b>이에요' : `🏁 지금 <b>${n}판</b> 남았어요`} · 다 끝나면 자동으로 정산해요</p>` : ''}
+    ${n ? `<p class="fin-now">${n === 1 ? '🏁 지금 <b>마지막 판</b>이에요' : `🏁 지금 <b>${n}판</b> 남았어요`} · 다 끝나면 자동으로 게임이 끝나요</p>` : ''}
     <p class="fin-q">${n ? '남은 판 수를 바꾸려면 고르세요' : '몇 판 더 하고 끝낼까요?'}</p>
     <div class="fin-grid">${choices.map(([k, t]) => `<button type="button" class="btn ${k === 1 ? 'btn-gold' : 'btn-outline'}" data-fin="${k}">${t}</button>`).join('')}</div>
     <div class="fin-own"><input type="number" id="fin-n" min="1" max="50" inputmode="numeric" placeholder="직접 (1~50)"><button type="button" class="btn btn-outline" id="fin-go">판으로 정하기</button></div>
-    <p class="muted small">정한 판이 다 끝나면 <b>모두 대기실로 돌아가고 정산표(누가 누구에게 얼마)가 모두에게 떠요.</b> 마지막 판이 되면 화면 위에 「🏁 마지막 판!」이 보여요.</p>
+    <p class="muted small">정한 판이 다 끝나면 <b>모두 대기실로 돌아가요.</b> 마지막 판이 되면 화면 위에 「🏁 마지막 판!」이 보여요.</p>
     ${n ? '<button type="button" class="btn btn-outline danger fin-cancel" id="fin-cancel">끝내기 취소 (계속하기)</button>' : ''}
   </div>`, (b) => {
     const go = async (k) => {
       k = Math.floor(Number(k));
       if (!(k >= 1 && k <= 50)) { toast('1판에서 50판 사이로 정해 주세요', 'info'); return; }
       const r = await emit('host:finish', { n: k });
-      if (r && r.ok !== false) { closeModal(); toast(k === 1 ? (running ? '이번 판이 끝나면 정산해요' : '다음 한 판만 하고 정산해요') : `${k}판 더 하고 자동으로 정산해요`, 'ok'); }
+      if (r && r.ok !== false) { closeModal(); toast(k === 1 ? (running ? '이번 판이 끝나면 끝나요' : '다음 한 판만 하고 끝나요') : `${k}판 더 하고 자동으로 끝나요`, 'ok'); }
     };
     b.querySelectorAll('[data-fin]').forEach((x) => { x.onclick = () => go(x.dataset.fin); });
     b.querySelector('#fin-go').onclick = () => go(b.querySelector('#fin-n').value);
@@ -5432,29 +5081,6 @@ function openFinishModal() {
     if (c) c.onclick = async () => { await emit('host:finishCancel'); closeModal(); toast('끝내기를 취소했어요 · 계속해요', 'info'); };
   });
 }
-/** 실제 돈 한도 자세히: 오늘(모든 방 합계) · 이 방 */
-function openCapModal() {
-  const st = S.state;
-  const w = st && st.me && st.me.won;
-  if (!w || w.dayLeft == null) {
-    openModal('실제 돈 방', `<div class="cap-box"><p>실제 돈 방은 <b>로그인한 사람만</b> 앉을 수 있어요. (한 아이디당 하루 ${fmt(wonAllCap())}원 한도를 지키려고요)</p><p class="muted small">로그인하면 바로 빈자리에 앉을 수 있어요. 그 전엔 관전만 돼요.</p>
-      ${S.user ? '' : '<div class="row center"><button class="btn btn-gold" data-nudge="login">로그인</button><button class="btn btn-outline" data-nudge="quick">바로 시작</button></div>'}</div>`);
-    return;
-  }
-  const bar = (used, cap) => `<div class="cap-bar"><i style="width:${Math.max(0, Math.min(100, Math.round((used / cap) * 100)))}%"></i></div>`;
-  const can = Math.min(w.dayLeft, w.roomLeft);
-  openModal('하루 한도', `<div class="cap-box">
-    <div class="cap-row"><b>오늘 (모든 방 합계)</b><span>${w.dayUsed < 0 ? `+${fmt(-w.dayUsed)}원 땀` : `${fmt(w.dayUsed)}원 / ${fmt(w.dailyCap)}원`}</span></div>${bar(w.dayUsed, w.dailyCap)}
-    <p class="cap-left">더 넣을 수 있는 돈 <b>${fmt(w.dayLeft)}원</b> · 한국 시간 밤 12시에 다시 ${fmt(w.dailyCap)}원으로 시작해요 (딴 돈으로 늘어난 한도는 오늘만)</p>
-    ${w.roomCap ? `<div class="cap-row"><b>이 방에서</b><span>${fmt(w.roomUsed)}원 / ${fmt(w.roomCap)}원</span></div>${bar(w.roomUsed, w.roomCap)}
-    <p class="cap-left">남은 돈 <b>${fmt(w.roomLeft)}원</b></p>` : `<div class="cap-row"><b>이 방에서 넣은 돈</b><span>${fmt(w.roomUsed)}원</span></div><p class="muted small">방마다 따로 한도는 없고, 오늘 남은 한도 안에서 리바인·칩 추가를 할 수 있어요</p>`}
-    <p class="cap-sum">지금 더 넣을 수 있는 돈: <b>${fmt(can)}원</b></p>
-    ${wonSharedHTML(w.shared)}
-    <p class="muted small">하루 한도는 '하루에 잃을 수 있는 돈 ${fmt(w.dailyCap)}원'이에요. ${WON_NET_HELP} 신청만 하고 아직 안 들어간 리바인·칩 추가도 미리 빼서 보여 줘요.</p>
-    ${wonHistBtnHTML()}
-  </div>`);
-}
-
 // 리바인 · 다시 참가 안내 띠 닫기 (✕) — 같은 방 · 같은 리바인 횟수 · 칩 있음/없음이 그대로인 동안은 다시 안 띄움 (12/09)
 // 칩이 0이 되거나 리바인을 한 번 더 하면 다시 떠요 · 리바인은 왼쪽 위 메뉴, 관전석에서는 빈 자리를 눌러도 돼요
 function rbKey(st, kind) { const me = st.me || {}; return `gw:rbOff:${st.room.code}:${kind}:${me.rebuys || 0}:${me.stack > 0 ? 1 : 0}`; }
@@ -5474,10 +5100,9 @@ function renderBanner(st) {
       const row = st.players.find((p) => p.id === me.id);
       const inHand = st.hand && !st.hand.result && !st.hand.finished && row && row.status && !['folded', 'waiting', 'out'].includes(row.status);
       // 칩이 남아 판을 치는 중이면 안내를 숨겨요 (화면 위가 길어져 콜·다이 버튼이 밀려나지 않게) · 판이 끝나거나 폴드하면 작은 한 줄로
-      const fee = s.mode === 'tournament' && st.room.tournament && st.room.tournament.money ? st.room.tournament.money.fee : 0; // 실제 돈 토너먼트: 다시 참가 = 참가비 한 번 더
       const rk = rbKey(st, 'rb');
       if (!(inHand && me.stack > 0) && !rbOff(rk)) {
-        if (s.mode === 'tournament') msgs.push(['gold rb-slim', `칩 없음 · 다시 참가하면 칩 ${fmt(s.startChips)}${fee ? ` · 참가비 ${fmt(fee)}원` : ''}${s.rebuyMax >= 99 ? '' : ` · ${s.rebuyMax - me.rebuys}번 남음`}`, `<button class="btn btn-sm btn-gold" id="rebuy-btn">다시 참가${fee ? ` (${fmt(fee)}원)` : ''}</button>${rbX(rk)}`]);
+        if (s.mode === 'tournament') msgs.push(['gold rb-slim', `칩 없음 · 다시 참가하면 칩 ${fmt(s.startChips)}${s.rebuyMax >= 99 ? '' : ` · ${s.rebuyMax - me.rebuys}번 남음`}`, `<button class="btn btn-sm btn-gold" id="rebuy-btn">다시 참가</button>${rbX(rk)}`]);
         else msgs.push(['gold rb-slim', `칩 ${me.stack === 0 ? '없음' : '부족'} · 리바인 ${s.rebuyMax >= 99 ? '' : `${s.rebuyMax - me.rebuys}번 남음`}`, '<button class="btn btn-sm btn-gold" id="rebuy-btn">리바인</button>' + rbX(rk)]);
       }
     } else if (me.stack === 0 && !(st.hand && !st.hand.result && st.players.find((p) => p.id === me.id)?.status === 'allin')) {
@@ -5493,7 +5118,7 @@ function renderBanner(st) {
     const cb = me.comeBack;
     const left = cb.left == null ? '' : ` · ${cb.left}번 남음`;
     if (cb.why) msgs.push(['info', `${cb.kind === 'reenter' ? '탈락해서' : '칩을 다 잃어서'} 관전 중 · ${cb.why}`, rbX(cbk)]);
-    else if (cb.kind === 'reenter') msgs.push(['gold rb-slim', `탈락해서 관전 중 · 다시 참가하면 칩 ${fmt(cb.chips)}${cb.fee ? ` · 참가비 ${fmt(cb.fee)}원` : ''}${left}`, `<button class="btn btn-sm btn-gold" id="comeback-btn">다시 참가${cb.fee ? ` (${fmt(cb.fee)}원)` : ''}</button>${rbX(cbk)}`]);
+    else if (cb.kind === 'reenter') msgs.push(['gold rb-slim', `탈락해서 관전 중 · 다시 참가하면 칩 ${fmt(cb.chips)}${left}`, `<button class="btn btn-sm btn-gold" id="comeback-btn">다시 참가</button>${rbX(cbk)}`]);
     else msgs.push(['gold rb-slim', `칩을 다 잃어서 관전 중 · 리바인하면 다시 앉아요${left}`, `<button class="btn btn-sm btn-gold" id="comeback-btn">리바인하고 앉기${rebuyPickable(st) ? '' : ` (+${fmt(st.room.settings.rebuyAmount)})`}</button>${rbX(cbk)}`]);
   }
   if (st.room.waiting) msgs.push(['info', '카드를 받을 수 있는 참가자가 2명 이상이 되면 다음 판이 시작돼요']);
@@ -5504,13 +5129,12 @@ function renderBanner(st) {
   if (tn && tn.running) {
     const canPause = me && (tn.mtt ? tn.mtt.director === me.id : me.isHost);
     const pauseBtn = canPause ? `<button class="btn btn-sm ${tn.paused ? 'btn-gold' : 'btn-outline'}" id="pause-btn">${tn.paused ? '► 다시 시작' : '❚❚ 멈춤'}</button>` : '';
-    const pool = tn.money && tn.money.pool ? ` · 💰 상금 ${fmt(tn.money.pool)}원` : ''; // 실제 돈 토너먼트: 지금까지 모인 상금 (다시 참가하면 늘어요)
-    if (gameOf(st) === 'holdem') msgs.push(['tourney tn-slim', `${tn.mtt && tn.mtt.tables > 1 ? `테이블 ${tn.mtt.tableNo}/${tn.mtt.tables} · ` : ''}남은 ${tn.mtt ? tn.mtt.alive : tn.alive}/${tn.mtt ? tn.mtt.entrants : tn.entrants}명 · 다음 ${fmt(tn.nextSb)}/${fmt(tn.nextBb)}${pool}`, `<button type="button" class="bb-sw ${S.bbView ? 'on' : ''}" id="bb-sw" role="switch" aria-checked="${S.bbView}" aria-label="칩 숫자를 BB(빅블라인드 몇 배)로 보기"><i>칩</i><i>BB</i></button>${pauseBtn}`]);
-    else msgs.push(['tourney', `레벨 ${tn.level} · ${fmt(tn.sb)}/${fmt(tn.bb)} · ${tn.mtt && tn.mtt.tables > 1 ? `테이블 ${tn.mtt.tableNo}/${tn.mtt.tables} · 전체 남은 ${tn.mtt.alive}/${tn.mtt.entrants}명` : tn.mtt ? `파이널 · 남은 ${tn.mtt.alive}/${tn.mtt.entrants}명` : `남은 ${tn.alive}/${tn.entrants}명`}${pool}`, `<span class="lvl-next">다음 ${fmt(tn.nextSb)}/${fmt(tn.nextBb)} · ${tn.paused ? '<b>멈춤</b>' : `<b data-level-at="${tn.nextAt}">-</b>`}</span>${pauseBtn}`]);
+    if (gameOf(st) === 'holdem') msgs.push(['tourney tn-slim', `${tn.mtt && tn.mtt.tables > 1 ? `테이블 ${tn.mtt.tableNo}/${tn.mtt.tables} · ` : ''}남은 ${tn.mtt ? tn.mtt.alive : tn.alive}/${tn.mtt ? tn.mtt.entrants : tn.entrants}명 · 다음 ${fmt(tn.nextSb)}/${fmt(tn.nextBb)}`, `<button type="button" class="bb-sw ${S.bbView ? 'on' : ''}" id="bb-sw" role="switch" aria-checked="${S.bbView}" aria-label="칩 숫자를 BB(빅블라인드 몇 배)로 보기"><i>칩</i><i>BB</i></button>${pauseBtn}`]);
+    else msgs.push(['tourney', `레벨 ${tn.level} · ${fmt(tn.sb)}/${fmt(tn.bb)} · ${tn.mtt && tn.mtt.tables > 1 ? `테이블 ${tn.mtt.tableNo}/${tn.mtt.tables} · 전체 남은 ${tn.mtt.alive}/${tn.mtt.entrants}명` : tn.mtt ? `파이널 · 남은 ${tn.mtt.alive}/${tn.mtt.entrants}명` : `남은 ${tn.alive}/${tn.entrants}명`}`, `<span class="lvl-next">다음 ${fmt(tn.nextSb)}/${fmt(tn.nextBb)} · ${tn.paused ? '<b>멈춤</b>' : `<b data-level-at="${tn.nextAt}">-</b>`}</span>${pauseBtn}`]);
     if (tn.paused) msgs.push(['gold', me && me.isHost ? '❚❚ 잠깐 멈춤 중 · 블라인드 시계도 멈춰 있어요' : '❚❚ 방장이 잠깐 멈췄어요 · 곧 다시 시작해요']);
   }
-  if (st.room.finalDone) msgs.push(['gold', '🏁 마지막 판이 끝났어요 · 곧 모두에게 정산표가 떠요']);
-  else if (st.room.finalLeft) msgs.push(['gold', st.room.finalLeft === 1 ? '🏁 마지막 판이에요 · 이 판이 끝나면 자동으로 정산해요' : `🏁 마지막 ${st.room.finalLeft}판 남았어요 · 다 돌면 자동으로 정산해요`]);
+  if (st.room.finalDone) msgs.push(['gold', '🏁 마지막 판이 끝났어요 · 곧 게임이 끝나요']);
+  else if (st.room.finalLeft) msgs.push(['gold', st.room.finalLeft === 1 ? '🏁 마지막 판이에요 · 이 판이 끝나면 게임이 끝나요' : `🏁 마지막 ${st.room.finalLeft}판 남았어요 · 다 돌면 게임이 끝나요`]);
   // 블라인드 변경 투표: 자리에 앉은 사람 모두 동의해야 다음 판부터 바뀜
   const bv = st.room.blindVote;
   if (bv) {
@@ -5550,8 +5174,6 @@ function renderBanner(st) {
   const rb = el.querySelector('#rebuy-btn');
   if (rb) rb.onclick = () => {
     if (rebuyPickable(st)) { openRebuyPick(st); return; }
-    const m = st.room.settings.mode === 'tournament' && st.room.tournament && st.room.tournament.money;
-    if (m && m.fee > 0 && !confirm(`참가비 ${fmt(m.fee)}원을 내고 다시 참가할까요? (칩 ${fmt(st.room.settings.startChips)} · 오늘 한도에서 빠져요)`)) return;
     doRebuy();
   };
   const cbb = el.querySelector('#comeback-btn');
@@ -5912,7 +5534,7 @@ document.addEventListener('click', async (e) => {
   // 칩을 다 잃어 관전 중인 사람: 빈자리를 누르면 '리바인하고 앉기' · '다시 참가' (그냥 앉으면 칩 없이 앉게 돼서)
   if (!lobby && !move && st.me && st.me.comeBack && canSitNow(st)) { comeBack(st, Number(b.dataset.sit)); return; }
   if (!lobby && !move && !canSitNow(st)) { toast(st.me && st.me.role === 'player' ? `${Number(b.dataset.sit) + 1}번 빈자리예요 · 자리는 대기실에서 옮길 수 있어요` : '지금은 앉을 수 없어요 (늦은 참가 시간이 끝났어요)', 'info'); return; }
-  if (!lobby && !move) { pickThenSit(st, () => sitAt(b, lobby, move)); return; }
+  if (!lobby && !move) { sitAt(b, lobby, move); return; }
   sitAt(b, lobby, move);
 });
 async function sitAt(b, lobby, move) {
@@ -6279,13 +5901,13 @@ function renderMe(st) {
   if (me.role === 'spectator' && !mp.cards) {
     const waitingSeat = mp.seatRequest;
     const cb = me.comeBack; // 칩을 다 잃어 관전 중: 버튼이 '리바인하고 앉기' · '다시 참가'로 (못 하면 누를 때 이유를 알려 줘요)
-    const sitLabel = cb ? (cb.kind === 'reenter' ? `다시 참가${cb.fee ? ` (${fmt(cb.fee)}원)` : ''}` : '리바인하고 앉기') : st.room.phase === 'playing' ? '자리 요청하기' : '참가자로 앉기';
+    const sitLabel = cb ? (cb.kind === 'reenter' ? '다시 참가' : '리바인하고 앉기') : st.room.phase === 'playing' ? '자리 요청하기' : '참가자로 앉기';
     el.innerHTML = `<div class="me-spec"><span>${me.masterPeek ? '운영자 관전 중이에요 · 앉으려면 나갔다가 비밀번호를 넣고 다시 들어와요' : cb ? (cb.kind === 'reenter' ? '탈락해서 관전 중이에요' : '칩을 다 잃어서 관전 중이에요') : '관전 중이에요'}${waitingSeat ? ' · 방장이 자리 요청을 확인하고 있어요' : ''}</span>
       ${waitingSeat || me.masterPeek ? '' : `<button class="btn btn-sm ${cb && !cb.why ? 'btn-gold' : 'btn-outline'}" id="sit-btn">${sitLabel}</button>`}</div>
       <button class="emote-fab" id="emote-btn" aria-label="감정 표현 보내기">표정</button><button class="chat-fab" id="chat-btn" aria-label="채팅">채팅<span class="dot" hidden></span></button>`;
     const sit = el.querySelector('#sit-btn');
     if (sit && cb) sit.onclick = () => comeBack(S.state || st);
-    else if (sit) sit.onclick = () => pickThenSit(st, async () => { const r = await emit('lobby:role', { spectator: false }); if (r.ok && r.requested) toast('방장에게 자리 요청을 보냈어요. 수락되면 다음 판부터 참가해요', 'ok'); else if (r.ok && r.blind) toast(BLIND_BACK, 'ok'); });
+    else if (sit) sit.onclick = (async () => { const r = await emit('lobby:role', { spectator: false }); if (r.ok && r.requested) toast('방장에게 자리 요청을 보냈어요. 수락되면 다음 판부터 참가해요', 'ok'); else if (r.ok && r.blind) toast(BLIND_BACK, 'ok'); });
     syncChatFab();
     return;
   }
@@ -6809,7 +6431,7 @@ function tickTimers() {
   }
   if (st.room.nextHandAt) {
     const s2 = Math.max(0, Math.ceil((st.room.nextHandAt - now) / 1000));
-    document.querySelectorAll('[data-next]').forEach((e) => { e.textContent = st.room.finalDone ? (s2 > 0 ? `🏁 ${s2}초 뒤 정산표가 떠요` : '🏁 곧 정산표가 떠요') : s2 > 0 ? `다음 판까지 ${s2}초` : '곧 다음 판을 시작해요'; });
+    document.querySelectorAll('[data-next]').forEach((e) => { e.textContent = st.room.finalDone ? (s2 > 0 ? `🏁 ${s2}초 뒤 게임이 끝나요` : '🏁 곧 게임이 끝나요') : s2 > 0 ? `다음 판까지 ${s2}초` : '곧 다음 판을 시작해요'; });
   }
 }
 setInterval(tickTimers, 250);
@@ -6834,7 +6456,7 @@ async function openHistory(tab = S.histTab || 'hands') {
       body = L.length ? `<table class="ledger"><thead><tr><th>이름</th><th>바이인</th><th>지금 칩</th><th>손익</th><th>판(참여율)</th></tr></thead><tbody>${L.map((p) => {
         const net = p.buyIn ? p.stack - p.buyIn : 0;
         return `<tr class="${p.left ? 'row-left' : ''}"><td>${esc(p.name)}${p.ms != null ? ` <small class="muted">⏱ ${left(p.ms)}</small>` : ''}${p.isBot ? ' <small class="muted">상주</small>' : ''}${p.leaving || p.left ? ' <small class="tag-left">나감</small>' : ''}${p.rebuys ? ` <small class="muted">리바인 ${p.rebuys}</small>` : ''}${p.addon ? ` <small class="muted">추가 ${fmt(p.addon)}</small>` : ''}${p.pending ? ` <small class="muted">+${fmt(p.pending)} 대기</small>` : ''}</td><td>${fmt(p.buyIn)}</td><td>${fmt(p.stack)}</td><td class="${net > 0 ? 'plus' : net < 0 ? 'minus' : ''}">${p.buyIn ? signed(net) : '-'}</td><td>${p.rs ? `${p.rs.hands}${p.rs.hands ? ` (${Math.round((p.rs.vpip / p.rs.hands) * 100)}%)` : ''}` : '0'}</td></tr>`;
-      }).join('')}</tbody></table><p class="muted tiny">⏱ 방에 들어와 있은 시간 (나간 사람은 나갈 때까지) · 참여율: 카드를 받고 스스로 칩을 넣은(콜·레이즈) 판의 비율 · 나간 사람은 나갈 때 칩으로 정산에 들어가요 · 게임을 끝내면 친구 순위에 들어가요</p>` : '<p class="muted">아직 기록이 없어요</p>';
+      }).join('')}</tbody></table><p class="muted tiny">⏱ 방에 들어와 있은 시간 (나간 사람은 나갈 때까지) · 참여율: 카드를 받고 스스로 칩을 넣은(콜·레이즈) 판의 비율 · 나간 사람은 나갈 때 칩으로 계산해요 · 게임을 끝내면 친구 순위에 들어가요</p>` : '<p class="muted">아직 기록이 없어요</p>';
     } else {
       const feed = (S.state.feed || []).slice().reverse();
       body = `<ol class="log">${feed.map((e) => `<li class="log-${e.type}">${e.hand ? `<span class="muted tiny">#${e.hand}</span> ` : ''}${esc(e.text)}</li>`).join('') || '<li class="muted">아직 기록이 없어요</li>'}</ol>`;
@@ -6912,10 +6534,10 @@ function openMenuModal() {
     if (hostHeirs(st).length) host.push(tile('pass', 'crown', '방장 넘기기', '나가지 않고 미리')); // 12/14 c
     if (st.players.some((p) => !p.leaving && p.id !== me.id)) host.push(tile('kick', 'door', '내보내기', st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id) ? '연결 끊긴 사람 있음' : '잘못 들어온 사람', st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id) ? 'warn' : ''));
     if (cashGame && !st.room.blindVote) host.push(tile('blinds', 'up', g === 'seotda' ? '판돈 올리기' : '블라인드 올리기', '모두 동의하면'));
-    if (cashGame && st.room.needLogin) {
-      if (st.room.finalLeft) { host.push(tile('finish', 'flag', '끝내기 바꾸기', `남은 ${st.room.finalLeft}판`, 'gold')); host.push(tile('end', 'flag', '지금 끝내기', '바로 정산', 'warn')); host.push(tile('finishCancel', 'play', '끝내기 취소')); }
+    if (canFinish(st)) {
+      if (st.room.finalLeft) { host.push(tile('finish', 'flag', '끝내기 바꾸기', `남은 ${st.room.finalLeft}판`, 'gold')); host.push(tile('end', 'flag', '지금 끝내기', '대기실로', 'warn')); host.push(tile('finishCancel', 'play', '끝내기 취소')); }
       else host.push(tile('finish', 'flag', '게임 끝내기', '몇 판 더 할지 고르기'));
-    } else if (playing || st.room.tournament) host.push(tile('end', 'flag', st.room.tournament ? '대기실로' : st.room.needLogin ? '끝내고 정산' : '게임 끝내기', cashGame && !st.room.needLogin ? '대기실로' : ''));
+    } else if (playing || st.room.tournament) host.push(tile('end', 'flag', st.room.tournament ? '대기실로' : '게임 끝내기', cashGame ? '대기실로' : ''));
   }
   const view = [
     isStandalone() && IS_IOS ? '' : tile('fullscreen', fsEl() ? 'unfull' : 'full', fsEl() ? '전체 화면 끄기' : '전체 화면'),
@@ -6960,7 +6582,7 @@ function openMenuModal() {
         if (m === 'settings') { openSettingsModal(); return; }
         if (m === 'kick') { openKickModal(); return; }
         if (m === 'pass') { openHostPassModal(); return; }
-        if (m === 'addon') { if (me.canAddon) openAddonModal(S.state); else toast(me.pendingAdd || me.pendingRebuy ? `${me.pendingAdd ? '칩 추가' : '리바인'} +${fmt(me.pendingAdd || me.pendingRebuy)} 대기 중 · 다음 판부터 들어가요${S.state.room.settings.money === 'won' ? ' (실제 돈 방은 한 번에 2만 원까지라, 들어간 뒤에 더 살 수 있어요)' : ''}` : '지금은 칩을 추가할 수 없어요', 'info'); return; }
+        if (m === 'addon') { if (me.canAddon) openAddonModal(S.state); else toast(me.pendingAdd || me.pendingRebuy ? `${me.pendingAdd ? '칩 추가' : '리바인'} +${fmt(me.pendingAdd || me.pendingRebuy)} 대기 중 · 다음 판부터 들어가요` : '지금은 칩을 추가할 수 없어요', 'info'); return; }
         if (m === 'rebuy') { closeModal(); if (rebuyPickable(S.state)) openRebuyPick(S.state); else doRebuy(); return; }
         if (m === 'fullscreen') { closeModal(); toggleFullscreen(); return; }
         if (m === 'orient') { closeModal(); toggleOrient(); return; }
@@ -6976,8 +6598,8 @@ function openMenuModal() {
         if (m === 'unmute') { S.muted.clear(); LS.set('chandem:muted', []); syncChatMini(); toast('가린 채팅을 다시 보여 줘요', 'ok'); }
         if (m === 'sitin') await emit('game:sitin');
         if (m === 'sitout') await emit('game:sitout');
-        if (m === 'role') { if (me.role === 'spectator') { closeModal(); pickThenSit(st, async () => { const r = await emit('lobby:role', { spectator: false }); if (r && r.ok && r.blind) toast(BLIND_BACK, 'ok'); }); return; } await emit('lobby:role', { spectator: true }); }
-        if (m === 'end') { if (!confirm(st.room.settings.mode === 'tournament' || !st.room.needLogin ? '게임을 끝내고 대기실로 돌아갈까요?' : '게임을 끝내고 정산할까요? (모두 대기실로 돌아가 정산표를 봐요)')) return; const r = await emit('host:end'); if (r && r.scheduled) toast('이번 판이 끝나면 게임을 끝내고 정산할게요', 'info'); }
+        if (m === 'role') { if (me.role === 'spectator') { closeModal(); const r = await emit('lobby:role', { spectator: false }); if (r && r.ok && r.blind) toast(BLIND_BACK, 'ok'); return; } await emit('lobby:role', { spectator: true }); }
+        if (m === 'end') { if (!confirm('게임을 끝내고 대기실로 돌아갈까요?')) return; const r = await emit('host:end'); if (r && r.scheduled) toast('이번 판이 끝나면 게임을 끝낼게요', 'info'); }
         if (m === 'leave') { await leaveRoom(); return; }
         if (m === 'blinds') { openBlindsModal(st); return; }
         if (m === 'finish') { openFinishModal(); return; }
@@ -7673,4 +7295,4 @@ async function arrival() {
 }
 
 // 디버그/검증용 (자동 테스트에서 상태 확인)
-window.__chandem = { S, cardName, sound, fx: { allinStamp, bigHand, bigHandVideo, riverGlint, showcaseCards, winGlow, pushPot, handTag, goHome, openColorHelp, openRebuyPick, settlementHTML } };
+window.__chandem = { S, cardName, sound, fx: { allinStamp, bigHand, bigHandVideo, riverGlint, showcaseCards, winGlow, pushPot, handTag, goHome, openColorHelp, openRebuyPick } };

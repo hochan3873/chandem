@@ -169,12 +169,8 @@ test('토너먼트: 자리 옮김 블라인드 없음 · 노리바인(0번)이�
   room.clearAllTimers();
 });
 
-test('일반 게임은 리바인을 0번으로 못 정한다 (최소 1번) · 참가비·1인 금액 1천 원도 받는다', () => {
+test('일반 게임은 리바인을 0번으로 못 정한다 (최소 1번)', () => {
   assert.equal(sanitizeSettings({ rebuyMax: 0 }).rebuyMax, 1);
   assert.equal(sanitizeSettings({ mode: 'tournament', reentryLevels: 2, rebuyMax: 0 }).rebuyMax, 0);
   assert.equal(sanitizeSettings({ mode: 'tournament', reentryLevels: 2, rebuyMax: 3 }).rebuyMax, 3);
-  const w = sanitizeSettings({ money: 'won', mode: 'tournament', buyWon: 1000, sb: 10, bb: 20 });
-  assert.equal(w.buyWon, 1000);
-  const w3 = sanitizeSettings({ money: 'won', mode: 'tournament', buyWon: 3000, sb: 30, bb: 60 });
-  assert.equal(w3.buyWon, 3000);
 });

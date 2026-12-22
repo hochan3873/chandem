@@ -40,12 +40,12 @@ test('홀덤 일반 게임 방: 일반 게임 그림 · "방에 초대했어요"
   } finally { await t.close(); }
 });
 
-test('홀덤 토너먼트 방: 토너먼트 그림 · "토너먼트에 초대했어요" · 블라인드 오르는 간격 · 실제 돈 금액은 안 보임', async () => {
+test('홀덤 토너먼트 방: 토너먼트 그림 · "토너먼트에 초대했어요" · 블라인드 오르는 간격 · 돈 금액은 안 보임 (예전 실제 돈 설정을 보내도)', async () => {
   const t = await boot();
   try {
-    const u = await t.signup('ogtour01'); // 실제 돈 방은 로그인해야 만들 수 있음
+    const u = await t.signup('ogtour01');
     assert.equal(u.ok, true, u.message);
-    const cr = await t.mk().call('room:create', { auth: u.token, settings: { game: 'holdem', mode: 'tournament', money: 'won', buyWon: 10000, sb: 50, bb: 100, levelMinutes: 6, reentryLevels: 2, maxPlayers: 12 } });
+    const cr = await t.mk().call('room:create', { auth: u.token, settings: { game: 'holdem', mode: 'tournament', money: 'won', buyWon: 10000, startChips: 10000, sb: 50, bb: 100, levelMinutes: 6, reentryLevels: 2, maxPlayers: 12 } });
     assert.equal(cr.ok, true, cr.message);
     const m = await t.og(`/r/${cr.code}`);
     assert.match(m.img, /\/img\/og-holdem-tour\.jpg$/, m.img);

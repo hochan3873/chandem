@@ -33,7 +33,7 @@ test('친구 방(실제 돈) 한 판: 로그인한 두 사람 모두 친구 방 
   try {
     const a = await t.signup('fskill01'); const b = await t.signup('fskill02');
     assert.equal(a.ok, true, a.message); assert.equal(b.ok, true, b.message);
-    const cr = await t.mk().call('room:create', { auth: a.token, settings: { money: 'won', buyWon: 20000, sb: 100, bb: 200 } });
+    const cr = await t.mk().call('room:create', { auth: a.token, settings: { startChips: 20000, sb: 100, bb: 200 } });
     assert.equal(cr.ok, true, cr.message);
     const j = await t.mk().call('room:join', { auth: b.token, code: cr.code });
     assert.equal(j.ok, true, j.message);
