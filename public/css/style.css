@@ -1920,7 +1920,7 @@ body[data-theme="holdem"] .game-home .gh-shade, body[data-theme="holdem"] .game-
 
 /* 앱 설치 권하기 */
 .settle-rate { display: flex; align-items: center; gap: 6px; font-size: .86rem; }
-.settle:not(.panel) { border: 0; box-shadow: none; }
+.settle:not(.panel) { border: 0 !important; box-shadow: none; }
 .settle-rate .input { width: 0; flex: 1; min-width: 0; }
 .settle-rate .input[name=settleUnit] { flex: .7; }
 .settle { border: 1px solid rgba(255, 215, 110, .55) !important; }
