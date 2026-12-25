@@ -357,7 +357,10 @@ body.offline .g-top::after { content: '연결 끊김'; color: #ff9ca1; font-size
 .ab-raise.ab-allin { background: linear-gradient(180deg, #e8483b, #9d1d14); color: #fff; }
 .ab-raise.armed { animation: armPulse .6s ease-in-out infinite alternate; box-shadow: 0 0 0 3px #ffd36b, 0 0 18px rgba(255, 90, 70, .8); }
 @keyframes armPulse { to { filter: brightness(1.18); } }
-.pre-row { display: grid; grid-template-columns: 1fr 1.15fr 1.3fr; gap: 8px; margin-top: 8px; } /* 실제 버튼(폴드·체크/콜·레이즈)과 같은 칸: 체크/폴드는 폴드 자리, 체크/콜은 콜 자리 */
+.pre-row { display: grid; grid-template-columns: 1fr 1.15fr 1.3fr; gap: 8px; margin-top: 8px; align-items: end; } /* 실제 버튼(폴드·체크/콜·레이즈)과 같은 칸: 폴드 둘은 폴드 자리에 위아래로, 체크/콜은 콜 자리 · 레이즈 자리는 비워 둠 (12/25: 바로 다이가 레이즈 자리라 잘못 눌림) */
+.pre-left { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.pre-row .pre-btn { min-width: 0; }
+.pre-btn .nb { white-space: nowrap; }
 #g-actions.act-guard button { opacity: .55; }
 #g-actions button { transition: opacity .2s; }
 .pre-row.solo { grid-template-columns: 1fr 2.45fr; } /* 섯다: 바로 다이만 (폴드 자리) */
@@ -3074,7 +3077,10 @@ body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .act2-odds { p
   body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2 > .act2-row { grid-column: 2; grid-row: 1 / 5; align-self: stretch; margin: 0; }
   body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2 .ab { height: auto; min-height: 84px; border-radius: 16px; font-size: 1.55rem; }
   body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2 .ab small { font-size: 1.05rem; }
-  body.in-room[data-theme="holdem"] .game[data-orient="land"] .pre-row { max-width: 760px; margin-left: auto; margin-right: auto; }
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .pre-row { margin-left: calc((100% - 20px) / 2.25 + 20px); } /* 내 차례 폴드 · 콜 · 레이즈 버튼과 같은 자리 */
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .pre-left { margin-left: -70px; } /* 좁은 PC 창에서도 글씨가 들어가게 빈 왼쪽으로만 넓힘 */
+  body.hk-on .game[data-orient="land"] .pre-row .pre-btn { padding: 0 6px 0 40px; font-size: .92rem; line-height: 1.15; }
+  body.hk-on .game[data-orient="land"] .pre-row .pre-btn .kb { left: 6px; }
   body.in-room[data-theme="holdem"] .game[data-orient="land"] .wait-line { font-size: 1rem; text-align: center; }
   /* 자리 · 카드 · 베팅 금액 · 팟 · 블라인드 표시: 테이블 크기에 맞춰 */
   body.in-room[data-theme="holdem"] .game[data-orient="land"] .seat { transform: translate(-50%, -50%) scale(var(--ts, 1.45)); }
@@ -3240,6 +3246,10 @@ body.in-room[data-theme="holdem"] .game[data-orient="land"] .table { bottom: max
   /* 남의 차례 미리 누르기(F · D): 자판 글자는 왼쪽 가운데, 버튼 글자는 비켜서 */
   body.hk-on .pre-btn { position: relative; height: 52px; padding: 0 12px 0 52px; font-size: 1rem; }
   body.hk-on .pre-btn .kb { top: 50%; left: 10px; transform: translateY(-50%); }
+  @media (max-width: 1099px) { /* 좁은 PC 창: 칸이 좁아 자판 글자를 작게 */
+    body.hk-on .pre-row .pre-btn { padding: 0 3px 0 29px; font-size: .84rem; line-height: 1.15; }
+    body.hk-on .pre-row .pre-btn .kb { left: 3px; min-width: 23px; height: 25px; padding: 0 3px; font-size: .9rem; border-bottom-width: 3px; }
+  }
   /* 금액 버튼은 작아서 위 모서리에 걸친다 */
   body.hk-on .act2 .act2-sizes { margin-top: 18px; overflow: visible; }
   body.hk-on .act2 .sz .kb { top: -19px; left: -4px; min-width: 25px; height: 25px; padding: 0 4px; border-radius: 6px; border-bottom-width: 3px; font-size: .95rem; }

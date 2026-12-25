@@ -6044,7 +6044,7 @@ function renderActions(st) {
     if (!canPre || (S.pre && S.pre.hand !== h.no)) S.pre = null;
     el.innerHTML = `<div class="wait-line"><b>${esc(turnName)}</b>님 차례예요 · <span data-deadline-text>남은 시간 -</span>${hurryBtnHTML(st, h)}</div>
       <div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div>
-      ${canPre ? `<div class="pre-row"><button class="pre-btn ${S.pre && S.pre.kind === 'cf' ? 'on' : ''}" data-pre="cf" aria-keyshortcuts="F">${kb('F')}체크 / 폴드</button><button class="pre-btn ${S.pre && S.pre.kind === 'cc' ? 'on' : ''}" data-pre="cc" aria-keyshortcuts="D">${kb('D')}체크 / 콜</button><button class="pre-btn pre-fold" data-foldnow aria-keyshortcuts="A">${kb('A')}바로 다이</button></div>` : inHand ? `<div class="pre-row solo"><button class="pre-btn pre-fold" data-foldnow aria-keyshortcuts="A">${kb('A')}바로 다이</button></div>` : ''}`;
+      ${canPre ? `<div class="pre-row"><div class="pre-left"><button class="pre-btn ${S.pre && S.pre.kind === 'cf' ? 'on' : ''}" data-pre="cf" aria-keyshortcuts="F">${kb('F')}<span class="nb">체크 /</span> <span class="nb">폴드</span></button><button class="pre-btn pre-fold" data-foldnow aria-keyshortcuts="A">${kb('A')}바로 다이</button></div><button class="pre-btn ${S.pre && S.pre.kind === 'cc' ? 'on' : ''}" data-pre="cc" aria-keyshortcuts="D">${kb('D')}<span class="nb">체크 /</span> <span class="nb">콜</span></button></div>` : inHand ? `<div class="pre-row solo"><button class="pre-btn pre-fold" data-foldnow aria-keyshortcuts="A">${kb('A')}바로 다이</button></div>` : ''}`;
     el.querySelectorAll('[data-pre]').forEach((b) => {
       b.onclick = () => { sound.play('tap'); const k = b.dataset.pre; S.pre = S.pre && S.pre.kind === k ? null : { kind: k, hand: h.no, bet: h.currentBet }; S.actionSig = ''; renderActions(S.state); };
     });
@@ -6317,6 +6317,7 @@ function renderSeotdaActions(el, st, la, info, awayNote = '') {
 }
 
 const ACT_GUARD_MS = 400;
+const RAISE_GUARD_MS = 900;
 function armActGuard(el) {
   const t = performance.now();
   S.actGuard = { from: t, until: t + ACT_GUARD_MS };
@@ -6331,7 +6332,9 @@ document.addEventListener('click', (e) => {
   if (!g || !e.target.closest || !e.target.closest('#g-actions')) return;
   const t = performance.now();
   const early = S.actDownAt && S.actDownAt < g.from && t - S.actDownAt < 1500;
-  if (t < g.until || early) { e.preventDefault(); e.stopPropagation(); }
+  // 미리 누르기 줄에서 내 차례로 막 바뀐 뒤엔 레이즈 · 금액 버튼만 더 오래 막음 (폴드를 미리 누르려다 레이즈가 눌리던 일 · 12/25)
+  const raiseLate = S.turnAt && t - S.turnAt < RAISE_GUARD_MS && e.target.closest('#raise-go, [data-size]');
+  if (t < g.until || early || raiseLate) { e.preventDefault(); e.stopPropagation(); }
 }, true);
 
 async function doAct(action) {
