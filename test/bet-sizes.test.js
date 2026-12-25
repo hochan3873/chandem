@@ -89,8 +89,8 @@ test('화면: 남의 차례 미리 누르기도 F · D · 막 내 차례가 된 
   assert.ok(/data-foldnow aria-keyshortcuts="A">\$\{kb\('A'\)\}바로 다이/.test(APP), 'A 바로 다이 (12/21 — 예전 12/18 「폴드」 미리 고르기를 바꿈)');
   assert.ok(APP.includes("emit('game:foldNow')"), '누르자마자 서버로');
   assert.ok(APP.includes("if (pre.kind === 'f') { doAct({ type: 'fold', force: true }); return; }"), '그냥 폴드는 체크할 수 있어도 접음');
-  assert.ok(/data-pre="cf" aria-keyshortcuts="F">\$\{kb\('F'\)\}체크 \/ 폴드/.test(APP), 'F 글자');
-  assert.ok(/data-pre="cc" aria-keyshortcuts="D">\$\{kb\('D'\)\}체크 \/ 콜/.test(APP), 'D 글자');
+  assert.ok(/data-pre="cf" aria-keyshortcuts="F">\$\{kb\('F'\)\}<span class="nb">체크 \/<\/span> <span class="nb">폴드<\/span>/.test(APP), 'F 글자');
+  assert.ok(/data-pre="cc" aria-keyshortcuts="D">\$\{kb\('D'\)\}<span class="nb">체크 \/<\/span> <span class="nb">콜<\/span>/.test(APP), 'D 글자');
   const key = APP.slice(APP.indexOf('const HK_PRE ='), APP.indexOf("document.addEventListener('wheel'"));
   assert.ok(key.indexOf('!S.hotkeys') < key.indexOf('HK_PRE[e.code]'), '단축키를 끄면 같이 꺼짐');
   assert.ok(key.includes("e.repeat || pb.disabled || S.actMode !== 'wait'"), '꾹 눌러도 한 번 · 남의 차례에만');
@@ -108,4 +108,11 @@ test('화면: 방향 버튼은 세로로 고정 · 가로로 고정 · 고정 �
   assert.ok(APP.includes("LS.set('chandem:portLock', S.portLock); LS.set('chandem:landLock', S.landLock);"), '고른 것을 폰이 기억');
   assert.ok(APP.includes("return S.landLock && landRoom() ? 'landscape' : 'portrait-primary';"), '가로는 홀덤 치는 동안만');
   assert.ok(!APP.includes('landPick'), '예전 방식은 없앰');
+});
+
+test('미리 누르기 자리 (12/25): 바로 다이 · 체크/폴드는 폴드 칸, 체크/콜은 콜 칸, 레이즈 칸은 비움 · 막 내 차례가 되면 레이즈 잠깐 막음', () => {
+  const row = APP.slice(APP.indexOf('<div class="pre-row"><div class="pre-left">'));
+  const left = row.slice(0, row.indexOf('</div>'));
+  assert.ok(left.includes('data-pre="cf"') && left.includes('data-foldnow') && !left.includes('data-pre="cc"'));
+  assert.ok(/RAISE_GUARD_MS && e\.target\.closest\('#raise-go, \[data-size\]'\)/.test(APP));
 });
