@@ -1,7 +1,7 @@
 'use strict';
 // 친구 일반 게임 기록: '방 만들기'로 만든 일반 게임이 끝날 때마다(게임 끝내기 · 정해 둔 시간/판 수 · 모두 나가서 방이 닫힘)
 // 결과(누가 칩을 얼마 넣고 얼마 가지고 나갔나 · 리바인 · 친 판 · 이긴 판)를 남긴다 (정기전 · 연습 · AI 연습은 뺌).
-// 같이 한 사람 · 방 만든 사람이 '기록 → 친구 순위'에서 지난 게임 칩 정산표와 순위 · 승률을 본다 (칩만 · 돈 환산이나 송금표는 없음 · 12/23).
+// 같이 한 사람 · 방 만든 사람이 '기록 → 친구 순위'에서 지난 게임 칩 결과표와 순위 · 승률을 본다 (칩만 · 돈 환산이나 송금표는 없음 · 12/23).
 // 사이트 저장소(kv)에 'cashHistory' 로 저장 — 저장할 때마다 저장소 것과 합침 (배포 때 두 서버가 서로 지우지 않게 · server/kv-list.js).
 
 const { createKvList } = require('./kv-list');
@@ -63,7 +63,7 @@ function createCashHistory({ now = Date.now, kv = null } = {}) {
     },
     /** 한 아이디가 볼 수 있는 게임 수 */
     count(userId, all = false) { return store.list.filter((e) => canSee(e, userId, all)).length; },
-    /** 지난 게임 칩 정산표 (최근 것부터 · 아이디와 예전 돈 정보는 안 보냄) · nick: 계정 아이디 → 지금 닉네임 */
+    /** 지난 게임 칩 결과표 (최근 것부터 · 아이디와 예전 돈 정보는 안 보냄) · nick: 계정 아이디 → 지금 닉네임 */
     recent(userId, limit = 30, nick = new Map(), all = false) {
       return store.list.filter((e) => canSee(e, userId, all)).slice(0, limit).map((e) => ({
         at: e.at, code: e.code, game: e.game, hostName: e.hostName, hands: e.hands, bots: !!e.bots,

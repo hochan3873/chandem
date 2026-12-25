@@ -1679,7 +1679,7 @@ function renderHoldemLobby() {
         <button class="hl-quick hl-create" id="go-create" type="button"><span>${IC('chip')}</span><b>방 만들기</b><small>친구 부르기 · 일반 / 토너먼트</small></button>
         <div class="hl-play2">
           <button class="hf-btn hf-code" id="go-code" type="button"><span>${IC('key')}</span><b>코드로 참가</b><small>받은 방 코드</small></button>
-          <button class="hf-btn hf-solo" data-records="friends" type="button"><span>${IC('medal')}</span><b>지난 게임</b><small>칩 정산표 · 순위</small></button>
+          <button class="hf-btn hf-solo" data-records="friends" type="button"><span>${IC('medal')}</span><b>지난 게임</b><small>칩 결과표 · 순위</small></button>
         </div>
       </div>
       <div class="hl-play" data-only="ai">
@@ -2602,7 +2602,7 @@ const REC_LOAD = {
     if (!d || !d.ok || !d.login) return [recFail(d)];
     return [recFriendsHTML(d), (b) => {
       bindFrTap(b, d.ranking || [], () => openRecords('friends')); // 친구를 누르면 정보 · 실력 → 「← 기록으로」 (12/10)
-      b.querySelectorAll('[data-cash-copy]').forEach((x) => { x.onclick = () => recCopy(chipText(d.recent[+x.dataset.cashCopy]), '정산표를 복사했어요'); });
+      b.querySelectorAll('[data-cash-copy]').forEach((x) => { x.onclick = () => recCopy(chipText(d.recent[+x.dataset.cashCopy]), '결과표를 복사했어요'); });
     }];
   },
   async tourney() {
@@ -2707,7 +2707,7 @@ function hlFriendRankHTML(d) {
   if (mi >= 5) rows.push('<li class="fr-gap" aria-hidden="true">⋯</li>', frRowHTML(rk[mi], mi, true));
   return `<ol class="fr-list fr-list-mini">${rows.join('')}</ol>
     <p class="muted tiny fr-more">이름을 누르면 실력까지 보여요 · ${rk.length > 5 ? `${rk.length}명 중 위 5명${mi >= 5 ? ' + 나' : ''} · ` : ''}지금 하는 게임은 끝나면 들어가요${d.all ? ' · 운영자 계정이라 모든 친구 게임을 보여요' : ''}</p>
-    <button type="button" class="btn btn-sm btn-outline hl-wide" data-records="friends">📊 전체 기록 · 칩 정산표</button>`;
+    <button type="button" class="btn btn-sm btn-outline hl-wide" data-records="friends">📊 전체 기록 · 칩 결과표</button>`;
 }
 /** 홀덤 홈(「친구랑」)의 친구 순위 칸: 위 3명 + 나 · 누르면 순위 탭 */
 function hlFriendMiniHTML(d) {
@@ -2772,13 +2772,13 @@ function frCardHTML(r, pos, total) {
 }
 function recFriendsHTML(d) {
   const rk = d.ranking || [];
-  if (!rk.length) return `<div class="cap-box fr-box"><p class="muted">아직 기록이 없어요. 친구들과 '방 만들기'로 게임을 하고 끝내면(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 여기에 칩 정산표와 순위·승률이 쌓여요.</p>${REC_FR_NOTE}</div>`;
+  if (!rk.length) return `<div class="cap-box fr-box"><p class="muted">아직 기록이 없어요. 친구들과 '방 만들기'로 게임을 하고 끝내면(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 여기에 칩 결과표와 순위·승률이 쌓여요.</p>${REC_FR_NOTE}</div>`;
   const meBox = frMeBoxHTML(rk);
   const recent = d.recent || [];
   const board = rk.map((r, i) => frRowHTML(r, i, true)).join('');
   return `<div class="cap-box fr-box">
     ${meBox}
-    <h3 class="wh-h">지난 게임 칩 정산표 <small class="muted">눌러서 펼치기</small></h3>
+    <h3 class="wh-h">지난 게임 칩 결과표 <small class="muted">눌러서 펼치기</small></h3>
     ${recent.map(cashGameHTML).join('') || '<p class="muted small">아직 끝난 일반 게임이 없어요.</p>'}
     ${d.count > recent.length ? `<p class="muted tiny">최근 ${recent.length}게임만 보여요 (순위·승률은 전체로 셈해요)</p>` : ''}
     <h3 class="wh-h">친구 순위 <small class="muted">이름을 누르면 실력까지</small></h3>
@@ -2787,7 +2787,7 @@ function recFriendsHTML(d) {
     ${REC_FR_NOTE}
   </div>`;
 }
-// ── 🧾 칩 정산표 (12/23 사장님: 칩으로만 — 원 환산 · '누가 누구에게' 송금표는 넣지 않음) ──
+// ── 🧾 칩 결과표 (12/23 사장님: 칩으로만 — 원 환산 · '누가 누구에게' 송금표는 넣지 않음) ──
 /** 표 하나: rows [{ name, me, in, out, net, rebuys, addon, left }] — 게임 끝 창 · 대기실 · 지난 게임이 같이 씀 */
 function chipTableHTML(rows) {
   const cls = (n) => (n > 0 ? 'plus' : n < 0 ? 'minus' : '');
@@ -2796,7 +2796,7 @@ function chipTableHTML(rows) {
     </tbody></table>`;
 }
 function chipText(e) {
-  const lines = [`[찬덤 칩 정산표] ${recTime(e.at)}${e.code ? ` · ${e.code} 방` : ''} · ${e.rows.length}명${e.hands ? ` · ${e.hands}판` : ''}`];
+  const lines = [`[찬덤 칩 결과표] ${recTime(e.at)}${e.code ? ` · ${e.code} 방` : ''} · ${e.rows.length}명${e.hands ? ` · ${e.hands}판` : ''}`];
   for (const r of e.rows) lines.push(`${r.name}: ${fmt(r.in)} → ${fmt(r.out)} (${signed(r.net)}칩)${r.rebuys ? ` · 리바인 ${r.rebuys}번` : ''}${r.left ? ' · 중간에 나감' : ''}`);
   return lines.join('\n');
 }
@@ -2807,10 +2807,10 @@ function cashGameHTML(e, i) {
   return `<details class="th-game cg-game"${i === 0 ? ' open' : ''}><summary><b>${recTime(e.at)}</b>${game} · ${e.rows.length}명${e.hands ? ` · ${e.hands}판` : ''}${mine ? ` · 나 <b>${signed(mine.net)}칩</b>` : ''}</summary>
     ${chipTableHTML(e.rows)}
     <p class="muted tiny">${esc(e.code)} 방${e.hostName ? ` · 방장 ${esc(e.hostName)}` : ''}${e.bots ? ' · AI와 오간 칩이 있어 합계가 안 맞을 수 있어요' : ''}</p>
-    <button type="button" class="btn btn-outline btn-sm" data-cash-copy="${i}">이 정산표 복사</button>
+    <button type="button" class="btn btn-outline btn-sm" data-cash-copy="${i}">이 결과표 복사</button>
   </details>`;
 }
-/** 방금 끝난 게임의 정산표를 보여 줄지: 친구 방 일반 게임만 (연습 · 지갑 방 · 정기전 빼고) · 칩이 움직였을 때만 */
+/** 방금 끝난 게임의 결과표를 보여 줄지: 친구 방 일반 게임만 (연습 · 지갑 방 · 정기전 빼고) · 칩이 움직였을 때만 */
 function roomSettle(st) {
   const x = st.room.settlement;
   return x && x.rows && x.rows.length && x.hands > 0 && !st.room.practice && !st.room.wallet && !st.room.daily ? x : null;
@@ -2818,17 +2818,17 @@ function roomSettle(st) {
 const settleRows = (st, x) => x.rows.map((r) => ({ ...r, in: r.buyIn, me: !!st.me && r.id === st.me.id }));
 function settlementHTML(st, x, pop) {
   return `<section class="${pop ? 'settle' : 'panel settle'}">
-    <div class="sec-head"><h2 class="sec-title">칩 정산표</h2><small class="muted">${x.hands}판 · ${hhmm(x.at)}${x.reason ? ` · ${esc(x.reason)}` : ''}</small></div>
+    <div class="sec-head"><h2 class="sec-title">칩 결과표</h2><small class="muted">${x.hands}판 · ${hhmm(x.at)}${x.reason ? ` · ${esc(x.reason)}` : ''}</small></div>
     ${chipTableHTML(settleRows(st, x))}
     ${x.leftCount ? `<p class="muted tiny">중간에 나간 ${x.leftCount}명은 나갈 때 칩으로 계산했어요</p>` : ''}
     ${x.bots ? '<p class="muted tiny">AI와 오간 칩이 있어 합계가 안 맞을 수 있어요</p>' : ''}
-    <div class="row-btns"><button type="button" class="btn btn-sm btn-outline" data-settle-log>판 기록 보기</button><button type="button" class="btn btn-sm btn-gold" data-settle-copy>정산표 복사</button></div>
-    <p class="muted tiny">${S.auth ? "나중에 다시 보려면: 홀덤 홈 → 「지난 게임」" : '로그인하고 치면 지난 게임 정산표를 나중에도 다시 볼 수 있어요'}</p>
+    <div class="row-btns"><button type="button" class="btn btn-sm btn-outline" data-settle-log>판 기록 보기</button><button type="button" class="btn btn-sm btn-gold" data-settle-copy>결과표 복사</button></div>
+    <p class="muted tiny">${S.auth ? "나중에 다시 보려면: 홀덤 홈 → 「지난 게임」" : '로그인하고 치면 지난 게임 결과표를 나중에도 다시 볼 수 있어요'}</p>
   </section>`;
 }
 function bindSettle(root, st, x) {
   root.querySelectorAll('[data-settle-log]').forEach((b) => { b.onclick = () => openHistory('hands'); });
-  root.querySelectorAll('[data-settle-copy]').forEach((b) => { b.onclick = () => recCopy(chipText({ at: x.at, code: st.room.code, hands: x.hands, rows: settleRows(st, x) }), '정산표를 복사했어요'); });
+  root.querySelectorAll('[data-settle-copy]').forEach((b) => { b.onclick = () => recCopy(chipText({ at: x.at, code: st.room.code, hands: x.hands, rows: settleRows(st, x) }), '결과표를 복사했어요'); });
 }
 // ── 🏆 친구 토너먼트 기록: '방 만들기'로 한 토너먼트의 누적 순위표 · 지난 순위 · 리바인 횟수 · 상품 ──
 function tourneyHistBtnHTML() {
@@ -4443,7 +4443,7 @@ function renderLobby() {
   bindCommon();
   const tro = $app.querySelector('#tr-open');
   if (tro) tro.onclick = () => openTourneyResult(st);
-  // 게임이 끝나면: 같이 친 사람에게 칩 정산표를 한 번 띄운다 (닫아도 대기실과 「지난 게임」에 남음)
+  // 게임이 끝나면: 같이 친 사람에게 칩 결과표를 한 번 띄운다 (닫아도 대기실과 「지난 게임」에 남음)
   const stl = roomSettle(st);
   if (stl) {
     bindSettle($app, st, stl);
@@ -5124,7 +5124,7 @@ function openFinishModal() {
     <p class="fin-q">${n ? '남은 판 수를 바꾸려면 고르세요' : '몇 판 더 하고 끝낼까요?'}</p>
     <div class="fin-grid">${choices.map(([k, t]) => `<button type="button" class="btn ${k === 1 ? 'btn-gold' : 'btn-outline'}" data-fin="${k}">${t}</button>`).join('')}</div>
     <div class="fin-own"><input type="number" id="fin-n" min="1" max="50" inputmode="numeric" placeholder="직접 (1~50)"><button type="button" class="btn btn-outline" id="fin-go">판으로 정하기</button></div>
-    <p class="muted small">정한 판이 다 끝나면 <b>모두 대기실로 돌아가고 칩 정산표가 떠요.</b> 마지막 판이 되면 화면 위에 「🏁 마지막 판!」이 보여요.</p>
+    <p class="muted small">정한 판이 다 끝나면 <b>모두 대기실로 돌아가고 칩 결과표가 떠요.</b> 마지막 판이 되면 화면 위에 「🏁 마지막 판!」이 보여요.</p>
     ${n ? '<button type="button" class="btn btn-outline danger fin-cancel" id="fin-cancel">끝내기 취소 (계속하기)</button>' : ''}
   </div>`, (b) => {
     const go = async (k) => {

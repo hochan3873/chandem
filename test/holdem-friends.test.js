@@ -35,7 +35,7 @@ async function makeRoom(t, us, settings) {
 }
 const CASH = { startChips: 20000, sb: 100, bb: 200 };
 
-test('친구 일반 게임: 게임 끝내기 → 친구 순위(승률)가 남고, 같이 한 사람만 본다 · 칩 정산표는 보내고 돈은 안 보냄', async () => {
+test('친구 일반 게임: 게임 끝내기 → 친구 순위(승률)가 남고, 같이 한 사람만 본다 · 칩 결과표는 보내고 돈은 안 보냄', async () => {
   const t = await boot();
   try {
     const [a, b, c, d] = await users(t, ['fcash01', 'fcash02', 'fcash03', 'fcash04']);
@@ -56,7 +56,7 @@ test('친구 일반 게임: 게임 끝내기 → 친구 순위(승률)가 남고
     assert.deepEqual(fa.ranking.map((r) => [r.cash.losses, r.cash.gameRate]), [[0, 100], [0, 0], [1, 0]]); // 게임 승률 = 딴 채로 끝낸 게임 ÷ 한 게임 (본전은 승도 패도 아님)
     assert.equal(fa.ranking[0].me, true);
     assert.equal(fa.ranking[1].me, false);
-    assert.equal(fa.recent.length, 1, '지난 게임 칩 정산표');
+    assert.equal(fa.recent.length, 1, '지난 게임 칩 결과표');
     assert.equal(fa.recent[0].rows.length, 3);
     assert.equal(fa.recent[0].rows.filter((r) => r.me).length, 1);
     for (const r of fa.recent[0].rows) assert.equal(r.net, r.out - r.in);
@@ -271,7 +271,7 @@ test('운영자(마스터) 계정은 같이 안 친 친구 게임도 친구 순�
   assert.equal(t.stats('m9', true).size, 2);
 });
 
-test('지난 게임 칩 정산표: 같이 한 사람만 · 칩만 보임 (아이디 · 예전 돈 환산 · 송금표는 안 보냄 · 12/23)', () => {
+test('지난 게임 칩 결과표: 같이 한 사람만 · 칩만 보임 (아이디 · 예전 돈 환산 · 송금표는 안 보냄 · 12/23)', () => {
   const h = createCashHistory({ now: () => 1000 });
   h.record({ code: 'R1', at: 1, by: 'u1', hands: 7, rows: [{ name: '가', uid: 'u1', in: 100, out: 40, rebuys: 1 }, { name: '나', uid: 'u2', in: 100, out: 160, left: true }] });
   h.record({ code: 'R2', at: 2, by: 'u3', rows: [{ name: '다', uid: 'u3', in: 100, out: 0 }, { name: '라', uid: 'u4', in: 100, out: 200 }] });
