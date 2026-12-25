@@ -51,7 +51,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   const pro = createHoldemPro({ kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) }, now });
   // 친구 토너먼트 기록: '방 만들기'로 만든 토너먼트 순위 · 리바인 횟수 · 상품 (server/tourney-history.js)
   const tourneyHistory = createTourneyHistory({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
-  // 친구 일반 게임 기록: '방 만들기'로 만든 일반 게임이 끝날 때마다 정산표(넣은 칩 · 가지고 나간 칩 · 리바인) → 친구 순위 · 승률 (server/cash-history.js)
+  // 친구 일반 게임 기록: '방 만들기'로 만든 일반 게임이 끝날 때마다 결과표(넣은 칩 · 가지고 나간 칩 · 리바인) → 친구 순위 · 승률 (server/cash-history.js)
   const cashHistory = createCashHistory({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // 상대 메모 · 색깔 표시: 쓴 사람만 봄 · 로그인한 사람은 계정마다 저장 (server/player-notes.js)
   const playerNotes = createPlayerNotes({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
@@ -547,7 +547,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       await tourneyHistory.ready;
       return { login: true, ...tourneyHistory.view(id.user.id) };
     }));
-    // 친구 순위: 같이 한 친구들끼리 일반 게임 승률 · 토너먼트 우승 + 지난 게임 칩 정산표 (같이 한 게임 · 내가 만든 방만)
+    // 친구 순위: 같이 한 친구들끼리 일반 게임 승률 · 토너먼트 우승 + 지난 게임 칩 결과표 (같이 한 게임 · 내가 만든 방만)
     r.get('/friends', wrap(async (req) => {
       const id = await who(req);
       if (!id.user) return { login: false };
