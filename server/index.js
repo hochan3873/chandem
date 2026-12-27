@@ -8,6 +8,7 @@ const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const { Room, RoomError, sanitizeSettings, makeCode, guestNameCheck, botStack } = require('./room');
 const { isOwnerName } = require('./masters');
+const { createChipDaily } = require('./chip-daily');
 const { createMtt } = require('./mtt');
 const { createAccounts, hashPassword } = require('./accounts');
 const { createSite } = require('./site');
@@ -53,6 +54,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   const tourneyHistory = createTourneyHistory({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // 친구 일반 게임 기록: '방 만들기'로 만든 일반 게임이 끝날 때마다 결과표(넣은 칩 · 가지고 나간 칩 · 리바인) → 친구 순위 · 승률 (server/cash-history.js)
   const cashHistory = createCashHistory({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
+  // 하루 칩 한도 (친구 방 일반 게임 · 칩으로만)
+  const chipDaily = createChipDaily({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // 상대 메모 · 색깔 표시: 쓴 사람만 봄 · 로그인한 사람은 계정마다 저장 (server/player-notes.js)
   const playerNotes = createPlayerNotes({ now, kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // ── 찬덤 홀덤 정기 토너먼트: 매일 밤 9시(한국 시간) · 10분 전에 방이 열리고 알림 · 9시에 자동 시작 ──
@@ -250,6 +253,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     // 합쳐서 저장하는 것: 새 서버가 또 켜졌어도 해도 됨
     await step('토너먼트 기록', async () => { await tourneyHistory.ready; await tourneyHistory.flush(); });
     await step('일반 게임 기록', async () => { await cashHistory.ready; await cashHistory.flush(); });
+    await step('하루 칩 한도', async () => { await chipDaily.ready; await chipDaily.flush(); });
     try {
       await Promise.all([roomsReady, pro.ready]);
       if (!(await stillMine())) return;
@@ -279,9 +283,11 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     // 친구 기록(토너먼트 · 일반 게임)은 저장소 것과 합쳐서 저장하므로 새 서버가 켜져 있어도 저장한다 (방금 끝난 게임이 빠지지 않게)
     try { await tourneyHistory.flush(); } catch {}
     try { await cashHistory.flush(); } catch {}
+    try { await chipDaily.flush(); } catch {}
   }
 
   function wire(room) {
+    room.chipDaily = chipDaily;
     room.mtt = mtt;
     room.onChange = () => broadcast(room);
     room.onRecord = (rec) => {
@@ -563,6 +569,22 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       const skill = (k) => { try { return pro.skillOf(k); } catch { return null; } };
       return { login: true, all, ranking: friendBoard(cs, ts, nick, skill), count: cashHistory.count(id.user.id, all), recent: cashHistory.recent(id.user.id, 30, nick, all) };
     }));
+    // 오늘 남은 칩 (하루 칩 한도) · 한도 정하기는 사장님 아이디만 (서버가 로그인으로 확인)
+    const chipToday = (req, user) => {
+      const owner = !!(user && isOwnerName(user.username));
+      const cap = chipDaily.capFor(owner);
+      const used = chipDaily.used({ uid: user && user.id, dev: String(req.headers['x-gw-dev'] || '') });
+      return { cap, left: Math.max(0, cap - used), owner, ...(owner ? chipDaily.limit() : null) };
+    };
+    r.get('/chip-today', wrap(async (req) => { const id = await who(req); await chipDaily.ready; return chipToday(req, id.user); }));
+    r.post('/chip-limit', wrap(async (req) => {
+      const id = await who(req);
+      if (!id.user || !isOwnerName(id.user.username)) throw new Error('한도는 사장님 아이디만 바꿀 수 있어요');
+      await chipDaily.ready;
+      await chipDaily.setLimit(req.body || {});
+      for (const x of rooms.values()) broadcast(x);
+      return chipToday(req, id.user);
+    }));
     // 같은 아이디로 들어가 있는 방 (PC에서 하다가 폰으로 넘어가도 그 자리 그대로 이어서 하기)
     r.get('/my-rooms', wrap(async (req) => {
       const id = await who(req);
@@ -839,6 +861,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       else if (!(payload.code === undefined && payload.bots !== undefined)) { try { guestNameCheck(payload.name); } catch (e) { return fail(ack, e); } } // 손님은 진짜 닉네임 (AI 연습 제외)
       try {
         const settings = sanitizeSettings(payload.settings || {});
+        const capWhy = chipDaily.roomWhy(settings, !!(user && isOwnerName(user.username)));
+        if (capWhy) throw new RoomError(capWhy);
         const ip = checkCreate(socket, false, user);
         let code;
         do { code = makeCode(); } while (rooms.has(code));
@@ -1069,7 +1093,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   });
 
   return {
-    app, server, io, rooms, accounts: acct, site, tourneyHistory, cashHistory, lbPvp, push, get rankings() { return rankings; },
+    app, server, io, rooms, accounts: acct, site, tourneyHistory, cashHistory, chipDaily, lbPvp, push, get rankings() { return rankings; },
     saveNow, shutdown, reflush, pro, roomsReady: () => roomsReady, bootId,
     listen: () => new Promise((resolve) => server.listen(port, '0.0.0.0', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => {

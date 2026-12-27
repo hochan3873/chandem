@@ -2925,6 +2925,10 @@ body.in-room[data-theme="holdem"] .fx-chat { max-width: min(58vw, 150px); word-b
 .cap-bar { height: 10px; border-radius: 99px; background: rgba(255, 255, 255, .12); overflow: hidden; }
 .cap-bar i { display: block; height: 100%; background: linear-gradient(90deg, #4fd27a, #e8b33a); }
 .cap-left { margin: 0; font-size: .85rem; }
+.chip-today { padding: 8px 12px 12px; margin: 0 0 10px; border-radius: 12px; background: rgba(255, 255, 255, .05); }
+.chip-today:empty { display: none; }
+.chip-today .cap-row { align-items: center; flex-wrap: wrap; margin: 0 0 6px; word-break: keep-all; }
+.cap-low { color: #ffd2c8; }
 .cap-sum { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(80, 200, 120, .14); }
 .lobby-cap { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; cursor: pointer; border: 1px solid rgba(120, 220, 150, .45); color: inherit; font: inherit; }
 .lobby-cap b { font-size: 1.05rem; color: #c9f5d6; }
