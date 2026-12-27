@@ -1511,9 +1511,39 @@ async function enterTable(t, me) {
     };
   });
 }
+// 하루 칩 한도 (친구 방 일반 게임 · 12/28): 오늘 남은 칩 한 줄 + 사장님 아이디만 '한도 정하기'
+function chipCapHTML(c, extra = '') {
+  const pct = Math.max(0, Math.min(100, (c.left / c.cap) * 100));
+  return `<div class="cap-row"><span>오늘 남은 칩 한도 <b>${fmt(c.left)}</b> <small class="muted">/ ${fmt(c.cap)}</small></span>${extra}</div><div class="cap-bar"><i style="width:${pct}%"></i></div>`;
+}
+async function loadChipToday() {
+  const box = document.getElementById('hl-chip-home');
+  if (!box) return;
+  const c = await hApi('/chip-today', null);
+  if (!c.ok || !box.isConnected) return;
+  box.innerHTML = chipCapHTML(c, c.owner ? '<button class="btn btn-sm btn-outline" id="chip-limit" type="button">한도 정하기</button>' : '<small class="muted">밤 12시에 다시 채워짐</small>');
+  const b = box.querySelector('#chip-limit');
+  if (b) b.onclick = () => openChipLimit(c);
+}
+function openChipLimit(c) {
+  openModal('하루 칩 한도', `<form class="cap-box" id="cl-form">
+    <label class="field"><span>모든 사람 한도 <small class="muted">(칩)</small></span><input class="input" type="number" inputmode="numeric" name="all" min="1000" value="${c.all}" required></label>
+    <label class="field"><span>내 한도 <small class="muted">(비우면 모두와 같음)</small></span><input class="input" type="number" inputmode="numeric" name="mine" min="1000" value="${c.mine || ''}"></label>
+    <p class="muted small">친구 방 일반 게임에서 하루에 잃을 수 있는 칩이에요. 가지고 나온 칩은 빼고 세고, 밤 12시에 다시 채워져요.</p>
+    <button class="btn btn-gold btn-lg" type="submit">저장</button></form>`, (b) => {
+    b.querySelector('#cl-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const r = await hApi('/chip-limit', { all: Number(fd.get('all')), mine: fd.get('mine') ? Number(fd.get('mine')) : null });
+      if (!r.ok) { toast(r.message || '저장하지 못했어요'); return; }
+      closeModal(); toast('하루 칩 한도를 바꿨어요', 'ok'); loadChipToday();
+    };
+  });
+}
 async function loadHoldemLobby() {
   loadRecRow('hl-won-home', 'hl-won');
   loadMyRooms('hl-myrooms', 'holdem');
+  loadChipToday();
   const [r, rk] = await Promise.all([hApi('/me', { name: S.user ? S.user.nickname : LS.get('chandem:name', '') }), fetch('/api/holdem/rank', { cache: 'no-store' }).then((x) => x.json()).catch(() => null)]);
   if (S.view !== 'gamehome' || (S.game || 'holdem') !== 'holdem') return;
   const meBox = document.getElementById('hl-me'); const tb = document.getElementById('hl-tables'); const rb = document.getElementById('hl-rank-box');
@@ -1682,6 +1712,7 @@ function renderHoldemLobby() {
           <button class="hf-btn hf-solo" data-records="friends" type="button"><span>${IC('medal')}</span><b>지난 게임</b><small>칩 결과표 · 순위</small></button>
         </div>
       </div>
+      <div id="hl-chip-home" class="chip-today" data-only="fr"></div>
       <div class="hl-play" data-only="ai">
         <button class="hl-quick" id="hl-quick" type="button"><span>${IC('cards')}</span><b>바로 한 판</b><small>AI 상대 · 내 칩 · 알맞은 테이블로 바로</small></button>
         <div class="hl-play2">
@@ -4417,6 +4448,7 @@ function renderLobby() {
     </section>` : ''}
     <section class="panel">
       <h2 class="sec-title">참가자 ${players.length} / ${s.maxPlayers}명</h2>
+      ${me && me.chipCap ? `<div class="chip-today">${chipCapHTML(me.chipCap, me.chipCap.left < s.startChips ? '<small class="cap-low">시작 칩보다 적어요</small>' : '')}</div>` : ''}
       <div class="plist">
         ${players.map((p) => playerRowHTML(p, st, isHost)).join('') || '<p class="muted">아직 참가자가 없어요</p>'}
       </div>
@@ -4493,7 +4525,7 @@ async function doRebuy(amount) {
 function openAddonModal(st) {
   const me = st.me;
   const s = st.room.settings;
-  if (!me || !me.canAddon) { toast(!s.rebuyEnabled ? '이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요' : me && me.rebuys >= s.rebuyMax ? `리바인 ${s.rebuyMax}번을 다 썼어요` : me && me.stack === 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요', 'info'); return; }
+  if (!me || !me.canAddon) { toast(!s.rebuyEnabled ? '이 방은 리바인이 꺼져 있어서 칩을 추가할 수 없어요' : me && me.rebuys >= s.rebuyMax ? `리바인 ${s.rebuyMax}번을 다 썼어요` : me && me.role === 'player' && me.chipCap && me.chipCap.left < Math.max(1, me.addonLo || 0) ? `오늘 칩 한도(${fmt(me.chipCap.cap)}칩)까지 ${fmt(me.chipCap.left)}칩 남아서 더 추가할 수 없어요 · 밤 12시에 다시 채워져요` : me && me.stack === 0 ? '칩을 다 잃었을 때는 리바인 버튼으로 사요' : '지금은 칩을 추가할 수 없어요', 'info'); return; }
   const hi = me.addonLeft;
   const per = Math.max(1, me.addonPer || hi);
   const left = s.rebuyMax - me.rebuys;
@@ -4509,7 +4541,7 @@ function openAddonModal(st) {
   const usesOf = (v) => Math.max(1, Math.ceil(v / per));
   const label = (v) => (v % per === 0 && v > per ? `+${fmt(v)} · ${v / per}번` : `+${fmt(v)}`);
   openModal('칩 추가', `<div class="rebuy-pick">
-    <p class="muted small">지금 칩 <b>${fmt(me.stack)}</b> · 바이인 합계 <b>${fmt(me.buyIn)}</b> · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b>${me.pendingAdd ? ` · 대기 중 <b>+${fmt(me.pendingAdd)}</b>` : ''}</p>
+    <p class="muted small">지금 칩 <b>${fmt(me.stack)}</b> · 바이인 합계 <b>${fmt(me.buyIn)}</b> · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b>${me.pendingAdd ? ` · 대기 중 <b>+${fmt(me.pendingAdd)}</b>` : ''}${me.chipCap ? ` · 오늘 남은 칩 한도 <b>${fmt(me.chipCap.left)}</b>` : ''}</p>
     <div class="rp-amt">+<b id="ad-v">${fmt(start)}</b> ${unit}</div>
     <p class="small center" id="ad-use"></p>
     <input type="range" id="ad-r" min="${Math.min(Math.max(step, lo), hi)}" max="${hi}" step="${step}" value="${start}">
@@ -4540,7 +4572,8 @@ function openRebuyPick(st, then, label) { // then: 관전석에서 '리바인하
   const left = Math.max(1, s.rebuyMax - (me ? me.rebuys : 0));
   const flex = s.rebuyFlex;
   const per = flex ? s.rebuyHi : s.rebuyAmount;
-  const hi = Math.max(1, per * Math.min(left, 99));
+  const capLeft = me && me.chipCap ? me.chipCap.left : Infinity; // 하루 칩 한도
+  const hi = Math.max(1, Math.min(per * Math.min(left, 99), capLeft));
   const lo0 = flex ? s.rebuyLo : s.rebuyAmount;
   const bbStep = Math.max(1, s.bb || 1);
   const step = per % bbStep === 0 && lo0 % bbStep === 0 ? bbStep : 1;
@@ -4551,7 +4584,7 @@ function openRebuyPick(st, then, label) { // then: 관전석에서 '리바인하
   const quick = [...new Set([...(flex ? [lo] : []), ...mult.map((k) => per * k)])].filter((v) => v >= lo && v <= hi).slice(0, 5);
   const usesOf = (v) => Math.max(1, Math.ceil(v / per));
   openModal('리바인 금액', `<div class="rebuy-pick">
-    <p class="muted small">리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요</p>
+    <p class="muted small">리바인 1번 = 최대 ${fmt(per)} · 남은 리바인 <b>${left >= 99 ? '제한 없음' : `${left}번`}</b> · 여러 번치를 <b>한 번에</b> 살 수 있어요${capLeft < Infinity ? ` · 오늘 남은 칩 한도 <b>${fmt(capLeft)}</b>` : ''}</p>
     <div class="rp-amt"><b id="rp-v">${fmt(start)}</b> ${unit}</div>
     <p class="small center" id="rp-use"></p>
     <input type="range" id="rp-r" min="${lo}" max="${hi}" step="${step}" value="${start}">
