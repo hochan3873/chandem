@@ -144,6 +144,8 @@ const OUR_SONGS = [
   ['bgm_holdem6', '오늘도 홀덤 환자들 · 우리 멤버 노래'],
   ['bgm_holdem7', '나는야 방수'],
   ['bgm_holdem8', '포커페이스'],
+  ['bgm_holdem9', '리버의 배신'],
+  ['bgm_holdem10', '올인 투나잇'],
 ];
 const OUR_KEYS = OUR_SONGS.map((x) => x[0]);
 const OURS_MAIN = OUR_KEYS.length >= 3;
