@@ -22,7 +22,7 @@ async function call(method, url, body) {
     return { status: r.status, ...j };
   } catch { return { ok: false, message: '서버와 연결할 수 없어요' }; }
 }
-const site = { get: (p) => call('GET', '/api/site' + p), post: (p, b) => call('POST', '/api/site' + p, b || {}) };
+export const site = { get: (p) => call('GET', '/api/site' + p), post: (p, b) => call('POST', '/api/site' + p, b || {}) };
 const admin = {
   get: (p) => call('GET', '/api/admin' + p),
   post: (p, b) => call('POST', '/api/admin' + p, b || {}),

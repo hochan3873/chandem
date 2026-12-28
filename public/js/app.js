@@ -185,17 +185,41 @@ function bindAvatarPicker(root) {
 }
 
 // 내 캐릭터 · 사진 바꾸기 (첫 화면 '내 정보'에서): 방에 들어갈 때 이 캐릭터·사진으로 앉는다
+// 12/29 사장님 「사진 바꾸는 데서 닉네임도」 — 맨 위에 닉네임 칸 (로그인: 계정 닉네임 · 하루 한 번 / 손님: 이 기기에 적어 둔 이름)
+const myNick = () => (S.user ? S.user.nickname : String(LS.get('chandem:name', '')).replace(/ \(\d+\)$/, ''));
+async function saveNick(raw) {
+  const nick = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (nick === myNick()) return true; // 그대로면 하루 한 번을 쓰지 않는다
+  if (!nick || BAD_NICK.test(nick)) { toast('친구들이 알아볼 수 있는 닉네임을 입력해 주세요', 'error'); return false; }
+  if (S.user) {
+    const r = await P.site.post('/account/nickname', { nickname: nick });
+    if (!r.ok) { toast(r.message, 'error'); return false; }
+    S.user = r.user;
+  } else LS.set('chandem:name', nick);
+  document.querySelectorAll('.mb-who > b, .hl-who > b, #acct-btn .acct-name').forEach((b) => { b.textContent = myNick(); });
+  return 'changed';
+}
 function openAvatarModal() {
-  openModal('내 캐릭터 · 사진', `<form class="form" id="av-form">${avatarPickerHTML()}
+  openModal('내 닉네임 · 사진', `<form class="form" id="av-form">
+    <label class="field"><span>닉네임</span><span class="row" style="flex-wrap:nowrap"><input class="input grow" style="min-width:0" name="nickname" maxlength="11" value="${esc(myNick())}" placeholder="게임에서 보일 이름" autocomplete="off"><button class="btn btn-gold" style="flex:none" type="submit">저장</button></span><small class="muted">${S.user ? '최대 11자 · 하루에 한 번 바꿀 수 있어요' : '최대 11자 · 로그인 전에는 이 폰에만 저장돼요'}</small></label>
+    ${avatarPickerHTML()}
     <p class="muted small">「내 사진」을 누르면 폰 사진에서 고를 수 있어요. 사진은 이 폰에만 저장되고, 방에 있는 동안만 친구에게 보여요.</p>
     <button class="btn btn-gold btn-lg" type="submit">저장</button></form>`, (b) => {
     const f = b.querySelector('#av-form');
     bindAvatarPicker(f);
-    f.onsubmit = (e) => {
+    f.onsubmit = async (e) => {
       e.preventDefault();
+      if (f.dataset.busy) return;
       if (new FormData(f).get('avatar') === 'photo' && !LS.get('chandem:photo', '')) { toast('사진을 먼저 골라 주세요', 'error'); return; }
+      const typed = f.nickname.value;
+      let nick = true;
+      if (typed.trim() || myNick()) { // 이름이 아직 없는 손님은 비워 둬도 캐릭터만 저장
+        f.dataset.busy = '1';
+        try { nick = await saveNick(typed); } finally { delete f.dataset.busy; }
+        if (!nick) return;
+      }
       readAvatar(f);
-      closeModal(); toast('캐릭터를 바꿨어요', 'ok');
+      closeModal(); toast(nick === 'changed' ? `이제 '${myNick()}'(으)로 보여요!` : '저장했어요', 'ok');
       document.querySelectorAll('.hl-av').forEach((img) => { img.src = myAvatarSrc(); });
     };
   });
@@ -1181,7 +1205,7 @@ function hlMeHTML(me) {
   // 12/10 h: 계정이 둘이면(크롬 · 설치한 앱이 서로 다른 아이디로 로그인) 닉네임만 봐선 헷갈려서 — 내 로그인 아이디를 작게 (나만 보는 화면)
   const uid = S.user && S.user.username ? `<small class="hl-uid">아이디 ${esc(S.user.username)}</small>` : '';
   return `<div class="hl-me-top">
-      <button class="hl-av-edit" type="button" data-av-edit aria-label="캐릭터 · 사진 바꾸기"><img class="hl-av" src="${myAvatarSrc()}" alt=""><i>바꾸기</i></button>
+      <button class="hl-av-edit" type="button" data-av-edit aria-label="닉네임 · 사진 바꾸기"><img class="hl-av" src="${myAvatarSrc()}" alt=""><i>바꾸기</i></button>
       <div class="hl-who" data-only="fr"><b>${name}</b><span class="hl-fr-tag">${IC('handshake', 'ic-in')}친구 방</span>${uid}
         <span class="hl-sub">${frTxt}</span></div>
       <div class="hl-who" data-only="ai"><b>${name}</b>${tierBadge(ev.tier)}${ev.tier ? `<small class="hl-score">${ev.score}점</small>` : ''}
@@ -2178,7 +2202,7 @@ function openDaily() { openModal('정기 토너먼트', '<div class="hl-daily" i
 // 홈 맨 위: 내 정보 한 줄 (누르면 내 정보 탭)
 function hlMeBarHTML(me) {
   const name = hlMyName(me);
-  return `<span class="mb-av" data-av-edit role="button" aria-label="캐릭터 · 사진 바꾸기"><img class="hl-av" src="${myAvatarSrc()}" alt=""><i>✎</i></span><span class="mb-who"><b>${name}</b><span class="mb-ai" data-only="ai">${me.tier ? tierBadge(me.tier, 'sm') : `<small class="muted">배치까지 ${me.placement || 0}판</small>`}</span><span class="mb-fr" id="hl-mb-fr" data-only="fr">${hlMbFrHTML(frCache())}</span></span><span class="mb-chip" data-only="ai"><span class="chip-icon"></span>${fmt(me.wallet)}</span><i class="mb-go">›</i>`;
+  return `<span class="mb-av" data-av-edit role="button" aria-label="닉네임 · 사진 바꾸기"><img class="hl-av" src="${myAvatarSrc()}" alt=""><i>✎</i></span><span class="mb-who"><b>${name}</b><span class="mb-ai" data-only="ai">${me.tier ? tierBadge(me.tier, 'sm') : `<small class="muted">배치까지 ${me.placement || 0}판</small>`}</span><span class="mb-fr" id="hl-mb-fr" data-only="fr">${hlMbFrHTML(frCache())}</span></span><span class="mb-chip" data-only="ai"><span class="chip-icon"></span>${fmt(me.wallet)}</span><i class="mb-go">›</i>`;
 }
 /** 위쪽 내 정보 줄의 「친구랑」 요약 — 친구 순위 몇 위 · 게임 승률 */
 function hlMbFrHTML(d) {
