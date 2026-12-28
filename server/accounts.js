@@ -507,7 +507,7 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     if (!u || !checkPassword(String(password || ''), u.pass)) throw new AuthError('아이디 또는 비밀번호가 맞지 않아요');
     const ban = u.meta && u.meta.banned;
     if (ban) throw new AuthError(`이용이 정지된 계정이에요${ban.reason ? ` (사유: ${ban.reason})` : ''}`);
-    return { token: makeToken(u.id), user: publicUser(u) };
+    return { token: makeToken(u.id), user: publicUser(u), needName: !(u.meta && u.meta.real) };
   }
   async function me(token) {
     const id = verifyToken(token);
@@ -1482,7 +1482,8 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     r.get('/me', wrap(async (req) => {
       const u = await me(String(req.headers.authorization || '').replace(/^Bearer /, ''));
       if (!u) throw new AuthError('다시 로그인해 주세요');
-      return { user: u };
+      const full = await store.byId(u.id);
+      return { user: u, needName: !(full && full.meta && full.meta.real) }; // 이름 없이 가입한 예전 회원 → 한 번 물어봄
     }));
     r.get('/profile/:username', wrap(async (req) => { const u = await profile(req.params.username); if (!u) throw new AuthError('없는 사용자예요'); return { user: u }; }));
     r.get('/ranking/omok', wrap(async () => ({ ranking: await ranking(50) })));
