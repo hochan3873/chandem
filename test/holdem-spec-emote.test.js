@@ -43,3 +43,41 @@ test('표정: 새 표정 4개를 보낼 수 있고, 화면에 있는 표정은 �
   }
   room.clearAllTimers();
 });
+
+test('특별 캐릭터: 산 사람만 앉을 수 있고, 특수 표정은 그 캐릭터만 보낸다', () => {
+  const { CHAR_EMOTES } = require('../server/room');
+  const { room, A, tick } = make();
+  assert.ok(room.pickAvatar(11) <= 10, '안 산 사람은 자동으로 (1~10)');
+  assert.ok(room.pickAvatar(12, [11]) <= 10, '다른 캐릭터를 산 것으로는 안 됨');
+  assert.equal(room.pickAvatar(11, [11]), 11);
+  assert.ok(room.pickAvatar(99, [99]) <= 10);
+  const got = []; room.onEmote = (e) => got.push(e.kind);
+  A.photo = null; A.avatar = 3; tick(60_000);
+  assert.throws(() => room.emote(A.id, 'c11a'));
+  A.avatar = 11; tick(60_000); room.emote(A.id, 'c11a');
+  tick(60_000); assert.throws(() => room.emote(A.id, 'c12a'));
+  tick(60_000); room.emote(A.id, 'cool');
+  assert.deepEqual(got, ['c11a', 'cool']);
+  const src = fs.readFileSync(path.join(PUB, 'js', 'app.js'), 'utf8');
+  for (const [n, keys] of Object.entries(CHAR_EMOTES)) {
+    assert.ok(fs.existsSync(path.join(PUB, 'img', 'avatars', `a${n}.webp`)), `a${n} 그림`);
+    for (const k of keys) {
+      assert.ok(src.includes(`['${k}', `), k + ' 화면');
+      assert.ok(fs.existsSync(path.join(PUB, 'img', 'emotes', k + '.webp')), k + ' 그림');
+    }
+  }
+  room.clearAllTimers();
+});
+
+test('겨울 장식은 12~2월, 크리스마스(캐럴 · 전구)는 12월 25일까지 (한국 시간)', () => {
+  const src = fs.readFileSync(path.join(PUB, 'js', 'sound.js'), 'utf8');
+  const pick = (n) => new Function('return ' + src.match(new RegExp(`export const ${n} = (.*);`))[1])();
+  const isXmas = pick('isXmas'); const isWinter = pick('isWinter');
+  const at = (x) => Date.parse(x + '+09:00');
+  assert.equal(isXmas(at('2026-12-25T23:59:00')), true);
+  assert.equal(isXmas(at('2026-12-26T00:00:00')), false);
+  assert.equal(isXmas(at('2026-12-01T00:00:00')), true);
+  assert.equal(isWinter(at('2026-12-28T12:00:00')), true);
+  assert.equal(isWinter(at('2027-02-28T23:00:00')), true);
+  assert.equal(isWinter(at('2027-03-01T00:00:00')), false);
+});

@@ -49,9 +49,11 @@ const RESULT_DELAY = { fold: 4500, showdown: 8000 };   // (기본값) 결과를 
 // 쇼다운 연출(ms). 올인 승부는 패 공개 → 남은 카드를 한 장씩 → 리버는 뜸을 들여 '쪼기'
 const REVEAL = { first: 900, perHand: 1500, allinHands: 2000, flop: 2200, turn: 2800, squeeze: 3000, river: 2500, result: 1000 };
 const MAX_TIMEOUTS = 2;               // 연속 시간 초과 시 자리 비움 처리
-const AVATAR_COUNT = 10;              // public/img/avatars/a1~a10 (귀여운 동물)
+const AVATAR_COUNT = 10;              // public/img/avatars/a1~a10 (귀여운 동물) · a11~a15 는 상점에서 산 사람만
 const BOT_THINK = [900, 2200];        // 봇이 생각하는 시간(ms) 범위
 const EMOTES = ['goodfold', 'nice', 'laugh', 'clap', 'think', 'sweat', 'angry', 'cry', 'mock', 'gg', 'happy', 'shock', 'sorry', 'sleepy', 'cool'];
+// 특별 캐릭터(상점 · 12/28)만 보낼 수 있는 특수 표정: 캐릭터 번호 → 표정 3개
+const CHAR_EMOTES = { 11: ['c11a', 'c11b', 'c11c'], 12: ['c12a', 'c12b', 'c12c'], 13: ['c13a', 'c13b', 'c13c'], 14: ['c14a', 'c14b', 'c14c'], 15: ['c15a', 'c15b', 'c15c'] };
 const HISTORY_MAX = 40;               // 핸드 기록 보관 판 수
 /** 'As' → 'A♠' (기록용 글) */
 const cardTxt = (c) => (c ? (c[0] === 'T' ? '10' : c[0]) + ({ s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || '') : '');
@@ -281,9 +283,10 @@ class Room {
   }
 
   // ── 입장 ────────────────────────────────────────────
-  pickAvatar(want) {
+  pickAvatar(want, chars) {
     const n = Math.floor(Number(want));
     if (n >= 1 && n <= AVATAR_COUNT) return n;
+    if (CHAR_EMOTES[n] && chars && chars.includes(n)) return n; // 산 사람만 · 아니면 자동으로
     const used = new Map();
     for (const p of [...this.players, ...this.pending]) used.set(p.avatar, (used.get(p.avatar) || 0) + 1);
     let best = 1;
@@ -291,12 +294,12 @@ class Room {
     return best;
   }
 
-  createPlayer(name, wantSpectator, avatar) {
+  createPlayer(name, wantSpectator, avatar, chars) {
     const p = {
       id: newId(),
       token: newToken(),
       name,
-      avatar: this.pickAvatar(avatar),
+      avatar: this.pickAvatar(avatar, chars),
       role: 'spectator',
       seat: null,
       stack: 0,
@@ -438,7 +441,8 @@ class Room {
     const p = this.get(id);
     if (!p || p.leaving) throw new RoomError('참가자를 찾을 수 없어요');
     if (kind === 'hurry') return this.hurry(p);
-    if (!EMOTES.includes(kind)) throw new RoomError('알 수 없는 표현이에요');
+    const own = !p.photo && CHAR_EMOTES[p.avatar];
+    if (!EMOTES.includes(kind) && !(own && own.includes(kind))) throw new RoomError('알 수 없는 표현이에요');
     const t = this.now();
     if (t - (this.emoteAt[id] || 0) < EMOTE_GAP_MS) throw new RoomError('조금 있다가 다시 보내 주세요');
     this.emoteAt[id] = t;
@@ -490,7 +494,7 @@ class Room {
   }
 
   /** 참가 요청. 반환: { player, pending } */
-  join({ name, password, spectator, avatar, photo, user, seat, ip, dev }) {
+  join({ name, password, spectator, avatar, chars, photo, user, seat, ip, dev }) {
     // 마스터(운영자)는 비밀번호를 몰라도 관전으로는 들어올 수 있다 ('운영자 관전' · 이렇게 들어오면 자리에 앉을 수 없음)
     // '참가 승인' 방은 누구나 관전은 승인 없이 들어오고 앉을 때만 방장이 받아 준다 → 마스터도 보통 사람과 같게
     // (예전엔 승인 방에서도 마스터를 '운영자 관전'으로 넣어, 관전을 끄고 들어와도 앉을 수 없던 문제)
@@ -510,7 +514,7 @@ class Room {
     }
     const back = this.departedOf(user, name, ip);
     const uname = this.uniqueName(name, !!back); // 나갔다 온 사람: 판이 끝나기 전이라 예전 자리가 아직 남아 있어도 같은 이름 그대로 ('지훈 (2)' 안 되게)
-    const p = this.createPlayer(uname, true, avatar);
+    const p = this.createPlayer(uname, true, avatar, chars);
     if (ip) p.ip = ip;
     if (dev) p.dev = String(dev).slice(0, 64); // 기기 표시
     if (back) p.backFrom = back.id;
@@ -2677,4 +2681,4 @@ viewFor(viewerId) {
   }
 }
 
-module.exports = { botStack, guestNameCheck, levelBlinds, cleanPhoto, EMOTES, Room, RoomError, sanitizeSettings, DEFAULT_SETTINGS, makeCode, cleanName };
+module.exports = { botStack, guestNameCheck, levelBlinds, cleanPhoto, EMOTES, CHAR_EMOTES, Room, RoomError, sanitizeSettings, DEFAULT_SETTINGS, makeCode, cleanName };

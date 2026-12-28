@@ -190,7 +190,7 @@ test('고급 꾸미기: 그림 파일과 CSS 가 모두 있고 값은 기본보�
   const css = fs.readFileSync(path.join(__dirname, '../public/css/style.css'), 'utf8');
   const lux = SHOP.filter((x) => x.lux);
   assert.ok(lux.length >= 15);
-  const plain = Math.max(...SHOP.filter((x) => !x.lux).map((x) => x.price));
+  const plain = Math.max(...SHOP.filter((x) => !x.lux && x.kind !== 'char').map((x) => x.price));
   for (const it of lux) {
     assert.ok(it.price > plain, it.id);
     const key = it.kind === 'back' ? `body[data-back="${it.id}"] .card-back` : `body[data-felt="${it.id}"] .felt::before`;
@@ -199,4 +199,26 @@ test('고급 꾸미기: 그림 파일과 CSS 가 모두 있고 값은 기본보�
     const img = rule.match(/url\('\/(img\/holdem\/cos\/[^']+)'\)/)[1];
     assert.ok(fs.existsSync(path.join(__dirname, '../public', img)), img);
   }
+});
+
+test('특별 캐릭터: 칩으로 사야 쓸 수 있고 크리스마스 꾸미기는 12월 25일까지만 판다', () => {
+  let t = Date.parse('2026-12-28T12:00:00+09:00');
+  const pro = createHoldemPro({ now: () => t });
+  const me = { user: { id: 'C1', nickname: '산사람' } };
+  pro.me(me); const p = pro.profileOf('u:C1');
+  assert.deepEqual(pro.charsOf(me), []);
+  assert.deepEqual(pro.charsOf({ user: { id: 'nobody' } }), []);
+  assert.deepEqual(pro.charsOf({ user: { id: 'M1', isMaster: true } }).sort(), [11, 12, 13, 14, 15]);
+  p.wallet = 1000;
+  assert.throws(() => pro.buy(me, 'char-raccoon'), /칩이 모자라요/);
+  p.wallet = 1_000_000;
+  const r = pro.buy(me, 'char-raccoon');
+  assert.equal(p.wallet, 600_000);
+  assert.ok(r.me.items.owned.includes('char-raccoon'));
+  assert.deepEqual(pro.charsOf(me), [11]);
+  pro.buy(me, 'char-raccoon'); assert.equal(p.wallet, 600_000, '두 번 눌러도 한 번만 냄');
+  const xmas = require('../server/holdem-pro').SHOP.find((x) => x.season === 'xmas').id;
+  assert.throws(() => pro.buy(me, xmas), /12월 25일까지만/);
+  t = Date.parse('2027-12-10T12:00:00+09:00');
+  pro.buy(me, xmas); assert.equal(p.wallet, 550_000);
 });

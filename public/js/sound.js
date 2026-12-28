@@ -128,8 +128,10 @@ class Song {
 function release(a) { if (!a) return; try { a.pause(); } catch {} if (a.destroy) a.destroy(); }
 
 // 홀덤은 여러 곡을 돌려 튼다 (곡이 끝나면 무작위로 다른 곡 · 12/11 g) · 소리 설정에서 한 곡만 고를 수도 있다
-// 12월(한국 시간)엔 크리스마스 캐럴 연주곡 5곡이 맨 앞에 붙는다 (12/11 — 징글벨 · 덱 더 홀 · 고요한 밤 · 기쁘다 구주 · 캐럴 오브 더 벨) — 저작권 끝난 옛 캐럴 멜로디를 새로 편곡한 연주만 (가사 없음)
-export const isXmas = () => new Date(Date.now() + 9 * 3600e3).getUTCMonth() === 11;
+// 12월 1~25일(한국 시간)엔 크리스마스 캐럴 연주곡 5곡이 맨 앞에 붙는다 (12/11 — 징글벨 · 덱 더 홀 · 고요한 밤 · 기쁘다 구주 · 캐럴 오브 더 벨) — 저작권 끝난 옛 캐럴 멜로디를 새로 편곡한 연주만 (가사 없음)
+export const isXmas = (t = Date.now()) => { const d = new Date(t + 9 * 3600e3); return d.getUTCMonth() === 11 && d.getUTCDate() <= 25; };
+/** 겨울 장식(눈 · 고드름)을 보여 주는 때: 12 · 1 · 2월 (한국 시간) — 크리스마스가 지나면 캐럴 · 전구 · 산타 모자만 빠지고 겨울 장식이 남는다 */
+export const isWinter = (t = Date.now()) => [11, 0, 1].includes(new Date(t + 9 * 3600e3).getUTCMonth());
 const XMAS_SONGS = [
   ['bgm_xmas1', 'Jingle Swing · 크리스마스 스윙'],
   ['bgm_xmas2', 'Deck the Felt · 캐럴 메들리'],
