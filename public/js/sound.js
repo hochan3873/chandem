@@ -148,6 +148,7 @@ const OUR_SONGS = [
   ['bgm_holdem10', '올인 투나잇'],
 ];
 const OUR_KEYS = OUR_SONGS.map((x) => x[0]);
+const LEAD_SONG = 'bgm_holdem6'; // 대표 노래 (12/29 사장님 「홀덤환자들 메인으로」) — 켜면 맨 먼저 나오고, 한 바퀴 돌 때마다 다시 맨 앞
 const OURS_MAIN = OUR_KEYS.length >= 3;
 export const HOLDEM_SONGS = [
   ...(isXmas() ? XMAS_SONGS : []),
@@ -162,8 +163,9 @@ const PLAYLIST = { bgm_holdem: HOLDEM_SONGS.map((x) => x[0]) };
 const INST_KEYS = PLAYLIST.bgm_holdem.filter((k) => !OUR_KEYS.includes(k)); // 가사 없는 곡
 /** 우리 노래 위주로 한 바퀴: 우리 노래를 섞어서 다 틀고, 3곡마다 연주곡 하나 (3곡이 안 되면 우리 노래부터 시작해 전체 골고루) */
 const mix = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-export function oursRound(ours, inst) {
-  const o = mix(ours), rest = mix(inst);
+export function oursRound(ours, inst, lead) {
+  const o = mix(ours.filter((k) => k !== lead)), rest = mix(inst);
+  if (ours.includes(lead)) o.unshift(lead);
   if (o.length < 3) return [...o, ...rest];
   const out = [];
   o.forEach((k, i) => { out.push(k); if (i % 3 === 2 && rest.length) out.push(rest.pop()); });
@@ -171,7 +173,7 @@ export function oursRound(ours, inst) {
   return out;
 }
 const oursQueue = [];
-function oursAt() { while (oursQueue.length <= songIdx) oursQueue.push(...oursRound(OUR_KEYS, INST_KEYS)); return oursQueue[songIdx]; }
+function oursAt() { while (oursQueue.length <= songIdx) oursQueue.push(...oursRound(OUR_KEYS, INST_KEYS, LEAD_SONG)); return oursQueue[songIdx]; }
 const XMAS_KEYS = isXmas() ? XMAS_SONGS.map((x) => x[0]) : [];
 let songIdx = 0; // 몇 번째 곡인지 (곡이 끝날 때마다 +1)
 // 돌려 듣기는 무작위 (12/11 g — 사장님 「크리스마스 곡 들려주기하면 랜덤으로」)
