@@ -96,3 +96,18 @@ test('캐릭터 풀세트: 그 캐릭터로 앉았을 때만 일반 표정에 �
   assert.deepEqual(got, [13, 0, 0, 0, 0]);
   room.clearAllTimers();
 });
+
+test('표정 도배 막기: 3초에 한 번 · 짧은 사이 4번이면 15초 쉬기 (12/29)', () => {
+  const { room, A, S1, tick } = make();
+  tick(60_000);
+  const got = []; room.onEmote = (e) => got.push(e.kind);
+  room.emote(A.id, 'cool');
+  assert.throws(() => room.emote(A.id, 'cool'), /조금 있다가/);
+  for (let i = 0; i < 3; i++) { tick(3000); room.emote(A.id, 'cool'); }
+  tick(3000);
+  assert.throws(() => room.emote(A.id, 'cool'), /너무 많이/);
+  room.emote(S1.id, 'cool'); // 다른 사람은 그대로 보낼 수 있음
+  tick(12_000); room.emote(A.id, 'cool');
+  assert.equal(got.length, 6);
+  room.clearAllTimers();
+});

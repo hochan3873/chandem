@@ -39,7 +39,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const SSN = (() => { try { syncHub(); return activeSeason(); } catch { return null; } })();
 const lbArt0 = () => { let n = 1; try { n = Math.trunc(Number(JSON.parse(localStorage.getItem('langbang:chapter') || '1'))); } catch {} return n >= 1 && n <= 8 ? `/img/lb/keyart${n}.webp` : '/img/lb/keyart1.webp'; };
 const lbArt = () => (SSN && SSN.keyart) || lbArt0();
-const spArt = HOLDEM ? '/img/holdem/splash.webp?v=2' : (SSN && SSN.splash) || '/img/splash2.webp';
+const WINTER_SP = HOLDEM && html.classList.contains('sp-winter'); // 겨울 로딩 그림 (index.html 머리말이 정함)
+const spArt = HOLDEM ? (WINTER_SP ? '/img/holdem/splash-winter.webp' : '/img/holdem/splash.webp?v=2') : (SSN && SSN.splash) || '/img/splash2.webp';
 if (!HOLDEM && SSN && SSN.splash && el) { const a = el.querySelector('.sp-art'); if (a) a.style.backgroundImage = `url('${SSN.splash}')`; }
 
 // 찬덤 홀덤: 캐릭터 영상. 첫 장면이 로딩 그림과 같아서 그림 위에 겹쳐 틀면 그림이 살아 움직이는 것처럼 보인다.
@@ -62,7 +63,7 @@ const END_ZOOM = 1.18; const END_CX = 368; const END_CY = 680;
 //  보통은 index.html 이 페이지를 읽는 도중에 이미 틀어 둔 영상을 이어받는다 (앱을 켜자마자 영상). 없으면(소리를 조용히 풀려다 실패한 경우 등) 여기서 만든다.
 //  영상이 끝나 갈 때 sp-vf 를 떼서 제목과 '화면을 터치해서 시작'이 서서히 나타난다. 못 틀면 바로 원래 로딩 화면.
 function holdemVideo() {
-  const art = HOLDEM_VID && HOLDEM && el && el.querySelector('.sp-art');
+  const art = HOLDEM_VID && HOLDEM && !WINTER_SP && el && el.querySelector('.sp-art');
   if (!art) return null;
   let v = art.querySelector('video.sp-vid');
   if (!v) {

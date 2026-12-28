@@ -1525,7 +1525,7 @@ body { font-family: var(--font); letter-spacing: -.01em; }
 .hub2 .top-bar { align-items: center; }
 /* 상단: 계정 · 설치 · 공유 · 알림 · 설정 */
 .hub-acct { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: calc(100% - 4 * 46px); height: 40px; padding: 0 14px 0 10px; border-radius: 99px; border: 1px solid var(--hub-glass-line); background: var(--hub-glass); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #fff; font: 400 var(--fs-md)/1 var(--display); cursor: pointer; }
-.hub-acct b { font-weight: 400; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-acct b { flex: 0 1 auto; min-width: 0; font-weight: 400; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hub-acct.is-master { border-color: rgba(255, 211, 90, .7); background: linear-gradient(180deg, rgba(255, 211, 90, .22), rgba(255, 150, 40, .08)); color: #fff3cf; }
 .hub-acct .hic { width: 22px; height: 22px; }
 .acct-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--tc); box-shadow: 0 0 0 2px rgba(255, 255, 255, .25), 0 0 8px var(--tc); flex: none; }
@@ -3157,6 +3157,7 @@ body.xmas .xmas-lights::before { background-image: url('/img/holdem/xmas-glow0.w
 body.xmas .xmas-lights::after { background-image: url('/img/holdem/xmas-glow1.webp'); animation-delay: -.9s; }
 @keyframes xmBlink { 0% { opacity: 1; } 50% { opacity: .15; } }
 body.winter .hl-v2 .top-bar { position: relative; margin-bottom: 20px; }
+body.winter:not(.xmas) .hl-v2 .top-bar { margin-bottom: 38px; }
 body.winter .hl-v2 .top-bar > :not(.xmas-lights) { position: relative; z-index: 1; }
 body.winter .hl-head { position: relative; z-index: 1; }
 body.xmas .hl-head .hl-logo { position: relative; }
@@ -3286,7 +3287,7 @@ body.in-room[data-theme="holdem"] .game[data-orient="land"] .table { bottom: max
 .seat-folded .seat-cards.lens .card { opacity: .45; }
 
 /* 겨울 장식 (12/28): 크리스마스가 지나면 전구 자리에 고드름 */
-body.winter:not(.xmas) .xmas-lights { display: block; position: absolute; left: 0; right: 0; top: calc(100% - 16px); height: 46px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); z-index: 0; pointer-events: none; background: url('/img/holdem/winter-ice.webp') 0 0 / auto 100% repeat-x; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45)); }
+body.winter:not(.xmas) .xmas-lights { display: block; position: absolute; left: 0; right: 0; top: calc(100% + 4px); height: 40px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); z-index: 0; pointer-events: none; background: url('/img/holdem/winter-ice.webp') 0 0 / auto 100% repeat-x; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45)); }
 
 /* 특별 캐릭터 (12/28): 고르는 칸 자물쇠 · 상점 · 특수 표정 */
 .av-char { position: relative; }
@@ -3340,3 +3341,51 @@ body[data-felt="set-alpaca"] .felt::before { background-image: url("/img/holdem/
 body[data-felt="set-alpaca"] .game[data-orient="land"] .felt::before, .shop-prev[data-v="set-alpaca"].st-over i { background-image: url("/img/holdem/set/14-map-l.webp"); }
 body[data-felt="set-otter"] .felt::before { background-image: url("/img/holdem/set/15-map.webp"); }
 body[data-felt="set-otter"] .game[data-orient="land"] .felt::before, .shop-prev[data-v="set-otter"].st-over i { background-image: url("/img/holdem/set/15-map-l.webp"); }
+
+/* ═══ 겨울 색 (12~2월 · 사장님 12/29 '색감을 바꾸자, 대신 눈에 안 띄면 안 된다') ═══
+   바탕 · 테이블 · 창은 밤하늘 남색과 얼음색으로, 글자는 더 밝게. 누르는 금색 버튼 · 칩 · 카드는 그대로 둬서 잘 보이게.
+   산 테이블 천 · 캐릭터 세트 맵을 쓰면 그게 먼저 보인다. */
+body.winter[data-theme="holdem"] {
+  --bg: #061022; --bg2: #0b1a33; --panel: rgba(13, 30, 58, .92); --panel-line: rgba(150, 200, 255, .3);
+  --felt: #12427f; --felt-dark: #0a2850; --rail: #1b2436; --text: #f4f8ff; --muted: #b9c9e0;
+}
+body.winter[data-theme="holdem"]:not(.in-room) { background: linear-gradient(rgba(5, 13, 31, .5), rgba(5, 13, 31, .5)), #061022 url('/img/holdem/winter-room.webp') center / cover fixed; }
+body.winter[data-theme="holdem"]:not(.in-room)::before { background: linear-gradient(rgba(5, 14, 32, .6), rgba(5, 14, 32, .8)); }
+body.winter.in-room[data-theme="holdem"]:not([data-set^="set-"]) { background: linear-gradient(rgba(5, 13, 31, .5), rgba(5, 13, 31, .5)), #061022 url('/img/holdem/winter-room.webp') center / cover fixed; }
+body.winter.in-room[data-theme="holdem"]:not([data-set^="set-"])::before { background: rgba(4, 12, 28, .5); }
+body.winter.in-room[data-theme="holdem"][data-felt="felt-red"]:not([data-set^="set-"]) .felt { background-image: url('/img/holdem/table-winter.webp'); }
+body.winter.in-room[data-theme="holdem"][data-felt="felt-red"]:not([data-set^="set-"]) .game[data-orient="land"] .felt { background-image: url('/img/holdem/table-land-winter.webp'); }
+/* 갈색 · 붉은색 · 짙은 초록 칸 → 남색 (켜진 단추 · 올인 · 폴드처럼 뜻이 있는 색은 그대로) */
+body.winter[data-theme="holdem"] .modal, body.winter[data-theme="holdem"] .rec-tabs, body.winter[data-theme="holdem"] .shop-try-wrap, body.winter[data-theme="holdem"] #toast { background-color: #0d1f3d; border-color: rgba(150, 200, 255, .32); }
+body.winter[data-theme="holdem"] .tb-ico:not(.on), body.winter[data-theme="holdem"] .tool-btn:not(.on) { background: linear-gradient(180deg, rgba(30, 62, 112, .95), rgba(12, 28, 58, .96)); border-color: rgba(160, 205, 255, .45); }
+body.winter[data-theme="holdem"] :is(.hl-ico, .hl-table, .hr-card, .hl-ana) { background: linear-gradient(180deg, rgba(30, 62, 112, .92), rgba(10, 26, 54, .95)); border-color: rgba(150, 200, 255, .34); }
+body.winter[data-theme="holdem"]:not(.in-room) .panel { background: linear-gradient(180deg, rgba(22, 48, 90, .94), rgba(9, 22, 46, .95)); border-color: rgba(150, 200, 255, .32); }
+body.winter[data-theme="holdem"] .hl-tabs { background: linear-gradient(180deg, rgba(16, 38, 74, .97), rgba(6, 15, 34, .99)); border-color: rgba(150, 200, 255, .3); }
+body.winter[data-theme="holdem"] .hl-daily { background: linear-gradient(135deg, rgba(32, 78, 140, .96), rgba(16, 32, 78, .97)) !important; }
+body.winter[data-theme="holdem"] .hl-friends { background: linear-gradient(160deg, rgba(26, 66, 122, .96), rgba(10, 26, 56, .97)) !important; }
+body.winter[data-theme="holdem"] :is(.install-bar, .inst-nudge, .open-in-app) { background: linear-gradient(180deg, rgba(24, 56, 104, .98), rgba(9, 22, 46, .98)); }
+body.winter[data-theme="holdem"] .chat-sheet { background: #0c1c38; }
+body.winter[data-theme="holdem"] .talk-mini:not(.on):not(.ask) { background: rgba(16, 38, 74, .95); }
+body.winter[data-theme="holdem"] .game-home .gh-shade { background: linear-gradient(90deg, rgba(5, 14, 32, .92) 0%, rgba(5, 14, 32, .55) 48%, rgba(0, 0, 0, 0) 78%); }
+body.winter.in-room[data-theme="holdem"] .g-actions { background: linear-gradient(180deg, rgba(5, 14, 32, 0), rgba(5, 14, 32, .97) 25%); }
+body.winter.in-room[data-theme="holdem"] :is(.pot, .bet) { background: rgba(3, 10, 26, .78); }
+body.winter[data-theme="holdem"] .seat.seat-empty.can-sit { background: rgba(8, 26, 58, .72) !important; }
+/* 메뉴: 제목만 보이고 누르면 열림 (12/29) */
+.mfold.mtab { padding: 0 10px; }
+.mfold > summary { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 6px 2px; list-style: none; }
+.mfold > summary::-webkit-details-marker { display: none; }
+.mfold > summary::after { content: ''; width: 8px; height: 8px; margin-left: auto; margin-right: 6px; flex: none; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); opacity: .75; transition: transform .15s; }
+.mfold[open] > summary::after { transform: rotate(225deg) translate(-2px, -2px); }
+.mfold > summary svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mfold > summary b { font: 800 .95rem/1.2 var(--font); }
+.mfold > summary small { font-size: .74rem; color: var(--muted); word-break: keep-all; }
+.mfold > summary .mdot { font-style: normal; font-weight: 800; color: #ffd76a; }
+/* 내 긴 닉네임이 내 카드에 가려지지 않게: 카드와 겹칠 만큼 길 때만 왼쪽으로 (12/29) */
+body.in-room[data-theme="holdem"] .game .seat-me .seat-name { transform: translateX(min(0px, calc(27px - 50%))); }
+/* 겨울 로딩 화면: 새 캐릭터 5명 (Gemini 그림) · 눈이 천천히 내리고 그림이 살짝 다가옴 */
+html[data-app="holdem"].sp-winter #splash { background: #050d1f; }
+html[data-app="holdem"].sp-winter .sp-art { background-image: url('/img/holdem/splash-winter.webp'); }
+html[data-app="holdem"].sp-winter .sp-art::after { background: linear-gradient(180deg, rgba(4, 12, 30, .55) 0%, rgba(4, 12, 30, .08) 34%, rgba(4, 12, 30, 0) 60%, rgba(4, 12, 30, .85) 100%); }
+html[data-app="holdem"].sp-winter .sp-art::before { content: ''; position: absolute; inset: -260px 0 0; z-index: 1; pointer-events: none; background: url('/img/holdem/winter-snow.webp') 0 0 / 260px auto repeat; opacity: .28; animation: spSnow 14s linear infinite; }
+@keyframes spSnow { to { transform: translateY(260px); } }
+@media (prefers-reduced-motion: reduce) { html[data-app="holdem"].sp-winter .sp-art::before { animation: none; } }

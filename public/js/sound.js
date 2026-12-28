@@ -604,7 +604,7 @@ function pickVoice() {
 if (window.speechSynthesis) { pickVoice(); try { speechSynthesis.addEventListener('voiceschanged', pickVoice); } catch {} }
 function speak(text, rate = 1.05) {
   try {
-    if (!window.speechSynthesis) return;
+    if (!window.speechSynthesis || hushed('say')) return;
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'ko-KR'; u.rate = rate; u.volume = Math.min(1, prefs.volume + 0.2);
     if (koVoice) u.voice = koVoice;
@@ -622,7 +622,7 @@ async function hasFile(name) {
 }
 let calloutChain = Promise.resolve();
 export function callout(name, text) {
-  if (!unlocked || prefs.muted || !voiceOK()) return;
+  if (!unlocked || prefs.muted || !voiceOK() || hushed(name)) return;
   // 여러 사람이 연달아 해도 겹치지 않게 줄 세운다 (한 마디 + 잠깐 쉼)
   calloutChain = calloutChain.then(async () => {
     if (await hasFile(name)) {
@@ -648,8 +648,14 @@ const DRAMA = new Set(['heartbeat', 'impact', 'drumroll', 'allinTension', 'boom'
 // 같은 순간 여러 곳에서 같은 소리를 부르면 겹쳐서 지저분하다: 카드 뒤집는 소리는 0.25초 안에 한 번만, 다른 소리도 같은 이름은 0.09초 안에 한 번만
 const CARD_SND = new Set(['flip', 'flip1', 'reveal']);
 const lastAt = {};
+// 나갔다 온 직후에는 밀린 소리를 내지 않는다 (내 차례 소리만). 창이 내려가 있을 때는 내 차례 · 재촉만
+let holdUntil = 0;
+export function hold(ms) { holdUntil = Math.max(holdUntil, performance.now() + ms); }
+export const held = () => performance.now() < holdUntil;
+const hushed = (name) => (held() && name !== 'turn') || (document.hidden && ((name !== 'turn' && name !== 'tick') || !ctx || ctx.state !== 'running'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) { try { speechSynthesis.cancel(); } catch { /* 없음 */ } } });
 export async function play(name, gain = 1) {
-  if (!unlocked || prefs.muted || !ctx) return;
+  if (!unlocked || prefs.muted || !ctx || hushed(name)) return;
   const now = performance.now(), key = CARD_SND.has(name) ? 'card' : name;
   if (now - (lastAt[key] || -1e9) < (key === 'card' ? 250 : 90)) return;
   lastAt[key] = now;

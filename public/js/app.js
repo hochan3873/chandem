@@ -2431,12 +2431,31 @@ window.addEventListener('pageshow', (e) => { if (e.persisted) checkUpdate(true);
 try { const d = sessionStorage.getItem('gw:updDone'); if (d) { sessionStorage.removeItem('gw:updDone'); /* 바뀌었다는 알림은 안 띄움 (사장님 12/21) */ } } catch { /* 무시 */ }
 socket.on('disconnect', () => {
   S.connected = false;
+  quietOnce = true;
   document.body.classList.add('offline');
   // 방 안에서 끊기면 1.5초 뒤에도 안 붙으면 "재연결 중…" (잠깐 끊김은 조용히)
   clearTimeout(S.dcTimer);
   if (S.view === 'room') S.dcTimer = setTimeout(() => { if (!S.connected) { S.rcStart = S.rcStart || Date.now(); reconnectOverlay(true); } }, 1500);
 });
+// ── 나갔다 오면 밀린 일은 조용히 (사장님 12/29 '들어가면 콜 · 다이 · 체크가 한꺼번에 나와서 시끄럽다') ──
+// 창을 내렸거나 연결이 끊긴 동안 쌓인 기록은 소리 · 연출 없이 넘기고 지금 상태만 보여 준다. 내 차례 소리만 남긴다.
+const CATCH_MS = 1500;
+let quietOnce = false, beatAt = Date.now();
+setInterval(() => { beatAt = Date.now(); }, 1000); // 폰은 창을 내리면 이 시계도 멈춘다 → 멈췄던 걸 알아챔
+function catchingUp() {
+  if (Date.now() - beatAt > 4000) { beatAt = Date.now(); sound.hold(CATCH_MS); }
+  return document.hidden || sound.held();
+}
+function cameBack() {
+  if (document.hidden) return;
+  sound.hold(CATCH_MS);
+  document.querySelectorAll('.fx-emote, .fx-chat, .fx-stamp, .fx-allin2, .fx-showdown-pill').forEach((x) => x.remove());
+}
+document.addEventListener('visibilitychange', cameBack);
+window.addEventListener('pageshow', (e) => { if (e.persisted) cameBack(); });
 socket.on('state', (st) => {
+  if (quietOnce) { quietOnce = false; sound.hold(CATCH_MS); }
+  S.quiet = catchingUp();
   const first = !S.state || S.state.room.code !== st.room.code;
   if (!first && S.state.room.hostId && st.room.hostId && S.state.room.hostId !== st.room.hostId) {
     const nh = st.players.find((p) => p.id === st.room.hostId);
@@ -3154,6 +3173,7 @@ function showHurry(e) {
 }
 const SET_NO = new Set(Object.values(SET_AV));
 socket.on('emote', (e) => {
+  if (catchingUp() && !(document.hidden && e.kind === 'hurry')) return; // 나가 있던 동안 온 표정은 넘김
   if (e.kind === 'hurry') return showHurry(e);
   const kind = EMOTE_ALIAS[e.kind] || e.kind;
   const def = EMOTES.find((x) => x[0] === kind) || CHAR_EMOTE_LIST.find((x) => x[0] === kind);
@@ -3393,7 +3413,7 @@ function onChat(st, first) {
     box.scrollTop = atEnd || mine ? box.scrollHeight : y;
   }
   if (box) S.chatRead = last;
-  const shown = S.chatOff ? [] : fresh.filter((m) => !S.muted.has(m.id));
+  const shown = S.chatOff || S.quiet ? [] : fresh.filter((m) => !S.muted.has(m.id));
   for (const m of shown) chatBubble(m);
   // 다른 사람이 채팅하면 '띠링' (채팅 창을 열어 둬도)
   if (shown.some((m) => !(st.me && m.id === st.me.id))) sound.play('msg');
@@ -3488,7 +3508,7 @@ function processEvents(st, first) {
   const maxSeq = feed.length ? feed[feed.length - 1].seq : 0;
   if (first || S.lastSeq === null) { S.lastSeq = maxSeq; return; }
   const meId = st.me && st.me.id;
-  const fresh = feed.filter((e) => e.seq > S.lastSeq);
+  const fresh = S.quiet ? [] : feed.filter((e) => e.seq > S.lastSeq); // 나갔다 온 동안의 일은 넘김
   S.lastSeq = Math.max(S.lastSeq, maxSeq);
   let delay = 0;
   for (const e of fresh) {
@@ -5099,6 +5119,7 @@ function renderGame() {
   renderActions(st);
   tickTimers();
   runEffects(st);
+  if (S.quiet) landAllCards();
 }
 
 // 게임 화면 아이콘 (선 아이콘, 글자색 따라감)
@@ -6741,7 +6762,9 @@ function openMenuModal() {
     isStandalone() || IS_PC ? '' : tile('install', 'phone', '앱 설치', '전체 화면으로'),
     S.muted.size ? tile('unmute', 'chat', '음소거 풀기', `${S.muted.size}명 모두 다시`) : '',
   ];
-  const sec = (title, items) => (items.filter(Boolean).length ? `<section class="msec"><h3>${title}</h3><div class="mgrid">${items.join('')}</div></section>` : '');
+  // 12/29 사장님: 다 펼쳐져 있으면 정신없음 → 제목만 보이고 누른 칸만 열림 (하나 열면 다른 건 닫힘)
+  const sec = (title, icon, hint, items) => (items.filter(Boolean).length ? `<details class="mfold mtab" name="mtab"><summary>${TI[icon] || ''}<b>${title}</b><small>${hint}</small></summary><div class="mgrid">${items.join('')}</div></details>` : '');
+  const lost = isHost && st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id);
   openModal('메뉴', `
     <div class="menu2">
       <button class="btn btn-outline danger mleave${exitReserved(st) ? ' on' : ''}" data-m="leave">${TI.door} ${exitReserved(st) ? '나가기 예약됨 · 바꾸기' : '방 나가기'}</button>
@@ -6749,13 +6772,13 @@ function openMenuModal() {
         ${st.pending.map((p) => `<div class="list-row"><b>${esc(p.name)}</b><div class="spacer"></div>
           <button class="btn btn-sm btn-gold" data-approve="${p.id}">수락</button><button class="btn btn-sm btn-outline" data-reject="${p.id}">거절</button></div>`).join('')}</section>` : ''}
       ${me.role === 'player' && playing && !st.room.tournament ? `<div class="mme">${avatarHTML(st.players.find((p) => p.id === me.id) || me, 'avatar-sm')}<div class="grow"><b>${esc(me.name)}</b><small>칩 <b>${fmt(me.stack)}</b> · 바이인 ${fmt(me.buyIn || 0)}${me.buyIn ? ` · <span class="${me.stack - me.buyIn >= 0 ? 'plus' : 'minus'}">${signed(me.stack - me.buyIn)}</span>` : ''}</small></div></div>` : ''}
-      ${sec('내 자리', mine)}
-      ${sec('방장', host)}
-      ${sec('게임', game)}
-      ${sec('화면', view)}
-      <details class="mfold"><summary>참가자 ${st.players.filter((p) => !p.leaving).length}명</summary><div class="plist">${[st.players.find((p) => p.id === me.id), ...others].filter(Boolean).map((p) => playerRowHTML(p, st, isHost)).join('')}</div></details>
-      <details class="mfold"><summary>친구 초대 · QR</summary>${inviteHTML(st.room.code)}</details>
-      <details class="mfold"><summary>방 설정 보기</summary>${settingsSummaryHTML(s)}</details>
+      ${sec('내 자리', 'seat', me.canRebuy ? '<i class="mdot">리바인 가능</i>' : me.canAddon ? '<i class="mdot">칩 추가 가능</i>' : '자리 · 관전', mine)}
+      ${sec('방장', 'crown', lost ? '<i class="mdot">연결 끊긴 사람</i>' : '방 설정 · 내보내기', host)}
+      ${sec('게임', 'cards', '족보 · 기록 · 용어', game)}
+      ${sec('화면', 'full', '설정 · 표정 · 확률', view)}
+      <details class="mfold" name="mtab"><summary>참가자 ${st.players.filter((p) => !p.leaving).length}명</summary><div class="plist">${[st.players.find((p) => p.id === me.id), ...others].filter(Boolean).map((p) => playerRowHTML(p, st, isHost)).join('')}</div></details>
+      <details class="mfold" name="mtab"><summary>친구 초대 · QR</summary>${inviteHTML(st.room.code)}</details>
+      <details class="mfold" name="mtab"><summary>방 설정 보기</summary>${settingsSummaryHTML(s)}</details>
       ${P.roomMasterHTML()}
     </div>`, (body) => {
     bindInvite(body, st.room.code);
@@ -6811,7 +6834,8 @@ function runEffects(st) {
   if (!h) return;
   const k = h.no;
   const app = document.getElementById('app');
-  const once = (name) => { const key = `${k}:${name}`; if (S.fx[key]) return false; S.fx[key] = 1; return true; };
+  const once = (name) => { const key = `${k}:${name}`; if (S.fx[key]) return false; S.fx[key] = 1; return !S.quiet; };
+  if (S.quiet) app.classList.remove('tension');
   if (h.reveal) {
     if (h.reveal.allin && once('allin')) {
       if (gameOf(st) === 'holdem') { const pill = document.createElement('div'); pill.className = 'fx-showdown-pill'; pill.textContent = '올인 승부 · 카드 공개'; centerFx(pill); fxLayer().appendChild(pill); setTimeout(() => pill.remove(), 2600); }
