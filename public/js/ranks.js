@@ -149,12 +149,22 @@ export async function loadHubChamps(games = ['holdem', 'seotda', 'omok']) {
 }
 
 // ── 긴 닉네임: 칸에 맞게 글자를 줄인다 (최소 9px, 그래도 넘치면 …) ──
+const FIT_SEL = '.seat-name, .fit-name, .acct-name, .omok-player b, .hall-list .hl-name, .rank-table b, .plist .list-row .grow > b, .hl-mebar .mb-who b, .hl-who > b, .pd-name b, .fr-name b, .hl-rank b, .th-table .th-name, .cs-name, .rp-seat b, .hh-hand b, .sm-seat b, .pass-row b, .pod-name, .lr-main b, .gc-champ b';
+/** 긴 닉네임은 … 으로 자르지 않고 글자를 줄여서 끝까지 보여 준다 (사장님 12/29) · 7px 보다 작아지면 그때만 … */
 export function fitNames(root = document) {
-  root.querySelectorAll('.seat-name, .fit-name, .omok-player b, .hall-list .hl-name, .rank-table b, .plist .list-row .grow > b').forEach((el) => {
+  root.querySelectorAll(FIT_SEL).forEach((el) => {
     el.style.fontSize = '';
-    if (el.scrollWidth <= el.clientWidth + 1) return;
+    if (!el.clientWidth || el.scrollWidth <= el.clientWidth) return;
     let size = parseFloat(getComputedStyle(el).fontSize) || 12;
-    let n = 0;
-    while (el.scrollWidth > el.clientWidth + 1 && size > 9 && n++ < 12) { size -= 0.5; el.style.fontSize = size + 'px'; }
+    for (let n = 0; n < 24 && el.scrollWidth > el.clientWidth && size > 7; n++) { size = Math.max(7, size - 0.5); el.style.fontSize = size + 'px'; }
   });
+}
+// 화면이 새로 그려질 때마다 한 번에 몰아서 맞춘다 (목록이 늦게 와도 · 글씨체가 늦게 와도 · 화면을 돌려도)
+if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+  let due = 0;
+  const later = () => { if (!due) due = requestAnimationFrame(() => { due = 0; fitNames(); }); };
+  const watch = () => { new MutationObserver((ms) => { if (ms.some((m) => m.addedNodes.length)) later(); }).observe(document.body, { childList: true, subtree: true }); later(); };
+  if (document.body) watch(); else document.addEventListener('DOMContentLoaded', watch);
+  addEventListener('resize', later);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
 }

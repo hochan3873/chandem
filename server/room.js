@@ -57,7 +57,10 @@ const CHAR_EMOTES = { 11: ['c11a', 'c11b', 'c11c'], 12: ['c12a', 'c12b', 'c12c']
 const HISTORY_MAX = 40;               // 핸드 기록 보관 판 수
 /** 'As' → 'A♠' (기록용 글) */
 const cardTxt = (c) => (c ? (c[0] === 'T' ? '10' : c[0]) + ({ s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || '') : '');
-const EMOTE_GAP_MS = 1500;
+const EMOTE_GAP_MS = 3000;      // 표정은 3초에 한 번
+const EMOTE_BURST = 4;           // 20초 안에 4번 보내면
+const EMOTE_BURST_MS = 20000;
+const EMOTE_REST_MS = 15000;     // 15초 쉬어야 다시 보낼 수 있음 (사장님 12/29: 계속 보내면 너무 시끄러움)
 const BLIND_VOTE_MS = 60 * 1000;
 const FINAL_HANDS = 3;                // 방장이 게임 끝내기를 누르면 이만큼 더 하고 자동 정산      // 블라인드 변경 투표: 이 시간 안에 모두 동의해야 바뀜
 
@@ -438,8 +441,14 @@ class Room {
     const own = !p.photo && CHAR_EMOTES[p.avatar];
     if (!EMOTES.includes(kind) && !(own && own.includes(kind))) throw new RoomError('알 수 없는 표현이에요');
     const t = this.now();
-    if (t - (this.emoteAt[id] || 0) < EMOTE_GAP_MS) throw new RoomError('조금 있다가 다시 보내 주세요');
+    const rest = (this.emoteAt['rest:' + id] || 0) - t;
+    if (rest > 0) throw new RoomError(`표정을 너무 많이 보냈어요 · ${Math.ceil(rest / 1000)}초 뒤에 다시 보낼 수 있어요`);
+    const gap = EMOTE_GAP_MS - (t - (this.emoteAt[id] || 0));
+    if (gap > 0) throw new RoomError(`조금 있다가 보내 주세요 · ${Math.ceil(gap / 1000)}초`);
     this.emoteAt[id] = t;
+    const log = (this.emoteAt['log:' + id] || []).filter((x) => t - x < EMOTE_BURST_MS);
+    log.push(t);
+    if (log.length >= EMOTE_BURST) { this.emoteAt['rest:' + id] = t + EMOTE_REST_MS; this.emoteAt['log:' + id] = []; } else this.emoteAt['log:' + id] = log;
     // 풀세트를 끼우고 그 캐릭터로 앉았으면 일반 표정도 그 동물 그림으로 (모두에게 보임)
     const set = own && p.emoSet === p.avatar && !own.includes(kind) ? p.avatar : 0;
     this.onEmote(set ? { id, kind, name: p.name, set } : { id, kind, name: p.name });

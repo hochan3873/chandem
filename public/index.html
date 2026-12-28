@@ -35,8 +35,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Noto+Serif+KR:wght@700;900&family=Black+Han+Sans&family=Jua&family=Gowun+Batang:wght@700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-  <link rel="stylesheet" href="/css/style.css?v=20261229a">
-  <link rel="modulepreload" href="/js/app.js?v=20261229a">
+  <link rel="stylesheet" href="/css/style.css?v=20261229b">
+  <link rel="modulepreload" href="/js/app.js?v=20261229b">
   <link rel="preload" as="image" href="/img/splash2.webp">
   <link rel="preload" as="image" href="/img/hub/logo_title.webp">
   <script>
@@ -53,13 +53,16 @@
         h.classList.add(skip ? 'no-splash' : 'splashing');
         if (!skip && sessionStorage.getItem('gw:audioOK')) h.classList.add('splash-quiet');
         if (!skip && localStorage.getItem('gw:seenSplash')) h.classList.add('splash-fast');
+        // 12~2월(한국 시각)은 새 캐릭터가 나오는 겨울 그림 (12/29 사장님) · 영상은 봄에 다시 · 설정에서 겨울 꾸미기를 끄면 원래대로
+        var wm = new Date(Date.now() + 324e5).getUTCMonth();
+        if (h.getAttribute('data-app') === 'holdem' && (wm === 11 || wm < 2) && localStorage.getItem('chandem:xmasOff') !== 'true') h.classList.add('sp-winter');
         // 찬덤 홀덤 앱: 켜자마자 로딩 영상부터 (sp-vf) — 영상은 아래 #splash 바로 뒤에서 곧장 틀고, 도는 동안은 제목 · 팁 · 막대를 숨긴다 (style.css · splash.js)
         //  화면 흔들림 줄이기 · 데이터 절약 · 느린 인터넷(3G 이하)이면 영상 없이 원래 로딩 화면 (splash.js holdemVideo 와 같은 조건)
         if (!skip && h.getAttribute('data-app') === 'holdem' && !h.classList.contains('splash-quiet') && !/[?&]next=sunggu/.test(q)) {
           var st = {}; try { st = JSON.parse(localStorage.getItem('gw:settings') || '{}') || {}; } catch (e) {}
           var c = navigator.connection;
           var noVid = st.reduceMotion || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || (c && (c.saveData || /2g|3g/.test(c.effectiveType || '')));
-          if (!noVid) h.classList.add('sp-vf');
+          if (!noVid && !h.classList.contains('sp-winter')) h.classList.add('sp-vf');
         }
       } catch (e) { h.classList.add('no-splash'); }
     })();
@@ -111,7 +114,7 @@
   <script type="module">
     // 크롬 · 사파리로 옮겨 왔으면(?ho=) 맡겨 둔 로그인 · 칩 · 기록부터 받아 놓고 게임을 연다 (public/js/handoff.js)
     //  아이폰 홈 화면 아이콘을 처음 열었으면(?pair=) 사파리가 올려 둔 로그인 · 칩부터 받는다 (홀덤 아이콘은 /holdem 으로 열린다)
-    const go = () => import('/js/app.js?v=20261229a');
+    const go = () => import('/js/app.js?v=20261229b');
     if (/[?&](ho|pair)=/.test(location.search)) import('/js/handoff.js').then(async (HO) => { await HO.claim(); await HO.pairClaim(location.pathname.startsWith('/holdem') ? 'holdem' : 'hub'); }).catch(() => {}).then(go); else go();
   </script>
 </body>
