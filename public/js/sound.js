@@ -330,17 +330,21 @@ const COMBO = {
   coins: () => { playSfx('collect', 0.9); playSfx('chips', 0.7, 0.25); playSfx('collide', 0.6, 0.45); },
 };
 
+// 받는 중이면 끝날 때까지 기다리고, 못 받았으면 다음에 다시 받는다 (배포 중에 한 번 실패하면 계속 소리가 안 나던 것 고침)
+const loading = {};
 async function loadBuffer(name) {
-  if (buffers[name] !== undefined) return buffers[name];
-  buffers[name] = null;
+  if (buffers[name]) return buffers[name];
   const file = manifest && manifest[name];
   if (!file) return null;
-  try {
-    const r = await fetch('/sounds/' + file);
-    const arr = await r.arrayBuffer();
-    buffers[name] = await ctx.decodeAudioData(arr);
-  } catch { buffers[name] = null; }
-  return buffers[name];
+  if (!loading[name]) {
+    loading[name] = fetch('/sounds/' + file)
+      .then((r) => { if (!r.ok) throw new Error('sound ' + r.status); return r.arrayBuffer(); })
+      .then((a) => ctx.decodeAudioData(a))
+      .then((b) => (buffers[name] = b))
+      .catch(() => null)
+      .finally(() => { delete loading[name]; });
+  }
+  return loading[name];
 }
 
 // 휴대폰 브라우저는 '손가락을 뗄 때(touchend/click)'만 소리 재생을 허락한다 (touchstart·pointerdown 은 안 됨).
