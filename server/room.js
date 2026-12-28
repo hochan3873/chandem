@@ -51,7 +51,7 @@ const REVEAL = { first: 900, perHand: 1500, allinHands: 2000, flop: 2200, turn: 
 const MAX_TIMEOUTS = 2;               // 연속 시간 초과 시 자리 비움 처리
 const AVATAR_COUNT = 10;              // public/img/avatars/a1~a10 (귀여운 동물)
 const BOT_THINK = [900, 2200];        // 봇이 생각하는 시간(ms) 범위
-const EMOTES = ['goodfold', 'nice', 'laugh', 'clap', 'think', 'sweat', 'angry', 'cry', 'mock', 'gg', 'happy'];
+const EMOTES = ['goodfold', 'nice', 'laugh', 'clap', 'think', 'sweat', 'angry', 'cry', 'mock', 'gg', 'happy', 'shock', 'sorry', 'sleepy', 'cool'];
 const HISTORY_MAX = 40;               // 핸드 기록 보관 판 수
 /** 'As' → 'A♠' (기록용 글) */
 const cardTxt = (c) => (c ? (c[0] === 'T' ? '10' : c[0]) + ({ s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || '') : '');
@@ -2413,7 +2413,7 @@ viewFor(viewerId) {
       cards: this.settings.cards,
       players: this.seated.length,
       maxPlayers: this.settings.maxPlayers,
-      spectators: this.players.filter((p) => p.role === 'spectator' && !p.leaving).length,
+      spectators: this.players.filter((p) => p.role === 'spectator' && !p.leaving && p.connected).length, // 연결 끊긴 사람은 안 셈
       bots: this.players.filter((p) => p.isBot).length,
       hasPassword: !!this.settings.password,
       approval: !!this.settings.approval,

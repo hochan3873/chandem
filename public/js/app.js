@@ -2936,7 +2936,7 @@ document.addEventListener('click', (e) => {
   const p = S.state.players.find((x) => x.id === pid);
   const canKick = p && S.state.me && S.state.room.hostId === S.state.me.id && p.id !== S.state.me.id;
   const canPass = canKick && hostHeirs(S.state).some((x) => x.id === p.id); // 12/14 c 선수 카드에서 바로 방장 넘기기 (봇 · 연습 방 빼고)
-  RK.openPlayerCard({ game: gameOf(S.state), code: S.state.room.code, pid, name: p && p.name, extra: (hostCrown(p, S.state) ? `<div class="pc-host">${hostCrown(p, S.state, 'in')}이 방의 방장이에요</div>` : '') + noteBoxHTML(p, S.state) + (p ? roomStatsHTML(p, S.state) : '') + (canKick ? `<div class="pc-kick">${canPass ? `<button class="btn btn-sm btn-gold" type="button" data-pass="${esc(p.id)}">👑 방장 넘기기</button>` : ''}<button class="btn btn-sm btn-outline danger" type="button" data-kick="${esc(p.id)}">방에서 내보내기${p.isBot || p.connected ? '' : ' · 연결 끊김'}</button></div>` : '')  }).then(syncNoteBox);
+  RK.openPlayerCard({ game: gameOf(S.state), code: S.state.room.code, pid, name: p && p.name, extra: (hostCrown(p, S.state) ? `<div class="pc-host">${hostCrown(p, S.state, 'in')}이 방의 방장이에요</div>` : '') + hushHTML(p, S.state) + noteBoxHTML(p, S.state) + (p ? roomStatsHTML(p, S.state) : '') + (canKick ? `<div class="pc-kick">${canPass ? `<button class="btn btn-sm btn-gold" type="button" data-pass="${esc(p.id)}">👑 방장 넘기기</button>` : ''}<button class="btn btn-sm btn-outline danger" type="button" data-kick="${esc(p.id)}">방에서 내보내기${p.isBot || p.connected ? '' : ' · 연결 끊김'}</button></div>` : '')  }).then(syncNoteBox);
 });
 
 // ── 상대 메모 · 색깔 표시 (12/11 e — 「상대 누르고 메모하는 거랑 색깔 표시하는 거」, 포커 사이트의 플레이어 노트처럼) ──
@@ -3037,7 +3037,8 @@ function roomStatsHTML(p, st) {
 // 감정 표현: 이모지 대신 짧은 말 (말풍선 색으로 구분)
 // [키, 말풍선, 이름, 소리] — 그림은 /img/emotes/<키>.webp
 const EMOTES = [['goodfold', '굿폴드!', '굿폴드', 'ding'], ['nice', '나이스!', '나이스', 'e_happy'], ['laugh', 'ㅋㅋㅋ', '웃음', 'e_laugh'], ['clap', '짝짝짝', '박수', 'clap'], ['think', '흠…', '고민', 'hmm'],
-  ['sweat', '쫄린다…', '쫄림', 'gulp'], ['angry', '화났어!', '화남', 'e_angry'], ['cry', '엉엉', '울음', 'e_cry'], ['mock', '메롱~', '메롱', 'e_mock'], ['gg', 'GG', 'GG', 'ding']];
+  ['sweat', '쫄린다…', '쫄림', 'gulp'], ['angry', '화났어!', '화남', 'e_angry'], ['cry', '엉엉', '울음', 'e_cry'], ['mock', '메롱~', '메롱', 'e_mock'], ['gg', 'GG', 'GG', 'ding'],
+  ['shock', '헉!', '헉', 'gulp'], ['sorry', '미안~', '미안', 'hmm'], ['sleepy', '졸려…', '졸려', 'hmm'], ['cool', '훗~', '훗', 'ding']];
 const EMOTE_ALIAS = { happy: 'nice' }; // 예전 이름
 const emoteImg = (k) => `<img class="emo-img" src="/img/emotes/${k}.webp" alt="" draggable="false" onerror="this.remove()">`;
 document.addEventListener('click', (e) => {
@@ -3098,6 +3099,7 @@ socket.on('emote', (e) => {
   if (!seat) return;
   const el = document.createElement('div');
   el.className = `fx-emote fx-emote-${kind} ${chip ? 'fx-emote-side' : ''}`;
+  el.dataset.from = e.id;
   el.innerHTML = `${emoteImg(kind)}<span class="emote-say">${def[1]}</span>`;
   const r = seat.getBoundingClientRect();
   el.style.left = (chip ? Math.min(innerWidth - 30, r.right + 26) : r.left + r.width / 2) + 'px';
@@ -3148,7 +3150,34 @@ S.muted = new Set(LS.get('chandem:muted', []));
 // 채팅 끄기(뮤트 모드): 말풍선·알림 소리·아래 채팅 줄을 모두 숨김 (이 기기에서만)
 S.chatOff = !!LS.get('chandem:chatOff', false);
 function setChatOff(on) { S.chatOff = !!on; LS.set('chandem:chatOff', S.chatOff); syncChatMini(); const b = document.getElementById('cs-off'); if (b) { b.textContent = S.chatOff ? '채팅 켜기' : '채팅 끄기'; b.classList.toggle('on', S.chatOff); } }
-function setMute(id, on) { if (on) S.muted.add(id); else S.muted.delete(id); LS.set('chandem:muted', [...S.muted].slice(-50)); }
+function setMute(id, on) {
+  if (on) S.muted.add(id); else S.muted.delete(id);
+  LS.set('chandem:muted', [...S.muted].slice(-50));
+  if (on) { radio.dropFrom(id); document.querySelectorAll('.fx-emote').forEach((x) => { if (x.dataset.from === id) x.remove(); }); } // 지금 나오는 것도 바로 끊음
+  syncHush();
+}
+// 12/28 한 사람만 음소거 (사장님 「너무시끄럽게하는 사람있으면 바로 바로 끄게」): 자리를 눌러 뜨는 선수 카드 · 무전 중 표시의 「끄기」
+const HUSH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+function hushHTML(p, st) {
+  if (!p || p.isBot || (st.me && st.me.id === p.id)) return '';
+  const on = S.muted.has(p.id);
+  return `<div class="pc-hush"><button class="btn btn-sm btn-outline${on ? ' on' : ''}" type="button" data-hush="${esc(p.id)}">${HUSH_ICON}<span>${on ? '음소거 풀기' : '이 사람 음소거'}</span></button><small class="muted">무전 · 표정 · 채팅이 나한테만 안 나와요</small></div>`;
+}
+/** 음소거한 사람 자리에 작은 표시 (다시 그리지 않고도 바로 바뀌게) */
+function syncHush() {
+  document.querySelectorAll('.seat[data-id]').forEach((s) => s.classList.toggle('seat-hush', S.muted.has(s.dataset.id)));
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-hush]');
+  if (!b) return;
+  e.preventDefault();
+  const id = b.dataset.hush, on = !S.muted.has(id);
+  const p = S.state && S.state.players.find((x) => x.id === id);
+  setMute(id, on); syncChatMini();
+  toast(on ? `${p ? p.name : '그 사람'}님을 음소거했어요 · 그 사람 자리를 누르면 풀 수 있어요` : `${p ? p.name : '그 사람'}님 소리를 다시 들어요`, 'info');
+  const box = b.closest('.pc-hush');
+  if (box && p) box.outerHTML = hushHTML(p, S.state);
+});
 const nameHue = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 360; };
 const hhmm = (t) => { const d = new Date(t || Date.now()); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 function chatListHTML(st) {
@@ -4423,7 +4452,7 @@ function renderLobby() {
   const me = st.me;
   const s = st.room.settings;
   const players = st.players.filter((p) => p.role === 'player').sort((a, b) => a.seat - b.seat);
-  const specs = st.players.filter((p) => p.role === 'spectator');
+  const specs = st.players.filter((p) => p.role === 'spectator' && (p.connected || p.isBot));
   const isHost = me && me.isHost;
   $app.innerHTML = `
   <main class="page lobby">
@@ -5073,7 +5102,7 @@ function renderTop(st) {
     const mid = tn && tn.running ? `<b>레벨 ${tn.level} · ${fmt(tn.sb)}/${fmt(tn.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}</b><small>${tn.paused ? '❚❚ 멈춤' : `다음 <i data-level-at="${tn.nextAt}">-</i>`}</small>`
       : `<b>${st.room.practiceTable ? esc(st.room.practiceTable) + ' · ' : ''}${fmt(st.room.settings.sb)}/${fmt(st.room.settings.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}${st.room.settings.bounty27 ? ' · 27 바운티' : ''}</b><small>${st.room.finalLeft ? `<i class="tb-final">${finalText(st)}</i>` : st.room.endsAt ? `⏰ 정산까지 <i data-level-at="${st.room.endsAt}">-</i>` : `${st.room.practiceTable ? '연습 테이블' : `방 ${esc(st.room.code)}`}${st.room.handNo ? ` · ${st.room.handNo}번째 판` : ''}`}</small>`;
     // 관전 중인 사람: 위 줄에 '관전 N명' (누르면 이름 목록)
-    const specs = st.players.filter((p) => p.role === 'spectator' && !p.leaving && !p.isBot);
+    const specs = st.players.filter((p) => p.role === 'spectator' && !p.leaving && !p.isBot && p.connected); // 연결 끊긴 사람은 빼고 (다시 들어오면 바로 보임)
     const specBtn = specs.length ? `<button type="button" class="tb-spec" id="tb-spec">관전 ${specs.length}명 · ${esc(specs.slice(0, 2).map((p) => p.name).join(', '))}${specs.length > 2 ? ' 외' : ''}</button>` : '';
     // 12/14 b 나가기를 메뉴 맨 아래(스크롤해야 보임)에서 맨 왼쪽 위로 — 피망 · 한게임 포커처럼 문 그림 + 「나가기」 글자 · 예약하면 「예약」
     const rsv = exitReserved(st);
@@ -5091,7 +5120,7 @@ function renderTop(st) {
     if (fsb) fsb.onclick = toggleFullscreen;
     el.querySelector('#log-btn').onclick = () => openHistory();
     const sp = el.querySelector('#tb-spec');
-    if (sp) sp.onclick = () => openModal(`관전 중 ${specs.length}명`, `<div class="spec-list">${specs.map((p) => `<div class="list-row">${avatarHTML(p, 'avatar-sm')}<div class="grow"><b>${esc(p.name)}</b>${p.connected ? '' : ' <small class="muted">연결 끊김</small>'}</div></div>`).join('')}</div>`);
+    if (sp) sp.onclick = () => openModal(`관전 중 ${specs.length}명`, `<div class="spec-list">${specs.map((p) => `<div class="list-row">${avatarHTML(p, 'avatar-sm')}<div class="grow"><b>${esc(p.name)}</b></div></div>`).join('')}</div>`);
     el.querySelector('#orient-btn').onclick = toggleOrient;
     el.querySelector('#menu-btn').onclick = openMenuModal;
     el.querySelector('#exit-btn').onclick = openExitMenu;
@@ -5730,7 +5759,7 @@ function renderTableInner(st, el) {
       return `<div class="bet" data-id="${p.id}" data-amt="${p.bet}" style="left:${bx2}%;top:${by}%" title="${esc(p.name)} 이번 라운드 베팅"><span class="chip-icon sm"></span><small>${(p.lastAction && p.lastAction !== 'check' && p.lastAction !== 'fold' && ACTION_TEXT[p.lastAction]) || (p.isBB ? 'BB' : p.isSB ? 'SB' : '베팅')}</small><b>${amtOf(st, p.bet)}</b></div>`;
     })() : '';
     return `
-      <div class="${cls.join(' ')}" data-id="${p.id}" style="left:${x}%;top:${y}%${nt && nt.c ? `;--nc:${noteHex(nt.c)}` : ''}">
+      <div class="${cls.join(' ')}${S.muted.has(p.id) ? ' seat-hush' : ''}" data-id="${p.id}" style="left:${x}%;top:${y}%${nt && nt.c ? `;--nc:${noteHex(nt.c)}` : ''}">
         ${cards}
         ${p.isDealer && h && h.game !== 'seotda' ? '<div class="dealer-chip" title="딜러 버튼 (이번 판의 선)"><b><i>D</i></b></div>' : ''}
         <div class="seat-body"${nt && nt.m ? ` title="${esc('내 메모: ' + nt.m)}"` : ''}>
@@ -6226,7 +6255,7 @@ function renderHoldemActions(el, st, la, o) {
   const od = oddsFor(st, la); // 연습 테이블: 이길 확률 + 들어갈지 말지
   el.innerHTML = `${awayNote}
     <div class="act2">
-      <div class="act2-head"><span class="act2-turn">내 차례</span><span class="act2-left" data-deadline-text>-</span><div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div></div>
+      <div class="act2-head"><span class="act2-turn">내 차례</span><span class="act2-left" data-deadline-text>-</span><div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div>${radio.muteMiniHTML()}</div>
       ${od ? `<div class="act2-odds t-${od.tone}"><span class="odds-pct">이길 확률 <b>약 ${od.pct}%</b></span><span class="odds-tip">${od.tip}</span></div>` : ''}
       ${sizes.length ? `<div class="act2-sizes act2-sizes-lite" style="--n:${sizes.length}"><button class="sz sl-step" data-step="-1" aria-label="줄이기">−</button>${sizes.map(([t, v], i) => `<button class="sz ${t === '올인' ? 'sz-allin' : ''}" data-size="${v}" data-si="${i}" aria-keyshortcuts="${BS.BET_KEYS[i]}">${kb(BS.BET_KEYS[i])}${esc(t)}<small>${amtOf(st, v)}</small></button>`).join('')}<button class="sz sl-step" data-step="1" aria-label="늘리기">+</button></div>
       <div class="act2-slide"><span>${amtOf(st, la.minTo)}</span><input type="range" id="raise-range" min="${la.minTo}" max="${la.maxTo}" step="1" value="${S.raise.to}" aria-label="${raiseWord} 금액"><span>올인</span></div>` : ''}
@@ -6644,7 +6673,7 @@ function openMenuModal() {
     g === 'holdem' ? tile('bb', 'chip', S.bbView ? '칩으로 보기' : 'BB로 보기', S.bbView ? '지금 BB로 보는 중' : '빅블라인드 몇 배로') : '',
     tile('color', 'palette', '카드가 검게 보여요'),
     isStandalone() || IS_PC ? '' : tile('install', 'phone', '앱 설치', '전체 화면으로'),
-    S.muted.size ? tile('unmute', 'chat', '가린 채팅', `${S.muted.size}명 다시 보기`) : '',
+    S.muted.size ? tile('unmute', 'chat', '음소거 풀기', `${S.muted.size}명 모두 다시`) : '',
   ];
   const sec = (title, items) => (items.filter(Boolean).length ? `<section class="msec"><h3>${title}</h3><div class="mgrid">${items.join('')}</div></section>` : '');
   openModal('메뉴', `
@@ -6689,7 +6718,7 @@ function openMenuModal() {
         if (m === 'bb') toggleBBView();
         if (m === 'lens') { const r = await emit('game:lens', { on: !me.lens.on }); if (r && r.ok && r.msg) toast(r.msg, 'ok'); }
         if (m === 'odds') { setOddsOff(!S.oddsOff); toast(S.oddsOff ? '이길 확률 · 추천을 껐어요 · 메뉴에서 다시 켤 수 있어요' : '이길 확률 · 추천을 다시 보여 줘요', 'ok'); }
-        if (m === 'unmute') { S.muted.clear(); LS.set('chandem:muted', []); syncChatMini(); toast('가린 채팅을 다시 보여 줘요', 'ok'); }
+        if (m === 'unmute') { S.muted.clear(); LS.set('chandem:muted', []); syncChatMini(); syncHush(); toast('음소거한 사람을 모두 풀었어요', 'ok'); }
         if (m === 'sitin') await emit('game:sitin');
         if (m === 'sitout') await emit('game:sitout');
         if (m === 'role') { if (me.role === 'spectator') { closeModal(); const r = await emit('lobby:role', { spectator: false }); if (r && r.ok && r.blind) toast(BLIND_BACK, 'ok'); return; } await emit('lobby:role', { spectator: true }); }

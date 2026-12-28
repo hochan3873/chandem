@@ -46,13 +46,25 @@ export function muteHTML() {
   const on = listening();
   return `<button type="button" class="tool-btn radio-mute${on ? '' : ' off'}" id="radio-mute" aria-pressed="${on ? 'false' : 'true'}" aria-label="${on ? '무전 소리 끄기' : '무전 소리 켜기'}">${on ? SPK : SPK_OFF}<span>${on ? '듣기' : '음소거'}</span></button>`;
 }
+/** 내 차례 줄의 작은 음소거 버튼 (내 차례엔 아래 도구 줄이 숨어서 누를 수 없던 것) */
+export function muteMiniHTML() {
+  const on = listening();
+  return `<button type="button" class="radio-mute-mini${on ? '' : ' off'}" aria-pressed="${on ? 'false' : 'true'}" aria-label="${on ? '무전 소리 끄기' : '무전 소리 켜기'}">${on ? SPK : SPK_OFF}</button>`;
+}
 function toggleListen() {
   const on = !listening();
   sound.setRadio(on);
   if (!on) { queue.length = 0; document.querySelectorAll('.fx-radio').forEach((el) => el.remove()); }
   const b = document.getElementById('radio-mute');
   if (b) b.outerHTML = muteHTML();
+  document.querySelectorAll('.radio-mute-mini').forEach((x) => { x.outerHTML = muteMiniHTML(); });
   D.toast(on ? '무전 소리를 다시 들어요' : '무전 소리를 껐어요 · 다시 누르면 들려요 (내 무전 보내기는 그대로 돼요)', 'info');
+}
+
+/** 이 사람 무전만 끊는다: 기다리던 것은 버리고, 지금 나오는 중이면 바로 멈춤 */
+export function dropFrom(id) {
+  for (let i = queue.length - 1; i >= 0; i--) if (queue[i].id === id) queue.splice(i, 1);
+  if (playingId === id) sound.stopClip();
 }
 
 /** 버튼 모양을 지금 상태에 맞춘다 (화면을 다시 그린 뒤에도 불러 줌) */
@@ -146,6 +158,7 @@ function flash(text) {
 // ── 받은 무전: 한 사람씩 차례로 재생 ──
 const queue = [];
 let playing = false;
+let playingId = null;
 let lockNoticeAt = 0;
 const failNoticed = new Set();
 
@@ -161,14 +174,13 @@ async function pump() {
   const v = queue.shift();
   if (!v) return;
   if (!D.canHear(v)) { pump(); return; }
-  playing = true;
+  playing = true; playingId = v.id;
   const badge = showTalking(v);
   try {
     if (!sound.audioReady()) throw Object.assign(new Error('locked'), { locked: true });
     sound.radioBeep(true);
     await new Promise((r) => setTimeout(r, 160));
-    await sound.playClip(v.data, v.mime);
-    sound.radioBeep(false);
+    if (D.canHear(v)) { await sound.playClip(v.data, v.mime); sound.radioBeep(false); }
   } catch (e) {
     if (e && e.locked) {
       if (Date.now() - lockNoticeAt > 8000) { lockNoticeAt = Date.now(); D.toast(`${v.name}님 무전이 왔어요 · 화면을 한 번 누르면 다음부터 들려요`, 'info'); }
@@ -178,7 +190,7 @@ async function pump() {
     }
   }
   if (badge) badge.remove();
-  playing = false;
+  playing = false; playingId = null;
   pump();
 }
 
@@ -186,9 +198,13 @@ async function pump() {
 function showTalking(v) {
   const seat = D.seatEl(v.id);
   if (!seat) return null;
-  const el = document.createElement('div');
+  // 누르면 이 사람만 바로 음소거 (app.js 의 [data-hush] 가 처리)
+  const el = document.createElement('button');
+  el.type = 'button';
   el.className = 'fx-radio';
-  el.innerHTML = `${MIC}<span>무전</span><i></i><i></i><i></i>`;
+  el.dataset.hush = v.id;
+  el.setAttribute('aria-label', `${v.name}님 음소거`);
+  el.innerHTML = `${MIC}<i></i><i></i><i></i><b>끄기</b>`;
   const r = seat.getBoundingClientRect();
   if (r.top < 130) { // 화면 맨 위 자리: 위쪽 메뉴를 가리지 않게 얼굴 옆에
     el.classList.add('side');
@@ -219,7 +235,7 @@ export function init(deps) {
   window.addEventListener('pointercancel', up, true);
   window.addEventListener('blur', up);
   document.addEventListener('visibilitychange', () => { if (document.hidden) up(); });
-  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#radio-mute')) { e.preventDefault(); toggleListen(); } }, true);
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#radio-mute, .radio-mute-mini')) { e.preventDefault(); toggleListen(); } }, true);
   // 길게 누를 때 뜨는 메뉴·글자 선택 막기
   document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('#radio-btn')) e.preventDefault(); }, true);
 }
