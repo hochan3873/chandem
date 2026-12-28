@@ -1738,33 +1738,40 @@ body.in-room[data-theme="holdem"] .seat-folded { opacity: .45; }
 .tool-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .tool-btn .dot { position: absolute; top: -5px; right: -5px; min-width: 17px; padding: 1px 4px; border-radius: 99px; background: var(--red); color: #fff; font-size: .66rem; }
 .tool-btn .dot[hidden] { display: none; }
-/* 무전 버튼: 누르고 있는 동안 녹음 (길게 눌러도 메뉴·글자 선택이 안 뜨게) */
-.radio-btn { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.radio-btn.wait { opacity: .7; }
-.tool-btn.radio-mute { width: 50px; }
-.radio-mute-mini { position: relative; flex: none; display: grid; place-items: center; width: 38px; height: 28px; margin: -4px 0; padding: 0; border-radius: 9px; border: 1px solid rgba(255, 220, 150, .3); background: rgba(40, 18, 14, .9); color: #f3dcb0; cursor: pointer; }
-.radio-mute-mini.ask { width: 50px; background: #e5484d; border-color: #ffb3a8; color: #fff; font: 800 .74rem/1 var(--font); white-space: nowrap; }
-.tool-btn.radio-mute.ask { background: #e5484d; border-color: #ffb3a8; color: #fff; }
-.radio-mute-mini svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
-.radio-mute-mini.off { color: #ff9a8a; border-color: rgba(255, 120, 100, .6); }
-.tool-btn.radio-mute.off { color: #ff9a8a; border-color: rgba(255, 120, 100, .5); }
-.radio-btn.on { color: #fff; border-color: #ff8a7a; background: linear-gradient(180deg, #d8392b, #8e1d14); box-shadow: 0 0 0 3px rgba(255, 110, 90, .35), 0 0 16px rgba(255, 80, 60, .6); animation: radioPulse 1s ease-in-out infinite; }
-@keyframes radioPulse { 50% { box-shadow: 0 0 0 6px rgba(255, 110, 90, .18), 0 0 22px rgba(255, 80, 60, .75); } }
-/* 받은 무전: 말하는 사람 자리 위 표시 */
-.fx-radio { position: fixed; transform: translate(-50%, -100%); display: flex; align-items: center; gap: 4px; padding: 4px 9px 4px 7px; border-radius: 99px; background: rgba(20, 8, 6, .9); border: 1px solid rgba(255, 140, 110, .7); color: #ffd9c8; font: 800 .72rem/1 var(--font); box-shadow: 0 4px 12px rgba(0, 0, 0, .5); z-index: 3; pointer-events: auto; cursor: pointer; min-height: 30px; }
-.fx-radio.ask b { background: #fff; color: #c4262c; }
-.fx-radio b { margin-left: 3px; padding: 4px 7px; border-radius: 99px; background: #e5484d; color: #fff; font-size: .7rem; line-height: 1; white-space: nowrap; }
+/* 보이스톡 (12/28 무전 대신) */
+.talk-btn img { width: 24px; height: 24px; object-fit: contain; }
+.talk-btn span:not(.dot) { white-space: nowrap; letter-spacing: -.04em; }
+.talk-btn .dot { background: #2f9e58; }
+.lobby-talk { display: flex; gap: 8px; margin: 4px 0 12px; }
+.talk-btn.on { border-color: #6fe39a; box-shadow: 0 0 0 2px rgba(90, 220, 140, .3); }
+.talk-mic.live { color: #a9f5c4; border-color: rgba(110, 230, 150, .6); }
+.talk-mic.off { color: #ff9a8a; border-color: rgba(255, 120, 100, .5); }
+.talk-mic.ask { background: #e5484d; border-color: #ffb3a8; color: #fff; }
+.talk-mini { flex: none; display: grid; place-items: center; width: 38px; height: 28px; margin: -4px 0; padding: 0; border-radius: 9px; border: 1px solid rgba(255, 220, 150, .3); background: rgba(40, 18, 14, .9); color: #f3dcb0; cursor: pointer; }
+.talk-mini.ask { width: 50px; background: #e5484d; border-color: #ffb3a8; color: #fff; font: 800 .74rem/1 var(--font); white-space: nowrap; }
+.talk-mini svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
+.talk-mini.off { color: #ff9a8a; border-color: rgba(255, 120, 100, .6); }
+/* 자리 표시: 보이스톡 중이면 작은 초록 점, 말하는 동안 초록 테두리 */
+.seat-talk .seat-av::before { content: ''; position: absolute; left: calc(50% - 6px); bottom: -4px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #1a0d0a; background: #43d17c; z-index: 5; }
+.seat-micoff .seat-av::before { background: #9b948c; }
+.seat-loud .seat-av { border-radius: 50%; box-shadow: 0 0 0 3px #43e07f, 0 0 16px 4px rgba(67, 224, 127, .65); }
+.tk-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; max-height: 46vh; overflow: auto; }
+.tk-list li { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 10px; border-radius: 12px; background: rgba(0, 0, 0, .28); border: 1px solid transparent; }
+.tk-list li.loud { border-color: #43e07f; }
+.tk-list b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-list small { flex: 1; color: var(--muted, #b9a88f); white-space: nowrap; }
+.tk-list small.bad { color: #ff9a8a; }
+.tk-list .btn { flex: none; white-space: nowrap; }
+.tk-list .btn.on { background: #e5484d; border-color: #e5484d; color: #fff; }
+.tk-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #6b625a; }
+.tk-list li.loud .tk-dot { background: #43e07f; box-shadow: 0 0 8px #43e07f; }
+.tk-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.tk-btns .btn { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 .pc-hush { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 10px; margin: 8px 0; }
 .pc-hush .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .pc-hush .btn.on { background: #e5484d; border-color: #e5484d; color: #fff; }
 .pc-hush svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .seat-hush .seat-av::after { content: ''; position: absolute; left: -4px; bottom: -2px; width: 18px; height: 18px; border-radius: 50%; z-index: 4; background: #e5484d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5'/%3E%3C/svg%3E") center / 13px no-repeat; }
-.fx-radio.side { transform: translate(0, -50%); }
-.fx-radio svg { width: 15px; height: 15px; fill: none; stroke: #ff8a7a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.fx-radio i { width: 3px; height: 10px; border-radius: 2px; background: #ff8a7a; animation: radioBar .7s ease-in-out infinite; }
-.fx-radio i:nth-of-type(2) { animation-delay: .15s; }
-.fx-radio i:nth-of-type(3) { animation-delay: .3s; }
-@keyframes radioBar { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
 
 /* 채팅 창: 아래 절반 (위로 테이블이 보임) · 가로 화면이면 오른쪽 */
 .chat-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, .2); }
@@ -2219,7 +2226,7 @@ form:not([data-mode="tournament"]) .tourney-only { display: none !important; }
 /* ═══ 홀덤 4차 (포커나우 비교): 테이블 넓게 · 카드가 얼굴·이름을 안 가리게 · 이름 한 줄 · 승패 · 블라인드 안내 ═══ */
 body.in-room[data-theme="holdem"] .table-wrap { padding-left: 0; padding-right: 0; }
 body.in-room[data-theme="holdem"] .table { inset: 4px -2px 2px; }
-/* 세로 화면 (12/09 아이폰): 맨 아래 자리(내 자리)의 카드·족보 글씨가 아래 도구 줄(무전·듣기)을 가리던 것 → 테이블이 낮을수록 바닥을 더 올림 */
+/* 세로 화면 (12/09 아이폰): 맨 아래 자리(내 자리)의 카드·족보 글씨가 아래 도구 줄(보이스톡·듣기)을 가리던 것 → 테이블이 낮을수록 바닥을 더 올림 */
 body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .table { bottom: max(2px, calc(63px - 11.1%)); }
 /* 남의 카드: 얼굴 옆에 (겹치지 않게), 얼굴보다 앞 */
 body.in-room[data-theme="holdem"] .seat-cards { left: calc(50% + 22px); top: -4px; z-index: 1; transform: rotate(6deg); }
@@ -2430,7 +2437,7 @@ body.in-room[data-theme="holdem"] .bet b { font-weight: 900; color: #fff; }
 /* 금액 버튼 한 줄: − ½팟 팟 올인 + */
 .act2-sizes.act2-sizes-lite { grid-template-columns: 42px repeat(var(--n, 3), minmax(0, 1fr)) 42px; } /* 금액 버튼 수는 설정 따라 (12/12 a) */
 .act2-sizes-lite .sl-step { font-size: 1.2rem; justify-content: center; }
-/* 홀덤 세로 화면 (12/09 아이폰 사파리): 아래 칸 = 도구 줄(무전·표정·채팅) + 버튼 영역
+/* 홀덤 세로 화면 (12/09 아이폰 사파리): 아래 칸 = 도구 줄(보이스톡·표정·채팅) + 버튼 영역
    높이는 스크립트가 가장 컸던 값으로 붙잡고(테이블·바닥 카드 크기가 차례마다 안 바뀌게), 남는 곳은 도구 줄 밑에 몰지 않고 위아래 가운데로
    내 차례엔 도구 줄을 숨기고 그 자리를 버튼이 씀 → 버튼 영역이 커도 테이블이 작아지지 않음 */
 body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .g-side { flex-shrink: 0; min-height: 168px; }
@@ -3124,7 +3131,7 @@ body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .act2-odds { p
   body.in-room[data-theme="holdem"] .game[data-orient="land"] .g-me.me-tools > .tool-btn { width: auto; height: 50px; }
   /* 버튼 줄 왼쪽(시간 · 확률 · 금액)도 PC 글씨 크기로 */
   body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2-turn { font-size: 1.1rem; }
-  body.in-room[data-theme="holdem"] .game[data-orient="land"] .radio-mute-mini { display: none; } /* PC 는 도구 줄이 늘 보임 */
+  body.in-room[data-theme="holdem"] .game[data-orient="land"] .talk-mini { display: none; } /* PC 는 도구 줄이 늘 보임 */
   body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2-left { font-size: .95rem; }
   body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2-odds { font-size: .98rem; padding: 6px 12px; }
   body.in-room[data-theme="holdem"] .game[data-orient="land"] .act2 .sz { font-size: 1rem; padding: 8px 2px; }

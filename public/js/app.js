@@ -7,7 +7,7 @@ import * as OD from './odds.js';
 import * as P from './platform.js';
 import * as gws from './settings.js';
 import * as RK from './ranks.js';
-import * as radio from './radio.js';
+import * as talk from './talk.js';
 import * as HO from './handoff.js';
 import * as BS from './betsize.js';
 
@@ -3164,13 +3164,15 @@ socket.on('emote', (e) => {
   if (def[3]) setTimeout(() => sound.play(def[3]), 120);
 });
 
-// 무전(누르고 말하기): 홀덤 테이블 아래 도구줄의 '무전' 버튼
-radio.init({
-  socket, emit, toast,
+// 보이스톡(친구들과 계속 말하기): 홀덤 테이블 아래 도구 줄의 「보이스톡」 버튼
+talk.init({
+  socket, toast, esc, openModal, closeModal,
+  ask: (ev, d) => new Promise((res) => { if (!socket.connected) { res({ ok: false }); return; } socket.timeout(8000).emit(ev, d, (err, r) => res(err ? { ok: false, message: '서버가 답하지 않아요 · 잠시 후 다시 해 주세요' } : r)); }),
   vibrate: (ms) => gws.vibrate(ms),
-  canHear: (v) => S.view === 'room' && sound.getPrefs().radio !== false && !(S.muted && S.muted.has(v.id)) && !(S.state && S.state.me && S.state.me.id === v.id),
-  seatEl: (id) => document.querySelector(`.seat[data-id="${id}"] .seat-av`) || document.querySelector(`.seat[data-id="${id}"]`),
-  fxLayer: () => fxLayer(),
+  room: () => (S.view === 'room' && S.state && gameOf(S.state) === 'holdem' ? S.state.room.code : null),
+  meId: () => S.state && S.state.me && S.state.me.id,
+  nameOf: (id) => { const p = S.state && S.state.players.find((x) => x.id === id); return p ? p.name : '친구'; },
+  isMuted: (id) => S.muted.has(id),
 });
 
 // 홀덤 앱 설치 막대: 설치하기 전까지 방 밖 화면 아래에 늘 보인다
@@ -3207,15 +3209,15 @@ function setChatOff(on) { S.chatOff = !!on; LS.set('chandem:chatOff', S.chatOff)
 function setMute(id, on) {
   if (on) S.muted.add(id); else S.muted.delete(id);
   LS.set('chandem:muted', [...S.muted].slice(-50));
-  if (on) { radio.dropFrom(id); document.querySelectorAll('.fx-emote').forEach((x) => { if (x.dataset.from === id) x.remove(); }); } // 지금 나오는 것도 바로 끊음
-  syncHush();
+  if (on) { document.querySelectorAll('.fx-emote').forEach((x) => { if (x.dataset.from === id) x.remove(); }); } // 지금 나오는 것도 바로 끊음
+  syncHush(); talk.syncAudio();
 }
-// 12/28 한 사람만 음소거 (사장님 「너무시끄럽게하는 사람있으면 바로 바로 끄게」): 자리를 눌러 뜨는 선수 카드 · 무전 중 표시의 「끄기」
+// 12/28 한 사람만 음소거 (사장님 「너무시끄럽게하는 사람있으면 바로 바로 끄게」): 자리를 눌러 뜨는 선수 카드 · 보이스톡 창
 const HUSH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
 function hushHTML(p, st) {
   if (!p || p.isBot || (st.me && st.me.id === p.id)) return '';
   const on = S.muted.has(p.id);
-  return `<div class="pc-hush"><button class="btn btn-sm btn-outline${on ? ' on' : ''}" type="button" data-hush="${esc(p.id)}">${HUSH_ICON}<span>${on ? '음소거 풀기' : '이 사람 음소거'}</span></button><small class="muted">무전 · 표정 · 채팅이 나한테만 안 나와요</small></div>`;
+  return `<div class="pc-hush"><button class="btn btn-sm btn-outline${on ? ' on' : ''}" type="button" data-hush="${esc(p.id)}">${HUSH_ICON}<span>${on ? '음소거 풀기' : '이 사람 음소거'}</span></button><small class="muted">목소리 · 표정 · 채팅이 나한테만 안 나와요</small></div>`;
 }
 /** 음소거한 사람 자리에 작은 표시 (다시 그리지 않고도 바로 바뀌게) */
 function syncHush() {
@@ -3226,8 +3228,6 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   e.preventDefault();
   const id = b.dataset.hush, on = !S.muted.has(id);
-  // 자리 위에 갑자기 뜨는 「끄기」는 스쳐 눌리기 쉬워 두 번 눌러야 꺼진다 (선수 카드 안 버튼은 일부러 연 것이라 한 번)
-  if (on && b.classList.contains('fx-radio') && !radio.confirmTap(`hush:${id}`, () => { const ask = !b.classList.contains('ask'); b.classList.toggle('ask', ask); const t = b.querySelector('b'); if (t) t.textContent = ask ? '한 번 더' : '끄기'; })) return;
   const p = S.state && S.state.players.find((x) => x.id === id);
   setMute(id, on); syncChatMini();
   toast(on ? `${p ? p.name : '그 사람'}님을 음소거했어요 · 그 사람 자리를 누르면 풀 수 있어요` : `${p ? p.name : '그 사람'}님 소리를 다시 들어요`, 'info');
@@ -3293,7 +3293,7 @@ function openChat() {
     const m = (S.state.chat || []).find((x) => x.id === b.dataset.mute);
     setMute(b.dataset.mute, true);
     list.innerHTML = chatListHTML(S.state); syncChatMini();
-    toast(`${m ? m.name : '그 사람'}님의 채팅·표정·무전을 가렸어요 (메뉴 → 참가자에서 다시 보기)`, 'info');
+    toast(`${m ? m.name : '그 사람'}님의 채팅·표정·목소리를 가렸어요 (메뉴 → 참가자에서 다시 보기)`, 'info');
   });
   // 12/14 c 키보드 (사장님 「채팅칠때도 자꾸위로올라가서 불편하데」)
   //  폰은 키보드가 올라오면 '보이는 화면'만 줄이고, 글자 칸이 보이게 화면 전체를 위로 민다
@@ -4533,6 +4533,7 @@ function renderLobby() {
     </section>` : ''}
     <section class="panel">
       <h2 class="sec-title">참가자 ${players.length} / ${s.maxPlayers}명</h2>
+      ${gameOf(st) === 'holdem' ? `<div class="lobby-talk">${talk.buttonsHTML()}</div>` : ''}
       ${me && me.chipCap ? `<div class="chip-today">${chipCapHTML(me.chipCap, me.chipCap.left < s.startChips ? '<small class="cap-low">시작 칩보다 적어요</small>' : '')}</div>` : ''}
       <div class="plist">
         ${players.map((p) => playerRowHTML(p, st, isHost)).join('') || '<p class="muted">아직 참가자가 없어요</p>'}
@@ -4900,7 +4901,6 @@ function openSoundModal() {
       <label class="switch"><input type="checkbox" id="snd-friend" ${p.friendLoud ? 'checked' : ''}><span>친구 방에서도 콜·다이 음성 <small class="muted">(큰 연출 소리도 · 기본 꺼짐)</small></span></label>
       <label class="field"><span>콜·다이 목소리</span>
         <select class="input" id="snd-pack">${sound.VOICE_PACKS.map((v) => `<option value="${v.id}" ${(p.voicePack || 'basic') === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
-      <label class="switch"><input type="checkbox" id="snd-radio" ${p.radio !== false ? 'checked' : ''}><span>친구 무전 듣기 <small class="muted">(홀덤 · 효과음 음소거와 따로)</small></span></label>
       <label class="field"><span>효과음·음성 볼륨 <b id="vol-val">${Math.round(p.volume * 100)}%</b></span>
         <input type="range" id="snd-vol" min="0" max="100" value="${Math.round(p.volume * 100)}"></label>
       <button class="btn btn-outline" id="snd-test">소리 들어보기</button>
@@ -4930,7 +4930,6 @@ function openSoundModal() {
     body.querySelector('#snd-pack').onchange = (e) => { sound.unlock(); sound.setVoicePack(e.target.value); setTimeout(() => sound.play('v_call'), 120); };
     const xm = body.querySelector('#snd-xmas');
     if (xm) xm.onchange = (e) => { LS.set('chandem:xmasOff', !e.target.checked); applyXmas(); };
-    body.querySelector('#snd-radio').onchange = (e) => sound.setRadio(e.target.checked);
     body.querySelector('#snd-emote').onchange = (e) => setEmoteOff(!e.target.checked);
     body.querySelector('#snd-odds').onchange = (e) => setOddsOff(!e.target.checked);
     body.querySelector('#snd-bb').onchange = (e) => setBBView(e.target.checked);
@@ -5591,7 +5590,7 @@ function tableMotion(st, before) {
 }
 // 아래 칸 높이 고정: 내 차례(버튼 3줄)·남의 차례·판 끝남마다 높이가 달라 테이블·바닥 카드가 줄었다 늘었다 하던 것
 // → 지금까지 가장 컸던 높이를 최소 높이로 붙잡아 둔다 (화면 크기·방향이 바뀌면 새로 잼)
-// 세로 화면(12/09 아이폰 사파리): 버튼 영역만 붙잡고 아래로 붙이니 남의 차례·판 끝에 도구 줄(무전·표정·채팅) 밑으로 큰 빈칸이 생겼다
+// 세로 화면(12/09 아이폰 사파리): 버튼 영역만 붙잡고 아래로 붙이니 남의 차례·판 끝에 도구 줄(보이스톡·표정·채팅) 밑으로 큰 빈칸이 생겼다
 // → 아래 칸 전체(도구 줄 + 버튼 영역)를 붙잡고, 내 차례엔 도구 줄을 숨겨 그 자리를 버튼이 쓰며(.act-mine), 남는 곳은 위아래 가운데로 나눈다
 //   판 끝 안내(카드 공개 등)는 짧다가 길어지기도 해서 재지 않는다 — 내 차례·남의 차례 때만 잰다
 function holdActionsHeight(st) {
@@ -5815,7 +5814,7 @@ function renderTableInner(st, el) {
       return `<div class="bet" data-id="${p.id}" data-amt="${p.bet}" style="left:${bx2}%;top:${by}%" title="${esc(p.name)} 이번 라운드 베팅"><span class="chip-icon sm"></span><small>${(p.lastAction && p.lastAction !== 'check' && p.lastAction !== 'fold' && ACTION_TEXT[p.lastAction]) || (p.isBB ? 'BB' : p.isSB ? 'SB' : '베팅')}</small><b>${amtOf(st, p.bet)}</b></div>`;
     })() : '';
     return `
-      <div class="${cls.join(' ')}${S.muted.has(p.id) ? ' seat-hush' : ''}" data-id="${p.id}" style="left:${x}%;top:${y}%${nt && nt.c ? `;--nc:${noteHex(nt.c)}` : ''}">
+      <div class="${cls.join(' ')}${S.muted.has(p.id) ? ' seat-hush' : ''}${talk.seatClass(p.id)}" data-id="${p.id}" style="left:${x}%;top:${y}%${nt && nt.c ? `;--nc:${noteHex(nt.c)}` : ''}">
         ${cards}
         ${p.isDealer && h && h.game !== 'seotda' ? '<div class="dealer-chip" title="딜러 버튼 (이번 판의 선)"><b><i>D</i></b></div>' : ''}
         <div class="seat-body"${nt && nt.m ? ` title="${esc('내 메모: ' + nt.m)}"` : ''}>
@@ -6066,10 +6065,9 @@ function renderMe(st) {
     const cb = me.comeBack && !me.comeBack.why ? me.comeBack : null; // 칩을 다 잃어 관전 중 → 빈자리를 누르면 돌아와요
     el.innerHTML = `${spec ? `<div class="me-spec2">${mp.seatRequest ? '방장이 자리 요청을 확인하고 있어요' : me.masterPeek ? '운영자 관전 중 · 앉으려면 나갔다가 비밀번호를 넣고 다시 들어와요' : cb && canSitNow(st) ? `관전 중 · <b>빈자리를 누르면 ${cb.kind === 'reenter' ? '다시 참가해요' : '리바인하고 앉아요'}</b>` : canSitNow(st) ? '관전 중 · <b>빈자리를 누르면 앉아요</b>' : '관전 중'}</div>` : ''}
       <button type="button" class="chat-mini" id="chat-mini" aria-label="채팅 열기">${chatMiniHTML(st)}</button>
-      <button type="button" class="tool-btn radio-btn" id="radio-btn" aria-label="누르고 있는 동안 무전으로 말하기">${radio.MIC}<span>무전</span></button>${radio.muteHTML()}
+      ${talk.buttonsHTML()}
       <button type="button" class="tool-btn" id="emote-btn" aria-label="감정 표현 보내기">${emoteImg('goodfold')}<span>표정</span></button>
       <button type="button" class="tool-btn" id="chat-btn" aria-label="채팅">${TI.chat}<span>채팅</span><span class="dot" hidden></span></button>`;
-    radio.syncButton();
     syncChatFab();
     return;
   }
@@ -6311,7 +6309,7 @@ function renderHoldemActions(el, st, la, o) {
   const od = oddsFor(st, la); // 연습 테이블: 이길 확률 + 들어갈지 말지
   el.innerHTML = `${awayNote}
     <div class="act2">
-      <div class="act2-head"><span class="act2-turn">내 차례</span><span class="act2-left" data-deadline-text>-</span><div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div>${radio.muteMiniHTML()}</div>
+      <div class="act2-head"><span class="act2-turn">내 차례</span><span class="act2-left" data-deadline-text>-</span><div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div>${talk.miniHTML()}</div>
       ${od ? `<div class="act2-odds t-${od.tone}"><span class="odds-pct">이길 확률 <b>약 ${od.pct}%</b></span><span class="odds-tip">${od.tip}</span></div>` : ''}
       ${sizes.length ? `<div class="act2-sizes act2-sizes-lite" style="--n:${sizes.length}"><button class="sz sl-step" data-step="-1" aria-label="줄이기">−</button>${sizes.map(([t, v], i) => `<button class="sz ${t === '올인' ? 'sz-allin' : ''}" data-size="${v}" data-si="${i}" aria-keyshortcuts="${BS.BET_KEYS[i]}">${kb(BS.BET_KEYS[i])}${esc(t)}<small>${amtOf(st, v)}</small></button>`).join('')}<button class="sz sl-step" data-step="1" aria-label="늘리기">+</button></div>
       <div class="act2-slide"><span>${amtOf(st, la.minTo)}</span><input type="range" id="raise-range" min="${la.minTo}" max="${la.maxTo}" step="1" value="${S.raise.to}" aria-label="${raiseWord} 금액"><span>올인</span></div>` : ''}
