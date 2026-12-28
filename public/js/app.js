@@ -2631,16 +2631,20 @@ const REC_LOAD = {
   async friends() {
     const d = await hApi('/friends', null);
     if (!d || !d.ok || !d.login) return [recFail(d)];
+    S.recOwner = !!d.owner;
     return [recFriendsHTML(d), (b) => {
       bindFrTap(b, d.ranking || [], () => openRecords('friends')); // 친구를 누르면 정보 · 실력 → 「← 기록으로」 (12/10)
       b.querySelectorAll('[data-cash-copy]').forEach((x) => { x.onclick = () => recCopy(chipText(d.recent[+x.dataset.cashCopy]), '결과표를 복사했어요'); });
+      bindVoid(b, 'friends');
     }];
   },
   async tourney() {
     const d = await hApi('/tourney-history', null);
     if (!d || !d.ok || !d.login) return [recFail(d)];
+    S.recOwner = !!d.owner;
     return [recTourneyHTML(d), (b) => {
       b.querySelectorAll('[data-th-copy]').forEach((x) => { x.onclick = () => recCopy(tourneyHistText(d.recent[+x.dataset.thCopy]), '결과를 복사했어요 · 단톡방에 붙여 넣어 보세요'); });
+      bindVoid(b, 'tourney');
     }];
   },
 };
@@ -2831,14 +2835,31 @@ function chipText(e) {
   for (const r of e.rows) lines.push(`${r.name}: ${fmt(r.in)} → ${fmt(r.out)} (${signed(r.net)}칩)${r.rebuys ? ` · 리바인 ${r.rebuys}번` : ''}${r.left ? ' · 중간에 나감' : ''}`);
   return lines.join('\n');
 }
+/** 사장님 아이디에만: 지난 게임을 없는 판으로 / 되돌리기 (서버가 void 값을 사장님에게만 보냄 · 12/28) */
+const voidBtnHTML = (kind, e) => !S.recOwner || !e.id ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-void="${kind}" data-void-id="${esc(e.id)}" data-void-on="${e.void ? '' : '1'}">${e.void ? '되돌리기' : '없는 판으로'}</button>`;
+function bindVoid(b, tab) {
+  b.querySelectorAll('[data-void]').forEach((x) => {
+    x.onclick = async () => {
+      const on = !!x.dataset.voidOn;
+      const cash = x.dataset.void === 'cash';
+      if (on && !confirm(`이 게임을 없는 판으로 할까요?\n기록과 순위에서 빠져요${cash ? ' · 오늘 게임이면 쓴 칩 한도도 돌려줘요' : ''}. 나중에 되돌릴 수 있어요.`)) return;
+      x.disabled = true;
+      const r = await hApi('/void-game', { kind: x.dataset.void, id: x.dataset.voidId, on });
+      if (!r.ok) { x.disabled = false; toast(r.message || '바꾸지 못했어요', 'error'); return; }
+      toast(on ? `없는 판으로 했어요${r.chips ? ' · 칩 한도도 돌려줬어요' : ''}` : '되돌렸어요', 'ok');
+      loadChipToday();
+      openRecords(tab);
+    };
+  });
+}
 /** 지난 일반 게임 하나 (기록 창) */
 function cashGameHTML(e, i) {
   const mine = e.rows.find((r) => r.me);
   const game = e.game && e.game !== 'holdem' ? ` · ${GAME_KO[e.game] || ''}` : '';
-  return `<details class="th-game cg-game"${i === 0 ? ' open' : ''}><summary><b>${recTime(e.at)}</b>${game} · ${e.rows.length}명${e.hands ? ` · ${e.hands}판` : ''}${mine ? ` · 나 <b>${signed(mine.net)}칩</b>` : ''}</summary>
+  return `<details class="th-game cg-game${e.void ? ' is-void' : ''}"${i === 0 ? ' open' : ''}><summary>${e.void ? '<b class="void-tag">없는 판</b> ' : ''}<b>${recTime(e.at)}</b>${game} · ${e.rows.length}명${e.hands ? ` · ${e.hands}판` : ''}${mine ? ` · 나 <b>${signed(mine.net)}칩</b>` : ''}</summary>
     ${chipTableHTML(e.rows)}
     <p class="muted tiny">${esc(e.code)} 방${e.hostName ? ` · 방장 ${esc(e.hostName)}` : ''}${e.bots ? ' · AI와 오간 칩이 있어 합계가 안 맞을 수 있어요' : ''}</p>
-    <button type="button" class="btn btn-outline btn-sm" data-cash-copy="${i}">이 결과표 복사</button>
+    <button type="button" class="btn btn-outline btn-sm" data-cash-copy="${i}">이 결과표 복사</button>${voidBtnHTML('cash', e)}
   </details>`;
 }
 /** 방금 끝난 게임의 결과표를 보여 줄지: 친구 방 일반 게임만 (연습 · 지갑 방 · 정기전 빼고) · 칩이 움직였을 때만 */
@@ -2878,14 +2899,14 @@ function recTourneyHTML(d) {
   const recent = (d.recent || []).map((e, i) => {
     const people = e.rows.filter((r) => !r.bot);
     const total = people.reduce((a, r) => a + r.rebuys, 0);
-    return `<details class="th-game"${i === 0 ? ' open' : ''}><summary><b>${recTime(e.at)}</b> · ${esc(e.code)} 방 · ${people.length}명 · 우승 ${esc((e.rows[0] || {}).name || '-')}${total ? ` · <span class="th-rb">리바인 ${total}번</span>` : ''}</summary>
+    return `<details class="th-game${e.void ? ' is-void' : ''}"${i === 0 ? ' open' : ''}><summary>${e.void ? '<b class="void-tag">없는 판</b> ' : ''}<b>${recTime(e.at)}</b> · ${esc(e.code)} 방 · ${people.length}명 · 우승 ${esc((e.rows[0] || {}).name || '-')}${total ? ` · <span class="th-rb">리바인 ${total}번</span>` : ''}</summary>
       <ol class="rank-list">${e.rows.map((r) => `<li class="${r.me ? 'is-me' : ''}"><span class="rank-medal">${r.place}위</span><b>${esc(r.name)}</b>${r.bot ? ' <small class="muted">(AI)</small>' : ''}${r.me ? ' <small class="muted">(나)</small>' : ''}<span class="rank-rebuy ${r.rebuys ? 'on' : ''}">${r.rebuys ? `리바인 ${r.rebuys}번` : '리바인 없음'}</span>${r.prize ? `<span class="rank-prize">${esc(r.prize)}</span>` : ''}</li>`).join('')}</ol>
       <div class="rebuy-sum">바이인 합계: 참가 <b>${people.length}</b>번 + 리바인 <b>${total}</b>번 = 총 <b>${people.length + total}</b>번${e.startChips ? ` <small class="muted">(시작 칩 ${fmt(e.startChips)}${e.rebuyMax ? ` · 리바인 최대 ${e.rebuyMax}번` : ''})</small>` : ''}</div>
-      <button type="button" class="btn btn-outline btn-sm" data-th-copy="${i}">이 결과 복사</button>
+      <button type="button" class="btn btn-outline btn-sm" data-th-copy="${i}">이 결과 복사</button>${voidBtnHTML('tourney', e)}
     </details>`;
   }).join('');
   return `<div class="cap-box th-box">
-    ${d.count ? `<h3 class="wh-h">누적 순위표 <small class="muted">${d.count}번 한 토너먼트 합계</small></h3>
+    ${d.count || recent ? `<h3 class="wh-h">누적 순위표 <small class="muted">${d.count}번 한 토너먼트 합계</small></h3>
     <div class="th-scroll"><table class="th-table"><thead><tr><th>#</th><th>이름</th><th>참가</th><th>우승</th><th>우승률</th><th>1~3위</th><th>리바인</th><th>평균 순위</th></tr></thead><tbody>${board}</tbody></table></div>
     <h3 class="wh-h">지난 토너먼트 <small class="muted">눌러서 펼치기</small></h3>${recent}` : '<p class="muted">아직 기록이 없어요. 친구들과 \'방 만들기\'로 토너먼트를 하면 끝날 때마다 여기에 쌓여요.</p>'}
     <p class="muted small">'방 만들기'로 만든 토너먼트만 기록해요 (정기전·연습 테이블·AI 연습은 빼요). 내가 참가했거나 내가 만든 방의 토너먼트만 보여요. 로그인 안 한 사람은 닉네임으로 따로 셈해요.</p>

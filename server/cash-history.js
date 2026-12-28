@@ -47,7 +47,7 @@ function createCashHistory({ now = Date.now, kv = null } = {}) {
     stats(userId, all = false) {
       const board = new Map();
       for (const e of store.list) {
-        if (!canSee(e, userId, all)) continue;
+        if (e.void || !canSee(e, userId, all)) continue;
         for (const r of e.rows) {
           const k = keyOf(r);
           const b = board.get(k) || { name: r.name, me: !!r.uid && r.uid === userId, n: 0, wins: 0, losses: 0, hp: 0, hw: 0, last: 0 };
@@ -62,17 +62,20 @@ function createCashHistory({ now = Date.now, kv = null } = {}) {
       return board;
     },
     /** 한 아이디가 볼 수 있는 게임 수 */
-    count(userId, all = false) { return store.list.filter((e) => canSee(e, userId, all)).length; },
+    count(userId, all = false) { return store.list.filter((e) => !e.void && canSee(e, userId, all)).length; },
     /** 지난 게임 칩 결과표 (최근 것부터 · 아이디와 예전 돈 정보는 안 보냄) · nick: 계정 아이디 → 지금 닉네임 */
-    recent(userId, limit = 30, nick = new Map(), all = false) {
-      return store.list.filter((e) => canSee(e, userId, all)).slice(0, limit).map((e) => ({
-        at: e.at, code: e.code, game: e.game, hostName: e.hostName, hands: e.hands, bots: !!e.bots,
+    recent(userId, limit = 30, nick = new Map(), all = false, owner = false) {
+      return store.list.filter((e) => (owner || !e.void) && canSee(e, userId, all)).slice(0, limit).map((e) => ({
+        at: e.at, code: e.code, game: e.game, hostName: e.hostName, hands: e.hands, bots: !!e.bots, ...(owner ? { id: e.id, void: !!e.void } : null),
         rows: e.rows.map((r) => ({
           name: (r.uid && nick.get(r.uid)) || r.name, me: !!r.uid && r.uid === userId,
           in: r.in, out: r.out, net: r.out - r.in, rebuys: r.rebuys || 0, left: !!r.left,
         })).sort((a, b) => b.net - a.net),
       }));
     },
+    /** 사장님: 없는 판으로 / 되돌리기 (순위 · 승률 · 목록에서 빠지고 사장님에게만 흐리게 보임) */
+    has: (id) => store.has(id),
+    setVoid: (id, on) => store.setVoid(id, on, now()),
     /** 바로 저장 (저장소와 합쳐서) */
     flush: () => store.flush(),
   };

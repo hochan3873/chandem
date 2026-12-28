@@ -39,16 +39,17 @@ function createTourneyHistory({ now = Date.now, kv = null } = {}) {
       if (!e || !Array.isArray(e.rows) || e.rows.filter((r) => !r.bot).length < 2) return null; // 사람이 둘 이상일 때만
       const id = `${e.code}-${e.at}`;
       if (store.has(id)) return null;
-      const rows = e.rows.map((r) => ({ place: r.place, name: String(r.name || '?').slice(0, 20), uid: r.uid || null, bot: !!r.bot, rebuys: Math.max(0, r.rebuys | 0), prize: String(r.prize || '').slice(0, 30) }));
+      const rows = e.rows.map((r) => ({ place: r.place, name: String(r.name || '?').slice(0, 20), uid: r.uid || null, bot: !!r.bot, rebuys: Math.max(0, r.rebuys | 0), prize: String(r.prize || '').slice(0, 30), ...(r.gone ? { gone: true } : null) })); // gone: 끝나기 전에 방을 나감 (계정 토너먼트 횟수에 안 들어간 사람)
       const ent = { id, at: e.at || now(), code: e.code || '', game: e.game || 'holdem', by: e.by || null, hostName: String(e.hostName || '').slice(0, 20), startChips: e.startChips || 0, rebuyMax: e.rebuyMax || 0, rows };
       store.add(ent);
       return ent;
     },
     /** 사람별 합계 (내가 같이 했거나 만든 토너먼트만): key → { name, me, n, wins, top3, rebuys, placeSum, last } */
-    stats(userId, all = false) { return boardOf(store.list.filter((e) => canSee(e, userId, all)), userId); },
+    stats(userId, all = false) { return boardOf(store.list.filter((e) => !e.void && canSee(e, userId, all)), userId); },
     /** 한 아이디가 볼 수 있는 기록: 누적 순위표 + 최근 토너먼트 (아이디는 화면에 보내지 않음) */
-    view(userId, limit = 30) {
-      const mine = store.list.filter((e) => canSee(e, userId));
+    view(userId, limit = 30, owner = false) {
+      const seen = store.list.filter((e) => (owner || !e.void) && canSee(e, userId));
+      const mine = seen.filter((e) => !e.void);
       const board = boardOf(mine, userId);
       const ranking = [...board.values()]
         .map(({ placeSum, last, ...b }) => ({ ...b, avg: b.n ? Math.round((placeSum / b.n) * 10) / 10 : 0 }))
@@ -56,9 +57,12 @@ function createTourneyHistory({ now = Date.now, kv = null } = {}) {
       return {
         count: mine.length,
         ranking,
-        recent: mine.slice(0, limit).map(({ money, ...e }) => ({ ...e, by: undefined, mine: e.by === userId, rows: e.rows.map(({ uid, paid, won, ...r }) => ({ ...r, me: !!uid && uid === userId })) })), // money · paid · won: 예전 기록에 남은 것 (안 보냄)
+        recent: seen.slice(0, limit).map(({ money, vAt, ...e }) => ({ ...e, by: undefined, mine: e.by === userId, rows: e.rows.map(({ uid, paid, won, gone, ...r }) => ({ ...r, me: !!uid && uid === userId })) })), // money · paid · won: 예전 기록에 남은 것 (안 보냄)
       };
     },
+    /** 사장님: 없는 판으로 / 되돌리기 (순위 · 승률 · 목록에서 빠지고 사장님에게만 흐리게 보임) */
+    has: (id) => store.has(id),
+    setVoid: (id, on) => store.setVoid(id, on, now()),
     /** 바로 저장 (저장소와 합쳐서) */
     flush: () => store.flush(),
   };

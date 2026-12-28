@@ -27,7 +27,7 @@ const { createHandoff, createPair, PAIR_OK } = require('./handoff');
 
 const ROOM_TTL_MS = 12 * 60 * 60 * 1000; // 12시간 아무 일 없으면 방 정리
 // 과부하 방지: 전체 방 수, 연습 방 수, 한 사람(IP)이 동시에 가진 방 수, 방 만들기 간격
-const LIMITS = { rooms: 300, practiceRooms: 60, roomsPerIp: 6, createGapMs: 3000, emptyRoomMs: 5 * 60 * 1000 }; // emptyRoomMs: 사람이 다 나간 친구 방을 지우기까지
+const LIMITS = { rooms: 300, practiceRooms: 60, roomsPerIp: 6, createGapMs: 3000, emptyRoomMs: 5 * 60 * 1000, abandonMs: 60 * 60 * 1000 }; // abandonMs: 게임 중인데 모두 끊긴 일반 게임을 끝내기까지 · emptyRoomMs: 사람이 다 나간 친구 방을 지우기까지
 const PRACTICE_IDLE_MS = 15 * 60 * 1000;
 
 function lanUrls(port) {
@@ -354,7 +354,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     tourneyHistory.record({
       code: main.code, at: result.at, game: room.settings.game || 'holdem', by: main.creatorUserId || room.creatorUserId || null, hostName: host ? host.name : '',
       startChips: room.settings.startChips || 0, rebuyMax: result.rebuyOn ? result.rebuyMax || 0 : 0,
-      rows: result.ranking.map((r) => ({ place: r.place, name: r.name, uid: (who[r.id] && who[r.id].uid) || null, bot: !!(who[r.id] && who[r.id].bot), rebuys: r.rebuys || 0, prize: prizeOf(r.place) })),
+      rows: result.ranking.map((r) => ({ place: r.place, name: r.name, uid: (who[r.id] && who[r.id].uid) || null, bot: !!(who[r.id] && who[r.id].bot), rebuys: r.rebuys || 0, prize: prizeOf(r.place), gone: !(room.get(r.id)) })),
     });
   }
   /** 친구 일반 게임 기록: '방 만들기'로 만든 방만 (정기전 · 연습 테이블 · AI 연습은 뺌) */
@@ -415,15 +415,23 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     scheduleSave();
   }
 
+  // 일반 게임 중에 모두 끊긴 채 한 시간: '게임 끝내기'를 안 누르고 간 것 → 끝난 걸로 하고 기록을 남긴다
+  // (12/28: 관전으로 남은 채 끊긴 방이 안 끝나서, 들고 있던 칩까지 하루 한도에서 쓴 칩으로 묶여 있던 문제)
+  function abandoned(r, t = Date.now()) {
+    if (r.phase !== 'playing' || r.practice || r.wallet || r.isDaily || r.isTournament || r.settings.game === 'omok') return false;
+    const people = r.players.filter((p) => !p.isBot);
+    return people.length > 0 && people.every((p) => !p.connected && t - (p.disconnectedAt || r.touchedAt) > LIM.abandonMs);
+  }
   // 오래된 방 정리
-  const sweeper = setInterval(() => {
+  const sweep = () => {
     const t = Date.now();
     for (const [code, r] of rooms) {
       // 연습 방은 사람이 떠나고 15분 지나면 정리
       const idle = r.practice && !r.players.some((p) => !p.isBot && p.connected);
-      if (t - r.touchedAt > ROOM_TTL_MS || (idle && t - r.touchedAt > PRACTICE_IDLE_MS)) { walletOut(r); r.closeOut(); r.clearAllTimers(); rooms.delete(code); }
+      if (t - r.touchedAt > ROOM_TTL_MS || (idle && t - r.touchedAt > PRACTICE_IDLE_MS) || abandoned(r, t)) { walletOut(r); r.closeOut(); r.clearAllTimers(); rooms.delete(code); }
     }
-  }, 2 * 60 * 1000);
+  };
+  const sweeper = setInterval(sweep, 2 * 60 * 1000);
   sweeper.unref();
 
   // 운영자: 방 닫기 / 한 사람 내보내기
@@ -551,7 +559,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       const id = await who(req);
       if (!id.user) return { login: false };
       await tourneyHistory.ready;
-      return { login: true, ...tourneyHistory.view(id.user.id) };
+      const owner = isOwnerName(id.user.username);
+      return { login: true, owner, ...tourneyHistory.view(id.user.id, 30, owner) };
     }));
     // 친구 순위: 같이 한 친구들끼리 일반 게임 승률 · 토너먼트 우승 + 지난 게임 칩 결과표 (같이 한 게임 · 내가 만든 방만)
     r.get('/friends', wrap(async (req) => {
@@ -567,7 +576,22 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       try { if (acct.store && acct.store.nicknames) nick = await acct.store.nicknames(uids); } catch (e) { console.error('[friends] 닉네임', e.message); }
       // 친구를 누르면 실력까지 보임 (12/10) — 계정 있는 친구만 (손님은 실력 기록이 없음)
       const skill = (k) => { try { return pro.skillOf(k); } catch { return null; } };
-      return { login: true, all, ranking: friendBoard(cs, ts, nick, skill), count: cashHistory.count(id.user.id, all), recent: cashHistory.recent(id.user.id, 30, nick, all) };
+      const owner = isOwnerName(id.user.username);
+      return { login: true, all, owner, ranking: friendBoard(cs, ts, nick, skill), count: cashHistory.count(id.user.id, all), recent: cashHistory.recent(id.user.id, 30, nick, all, owner) };
+    }));
+    // 사장님 아이디만: 지난 게임을 없는 판으로 (기록 · 순위에서 빼고, 오늘 일반 게임이면 쓴 칩 한도도 돌려줌) / 되돌리기
+    r.post('/void-game', wrap(async (req) => {
+      const id = await who(req);
+      if (!id.user || !isOwnerName(id.user.username)) throw new Error('사장님 아이디만 할 수 있어요');
+      const b = req.body || {};
+      const h = b.kind === 'tourney' ? tourneyHistory : cashHistory;
+      await Promise.all([h.ready, chipDaily.ready]);
+      if (!h.has(String(b.id))) throw new Error('그 게임을 찾지 못했어요');
+      const e = h.setVoid(String(b.id), !!b.on);
+      let chips = false;
+      if (e && b.kind === 'tourney') await acct.adjustTourney(e.rows.filter((x) => x.uid && !x.gone).map((x) => x.uid), (e.rows.find((x) => x.place === 1) || {}).uid, e.void ? -1 : 1);
+      else if (e) { chips = chipDaily.setVoid(e.code, e.at, e.void); for (const x of rooms.values()) broadcast(x); }
+      return { void: !!b.on, chips };
     }));
     // 오늘 남은 칩 (하루 칩 한도) · 한도 정하기는 사장님 아이디만 (서버가 로그인으로 확인)
     const chipToday = (req, user) => {
@@ -1093,7 +1117,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   });
 
   return {
-    app, server, io, rooms, accounts: acct, site, tourneyHistory, cashHistory, chipDaily, lbPvp, push, get rankings() { return rankings; },
+    app, server, io, rooms, sweep, accounts: acct, site, tourneyHistory, cashHistory, chipDaily, lbPvp, push, get rankings() { return rankings; },
     saveNow, shutdown, reflush, pro, roomsReady: () => roomsReady, bootId,
     listen: () => new Promise((resolve) => server.listen(port, '0.0.0.0', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => {
