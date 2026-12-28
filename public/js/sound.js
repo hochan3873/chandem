@@ -654,7 +654,9 @@ export async function play(name, gain = 1) {
   if (now - (lastAt[key] || -1e9) < (key === 'card' ? 250 : 90)) return;
   lastAt[key] = now;
   if (hush() && DRAMA.has(name)) return;
-  if ((name.startsWith('v_') || name.startsWith('e_')) && !voiceOK()) return;
+  // 표정 소리(e_)는 사람이 일부러 누른 것이라 친구 방에서도 난다 (12/28) · 콜 · 다이 음성(v_)만 친구 방에서 기본 꺼짐
+  if (name.startsWith('v_') && !voiceOK()) return;
+  if (name.startsWith('e_') && !prefs.voice) return;
   if (COMBO[name]) { COMBO[name](gain); return; }
   if (SFX[name] && await playSfx(name, gain)) return;
   if (name.startsWith('v_') && await playPack(name, gain)) return;

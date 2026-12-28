@@ -1299,8 +1299,8 @@ async function subscribeDaily(btn) {
   } catch (e) { toast('알림을 켜지 못했어요', 'error'); }
 }
 // ── 꾸미기: 카드 뒷면 · 테이블 색 (게임 화면에도) ──
-function saveCosmetic(items) { if (!items) return; LS.set('chandem:chars', (items.shop || []).filter((x) => x.kind === 'char' && (items.owned || []).includes(x.id)).map((x) => x.av)); LS.set('chandem:cos', { back: items.back, felt: items.felt }); applyCosmetic(); }
-function applyCosmetic() { const c = LS.get('chandem:cos', {}) || {}; document.body.dataset.back = c.back || 'back-red'; document.body.dataset.felt = c.felt || 'felt-red'; }
+function saveCosmetic(items) { if (!items) return; LS.set('chandem:chars', (items.shop || []).filter((x) => x.kind === 'char' && (items.owned || []).includes(x.id)).map((x) => x.av)); LS.set('chandem:cos', { back: items.back, felt: items.felt, set: items.set || '' }); applyCosmetic(); }
+function applyCosmetic() { const c = LS.get('chandem:cos', {}) || {}; document.body.dataset.back = c.back || 'back-red'; document.body.dataset.felt = c.felt || 'felt-red'; document.body.dataset.set = c.set || ''; }
 applyCosmetic();
 // 겨울 장식 (눈 · 고드름, 12~2월) + 크리스마스 장식 (전구 · 로고 산타 모자, 12월 25일까지) — 소리 설정에서 끌 수 있음 (12/10 · 12/28 겨울로 나눔)
 function applyXmas() {
@@ -1353,22 +1353,25 @@ function openLife(kind, keep = false) {
     const pv = S.shopTry || (S.shopTry = { back: it.back || 'back-red', felt: it.felt || 'felt-red', pick: null });
     const inUse = (x) => (x.kind === 'char' ? LS.get('chandem:avatar', 0) === x.av && it.owned.includes(x.id) : it[x.kind] === x.id);
     const card = (x) => `<button class="shop-it ${it.owned.includes(x.id) ? 'owned' : ''} ${inUse(x) ? 'on' : ''} ${pv.pick === x.id ? 'trying' : ''} ${x.lux ? 'lux' : ''} ${x.season === 'xmas' ? 'xmas' : ''}" data-buy="${x.id}" type="button">
-      <span class="shop-prev k-${x.kind}" data-v="${x.id}">${x.kind === 'char' ? `<img src="/img/avatars/a${x.av}.webp?v=2" alt="" loading="lazy">` : x.kind === 'back' ? '<i class="card card-md card-back"><span class="card-back-mark">찬</span></i>' : '<i></i>'}</span>
+      <span class="shop-prev k-${x.kind}" data-v="${x.id}">${x.kind === 'set' ? `<img src="/img/holdem/set/${x.av}-bg-s.webp" alt="" loading="lazy"><img class="sp-emo" src="/img/emotes/s${x.av}/nice.webp" alt="" loading="lazy">` : x.kind === 'char' ? `<img src="/img/avatars/a${x.av}.webp?v=2" alt="" loading="lazy">` : x.kind === 'back' ? '<i class="card card-md card-back"><span class="card-back-mark">찬</span></i>' : '<i></i>'}</span>
       ${inUse(x) ? '<em class="shop-on" aria-hidden="true"></em>' : ''}${x.lux ? '<em class="shop-lux">고급</em>' : ''}${x.season === 'xmas' ? '<em class="shop-xmas">🎄</em>' : ''}<b>${esc(x.name)}</b><small>${inUse(x) ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
     const back = '<i class="card card-sm card-back"><span class="card-back-mark">찬</span></i>';
     const stage = () => {
       const ch = pv.pick && it.shop.find((y) => y.id === pv.pick && y.kind === 'char');
       if (ch) return `<span class="st-char"><img class="st-char-av" src="/img/avatars/a${ch.av}.webp?v=2" alt=""><span class="st-char-emo">${((CHARS[ch.av] || {}).emotes || []).map(([k, say]) => `<span>${emoteImg(k)}<small>${say}</small></span>`).join('')}</span></span>`;
       const f = it.shop.find((y) => y.id === pv.felt) || {};
-      const mode = pv.felt === 'felt-red' ? 'none' : (f.lux || f.season) ? 'img' : pv.felt === 'felt-black' ? 'sat' : 'color';
-      return `<i class="st-table"></i><span class="shop-prev st-over" data-v="${pv.felt}" data-mode="${mode}"><i></i></span>
+      const sx = pv.pick && it.shop.find((y) => y.id === pv.pick && y.kind === 'set');
+      const extra = sx ? `<span class="st-set" style="background-image:url('/img/holdem/set/${sx.av}-bg-s.webp')"></span><span class="st-set-emo">${['laugh', 'cry', 'angry', 'mock', 'cool'].map((k) => emoteImg(k, sx.av)).join('')}</span>` : '';
+      const mode = pv.felt === 'felt-red' ? 'none' : (f.lux || f.season || f.kind === 'set') ? 'img' : pv.felt === 'felt-black' ? 'sat' : 'color';
+      return `${extra}<i class="st-table"></i><span class="shop-prev st-over" data-v="${pv.felt}" data-mode="${mode}"><i></i></span>
         <span class="st-board">${['Ah', 'Kd', 'Qs'].map((c) => cardHTML(c, { size: 'xs' })).join('')}</span><span class="shop-prev st-hole" data-v="${pv.back}">${back}${back}</span>`;
     };
     const bar = () => {
       const x = pv.pick && it.shop.find((y) => y.id === pv.pick);
       if (!x) return '<b>미리 보기</b><small class="muted">상품을 누르면 이 테이블에 끼워 볼 수 있어요</small>';
       const head = `<b>${esc(x.name)}</b>`;
-      if (inUse(x)) return `${head}<small class="muted">지금 쓰는 중이에요</small>`;
+      if (inUse(x)) return `${head}<small class="muted">지금 쓰는 중이에요</small>${x.kind === 'set' ? '<button class="btn btn-sm btn-ghost" data-set-off type="button">세트 벗기</button>' : ''}`;
+      if (x.needs && !it.owned.includes(x.needs)) return `${head}<small class="st-short">${esc((it.shop.find((y) => y.id === x.needs) || {}).name)} 캐릭터를 먼저 사야 해요</small><button class="btn btn-sm btn-ghost" data-try-reset type="button">원래대로</button>`;
       const short = Math.max(0, (x.price || 0) - (me.wallet || 0));
       return `${head}<button class="btn btn-sm btn-gold" data-try-buy type="button" ${short ? 'disabled' : ''}>${fmt(x.price)}칩에 사기</button>${short ? `<small class="st-short">칩이 ${fmt(short)} 모자라요</small>` : ''}<button class="btn btn-sm btn-ghost" data-try-reset type="button">원래대로</button>`;
     };
@@ -1376,6 +1379,7 @@ function openLife(kind, keep = false) {
     openModal('꾸미기 상점', `<div class="shop-try-wrap"><div class="shop-try" aria-hidden="true">${stage()}</div><div class="shop-try-bar">${bar()}</div></div>
       <p class="muted small">${it.free ? '운영자 계정이라 꾸미기 전부 무료예요 · 누르면 바로 끼워져요' : `누르면 위 테이블에 미리 끼워 봐요 · 내 칩 <b>${fmt(me.wallet)}</b>`}</p>
       ${it.shop.some((x) => x.kind === 'char') ? `<h3 class="sub-title">특별 캐릭터 <small class="muted">특수 표정 3개 포함</small></h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'char').map(card).join('')}</div>` : ''}
+      ${it.shop.some((x) => x.kind === 'set') ? `<h3 class="sub-title">캐릭터 풀세트 <small class="muted">맵 · 테이블 · 카드 · 표정 14개까지</small></h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'set').map(card).join('')}</div>` : ''}
       ${((xs) => (xs.length ? `<h3 class="sub-title">${sound.isXmas() ? '🎄 크리스마스' : '크리스마스 (12월 25일까지 판매)'}</h3><div class="shop-grid">${xs.map(card).join('')}</div>` : ''))(it.shop.filter((x) => x.season === 'xmas' && (sound.isXmas() || it.owned.includes(x.id))))}
       <h3 class="sub-title">고급 카드 뒷면</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'back' && x.lux).map(card).join('')}</div>
       <h3 class="sub-title">고급 테이블</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'felt' && x.lux).map(card).join('')}</div>
@@ -1387,6 +1391,7 @@ function openLife(kind, keep = false) {
         if (r.ok) {
           if (r.bought) { toast(`${r.bought} 샀어요!`, 'ok'); sound.play('collect'); }
           S.hl.me = r.me; saveCosmetic(r.me.items);
+          if (item.kind === 'set' && item.av) { LS.set('chandem:avatar', item.av); pushLook(); toast('풀세트를 끼웠어요! 표정은 다음에 앉을 때부터 바뀌어요', 'ok'); }
           if (item.kind === 'char') { LS.set('chandem:avatar', item.av); pushLook(); toast(`이제 내 캐릭터는 ${item.name}! 다음에 앉을 때부터 나와요`, 'ok'); }
           if (r.me.items) { pv.back = r.me.items.back || pv.back; pv.felt = r.me.items.felt || pv.felt; }
           openLife('shop', true); loadHoldemLobby();
@@ -1399,6 +1404,8 @@ function openLife(kind, keep = false) {
         b.querySelectorAll('.shop-it').forEach((y) => y.classList.toggle('trying', y.dataset.buy === pv.pick));
         const buy = b.querySelector('[data-try-buy]');
         if (buy) buy.onclick = () => { const x = it.shop.find((y) => y.id === pv.pick); if (x) { buy.disabled = true; send(x); } };
+        const off = b.querySelector('[data-set-off]');
+        if (off) off.onclick = () => { off.disabled = true; pv.pick = null; send({ id: 'set-none', kind: 'set' }); };
         const reset = b.querySelector('[data-try-reset]');
         if (reset) reset.onclick = () => { pv.back = it.back || 'back-red'; pv.felt = it.felt || 'felt-red'; pv.pick = null; redraw(); };
       };
@@ -1406,7 +1413,8 @@ function openLife(kind, keep = false) {
       b.querySelectorAll('[data-buy]').forEach((x) => { x.onclick = () => {
         const item = it.shop.find((y) => y.id === x.dataset.buy);
         if (!item) return;
-        pv[item.kind] = item.id; pv.pick = item.id;
+        if (item.kind === 'set') { pv.back = item.id; pv.felt = item.id; } else pv[item.kind] = item.id;
+        pv.pick = item.id;
         // 가지고 있거나 무료(운영자)면 예전처럼 바로 끼운다 · 안 산 것은 미리 보기만 (위 「사기」로 산다)
         if (it.owned.includes(item.id) || it.free || !item.price) { if (!inUse(item)) send(item); else redraw(); return; }
         redraw();
@@ -3094,7 +3102,10 @@ const CHAR_EMOTE_LIST = Object.values(CHARS).flatMap((c) => c.emotes);
 // 내 캐릭터가 특별 캐릭터면 특수 표정 3개가 맨 앞에 (사진으로 앉았으면 없음)
 const myEmotes = () => { const st = S.state; const me = st && st.me && st.players.find((p) => p.id === st.me.id); const c = me && !me.photo && CHARS[me.avatar]; return c ? [...c.emotes, ...EMOTES] : EMOTES; };
 const EMOTE_ALIAS = { happy: 'nice' }; // 예전 이름
-const emoteImg = (k) => `<img class="emo-img" src="/img/emotes/${k}.webp" alt="" draggable="false" onerror="this.remove()">`;
+const SET_AV = { 'set-raccoon': 11, 'set-gorilla': 12, 'set-duck': 13, 'set-alpaca': 14, 'set-otter': 15 }; // 풀세트 → 캐릭터 번호
+// 내가 풀세트를 끼우고 그 캐릭터로 앉았으면 그 번호 (표정 창에 그 동물 그림)
+const mySet = () => { const st = S.state; const me = st && st.me && st.players.find((p) => p.id === st.me.id); const n = SET_AV[(LS.get('chandem:cos', {}) || {}).set]; return n && me && !me.photo && me.avatar === n ? n : 0; };
+const emoteImg = (k, set = 0) => `<img class="emo-img" src="/img/emotes/${set && !/^c\d/.test(k) ? `s${set}/` : ''}${k}.webp" alt="" draggable="false" onerror="this.remove()">`;
 document.addEventListener('click', (e) => {
   const tray = document.getElementById('emote-tray');
   if (tray && !e.target.closest('#emote-tray') && !e.target.closest('#emote-btn')) tray.hidden = true;
@@ -3141,6 +3152,7 @@ function showHurry(e) {
   sound.play('tick'); setTimeout(() => sound.play('tick'), 140); setTimeout(() => sound.play('tick'), 280);
   if (mine) { gws.vibrate([90, 60, 90, 60, 90]); toast(`${e.from}님이 빨리빨리! 하고 재촉해요`, 'info'); }
 }
+const SET_NO = new Set(Object.values(SET_AV));
 socket.on('emote', (e) => {
   if (e.kind === 'hurry') return showHurry(e);
   const kind = EMOTE_ALIAS[e.kind] || e.kind;
@@ -3154,10 +3166,10 @@ socket.on('emote', (e) => {
   const el = document.createElement('div');
   el.className = `fx-emote fx-emote-${kind} ${chip ? 'fx-emote-side' : ''}`;
   el.dataset.from = e.id;
-  el.innerHTML = `${emoteImg(kind)}<span class="emote-say">${def[1]}</span>`;
+  el.innerHTML = `${emoteImg(kind, SET_NO.has(e.set) ? e.set : 0)}<span class="emote-say">${def[1]}</span>`;
   const r = seat.getBoundingClientRect();
   el.style.left = (chip ? Math.min(innerWidth - 30, r.right + 26) : r.left + r.width / 2) + 'px';
-  el.style.top = (r.top + r.height / 2) + 'px';
+  el.style.top = Math.max(chip ? 0 : 146, r.top + r.height / 2) + 'px'; // 맨 윗자리 표정이 화면 위로 잘리지 않게
   fxLayer().appendChild(el);
   setTimeout(() => el.remove(), 2400);
   sound.play('pop');
@@ -4898,7 +4910,7 @@ function openSoundModal() {
       <section class="set-group"><h3>소리</h3>
       <label class="switch"><input type="checkbox" id="snd-mute" ${p.muted ? 'checked' : ''}><span>음소거</span></label>
       <label class="switch"><input type="checkbox" id="snd-voice" ${p.voice ? 'checked' : ''}><span>콜·다이 음성 듣기</span></label>
-      <label class="switch"><input type="checkbox" id="snd-friend" ${p.friendLoud ? 'checked' : ''}><span>친구 방에서도 콜·다이 음성 <small class="muted">(큰 연출 소리도 · 기본 꺼짐)</small></span></label>
+      <label class="switch"><input type="checkbox" id="snd-friend" ${p.friendLoud ? 'checked' : ''}><span>친구 방에서도 콜·다이 음성 <small class="muted">(큰 연출 소리도 · 기본 꺼짐 · 표정 소리는 늘 나요)</small></span></label>
       <label class="field"><span>콜·다이 목소리</span>
         <select class="input" id="snd-pack">${sound.VOICE_PACKS.map((v) => `<option value="${v.id}" ${(p.voicePack || 'basic') === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
       <label class="field"><span>효과음·음성 볼륨 <b id="vol-val">${Math.round(p.volume * 100)}%</b></span>
@@ -4994,7 +5006,7 @@ function mountGame() {
     <div class="g-banner" id="g-banner"></div>
     <div class="g-main">
       <div class="table-wrap"><div class="table" id="g-table"></div>
-        <div class="emote-tray" id="emote-tray" hidden>${myEmotes().map(([k, e, t]) => `<button data-emote="${k}" class="emote-${k}${/^c\d/.test(k) ? ' emote-sp' : ''}" aria-label="${t}">${emoteImg(k)}<small>${t}</small></button>`).join('')}</div>
+        <div class="emote-tray" id="emote-tray" hidden>${myEmotes().map(([k, e, t]) => `<button data-emote="${k}" class="emote-${k}${/^c\d/.test(k) ? ' emote-sp' : ''}" aria-label="${t}">${emoteImg(k, mySet())}<small>${t}</small></button>`).join('')}</div>
       </div>
       <div class="g-side">
         <section class="g-me" id="g-me"></section>

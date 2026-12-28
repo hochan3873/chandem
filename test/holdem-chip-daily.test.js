@@ -107,6 +107,7 @@ test('셋이면 한도를 다 쓴 사람만 관전 · 지난 게임 칩이 다�
   try {
     const [a, b, c] = await users(t, ['ecap01', 'ecap02', 'ecap03']);
     const { room, P } = await t.room([a, b, c], CASH);
+    const at = Date.now(); room.now = () => at; // 두 게임이 같은 순간에 시작해도 게임 번호가 겹치지 않아야 함
     t.srv.chipDaily.setGame('old', [{ uid: c.user.id, id: 'x', in: 15000, out: 0 }]);
     room.start(room.hostId);
     assert.equal(usedOf(t, c), 25000);

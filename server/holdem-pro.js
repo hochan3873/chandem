@@ -122,6 +122,13 @@ const SHOP = [
   { id: 'char-otter', kind: 'char', name: '타짜 수달', price: 350000, av: 15 },
   { id: 'char-raccoon', kind: 'char', name: '도박중독 너구리', price: 400000, av: 11 },
   { id: 'char-gorilla', kind: 'char', name: '고릴라 회장', price: 500000, av: 12 },
+  // 캐릭터 풀세트 (12/28) — 맵 · 테이블 · 카드 뒷면 · 일반 표정까지 그 동물로. 그 캐릭터가 있어야 살 수 있다
+  //  값 기준: 출석 + 미션을 다 하면 하루 약 1만 2천 칩 → 캐릭터까지 합쳐 두 달 ~ 네 달 (연습 테이블에서 따면 더 빠름)
+  { id: 'set-duck', kind: 'set', name: '오리 농장', price: 400000, av: 13, needs: 'char-duck' },
+  { id: 'set-alpaca', kind: 'set', name: '알파카 목장', price: 400000, av: 14, needs: 'char-alpaca' },
+  { id: 'set-otter', kind: 'set', name: '수달 도박선', price: 500000, av: 15, needs: 'char-otter' },
+  { id: 'set-raccoon', kind: 'set', name: '너구리 뒷골목', price: 600000, av: 11, needs: 'char-raccoon' },
+  { id: 'set-gorilla', kind: 'set', name: '고릴라 회장실', price: 800000, av: 12, needs: 'char-gorilla' },
 ];
 /** 크리스마스 꾸미기는 12월 1~25일(한국 시간)에만 판다 (이미 산 것은 계속 씀) */
 const xmasOpen = (t) => { const d = new Date(t + 9 * 3600e3); return d.getUTCMonth() === 11 && d.getUTCDate() <= 25; };
@@ -675,15 +682,32 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     return { reward: m.reward, me: summary(r.key, p) };
   }
   // ── 상점 ──
+  /** 끼우기 — 풀세트는 테이블 · 카드 뒷면까지 한꺼번에 (그 뒤 카드 뒷면만 따로 바꿔도 맵 · 표정은 그대로) · null 이면 풀세트 벗기 */
+  function wear(p, it) {
+    if (it && it.kind !== 'set') { p.items[it.kind] = it.id; return; }
+    const old = p.items.set;
+    p.items.set = it ? it.id : null;
+    if (it) { p.items.back = it.id; p.items.felt = it.id; return; }
+    if (p.items.back === old) p.items.back = 'back-red';
+    if (p.items.felt === old) p.items.felt = 'felt-red';
+  }
+  /** 지금 끼운 풀세트의 캐릭터 번호 (없으면 0) — 방에서 일반 표정을 그 동물 그림으로 */
+  function setOf(ident) {
+    const p = data.profiles[keyOf(ident)];
+    const it = p && p.items && SHOP.find((x) => x.kind === 'set' && x.id === p.items.set);
+    return it && (p.master || p.items.owned.includes(it.id)) ? it.av : 0;
+  }
   function buy(ident, itemId) {
     const r = profile(ident); if (!r) throw new Error('다시 들어와 주세요');
     const p = up(r.p); const it = SHOP.find((x) => x.id === itemId);
+    if (itemId === 'set-none') { wear(p, null); save(); return { me: summary(r.key, p) }; }
     if (!it) throw new Error('없는 물건이에요');
     // 운영자(찬) 계정은 꾸미기 전부 무료로 바로 끼움 (12/10) — 칩 안 나감
-    if (p.items.owned.includes(it.id) || p.master) { p.items[it.kind] = it.id; save(); return { me: summary(r.key, p) }; }
+    if (p.items.owned.includes(it.id) || p.master) { wear(p, it); save(); return { me: summary(r.key, p) }; }
     if (it.season === 'xmas' && !xmasOpen(now())) throw new Error('크리스마스 꾸미기는 12월 25일까지만 팔아요');
+    if (it.needs && !p.items.owned.includes(it.needs)) throw new Error(`「${SHOP.find((x) => x.id === it.needs).name}」 캐릭터가 먼저 있어야 해요`);
     if (p.wallet < it.price) throw new Error(`칩이 모자라요 (${it.price.toLocaleString()} 필요)`);
-    p.wallet -= it.price; p.items.owned.push(it.id); p.items[it.kind] = it.id; save();
+    p.wallet -= it.price; p.items.owned.push(it.id); wear(p, it); save();
     return { bought: it.name, me: summary(r.key, p) };
   }
   /** 이 사람이 쓸 수 있는 특별 캐릭터 번호들 (방에 앉을 때 서버가 확인) */
@@ -801,7 +825,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   function me(ident, name) { const r = profile(ident, name); return r ? summary(r.key, r.p) : null; }
 
   return { ready, flush, sync, loadOk: () => loadOk, TABLES, BASE, REFILLS_PER_DAY, DAILY, me, refill, buyIn, rebuy, cashOut, recordHand, recordUserHand, merge, top, keyOf, profileOf: (k) => data.profiles[k], _data: () => data,
-    checkin, claimMission, buy, charsOf, seasonTop, replay, payPrize, codeOf, profile, skillOf };
+    checkin, claimMission, buy, charsOf, setOf, seasonTop, replay, payPrize, codeOf, profile, skillOf };
 }
 
 module.exports = { createHoldemPro, handFeatures, evaluate, emptyStats, addHand, TABLES, TIERS, BASE, MISSIONS, ACHIEVEMENTS, SHOP, CHECKIN, DAILY };
