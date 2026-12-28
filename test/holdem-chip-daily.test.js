@@ -177,3 +177,102 @@ test('한도 정하기: 사장님 아이디만 · 남은 칩은 누구나 자기
     assert.equal((await t.api('/api/holdem/chip-today')).cap, 50000, '로그인 안 해도');
   } finally { await t.close(); }
 });
+
+test('없는 판으로: 사장님만 · 기록과 순위에서 빠지고 쓴 칩을 돌려줌 · 되돌리면 그대로', async () => {
+  const t = await boot();
+  try {
+    const [o, a, b] = await users(t, ['gun8401', 'icap01', 'icap02']);
+    const { room, P } = await t.room([a, b], CASH);
+    room.start(room.hostId);
+    room.hand.finished = true;
+    P(0).stack = 17000; P(1).stack = 3000;
+    room.endGame(room.hostId);
+    assert.equal(usedOf(t, b), 7000);
+    const g = (await t.api('/api/holdem/friends', o.token)).recent[0];
+    assert.equal(g.void, false);
+    const body = { kind: 'cash', id: g.id, on: true };
+    assert.equal((await t.api('/api/holdem/void-game', a.token, body)).ok, false, '사장님만');
+    const r = await t.api('/api/holdem/void-game', o.token, body);
+    assert.deepEqual([r.ok, r.chips], [true, true], r.message);
+    assert.equal(usedOf(t, b), 0);
+    assert.equal(usedOf(t, a), 0);
+    const f = await t.api('/api/holdem/friends', b.token);
+    assert.deepEqual([f.count, f.recent.length, f.ranking.length], [0, 0, 0]);
+    assert.equal((await t.api('/api/holdem/friends', o.token)).recent[0].void, true, '사장님에게는 보임');
+    await t.api('/api/holdem/void-game', o.token, { ...body, on: false });
+    assert.equal(usedOf(t, b), 7000);
+    assert.equal((await t.api('/api/holdem/friends', b.token)).recent[0].id, undefined);
+  } finally { await t.close(); }
+});
+
+test('없는 판 표시는 저장소와 합쳐도 · 서버를 다시 켜도 남음', async () => {
+  const kv = memKv();
+  const { createTourneyHistory } = require('../server/tourney-history');
+  const h = createTourneyHistory({ kv });
+  h.record({ code: 'AAAAAA', at: 100, rows: [{ place: 1, name: '가', uid: 'u1' }, { place: 2, name: '나', uid: 'u2' }] });
+  await h.flush();
+  const old = createTourneyHistory({ kv }); await old.ready;
+  h.setVoid('AAAAAA-100', true); await h.flush();
+  await old.flush();
+  assert.equal(old.view('u1').count, 0, '다른 서버도 따라옴');
+  const again = createTourneyHistory({ kv }); await again.ready;
+  assert.equal(again.stats('u1').size, 0);
+  assert.equal(again.view('u1').recent.length, 0);
+  assert.equal(again.view('u1', 30, true).recent[0].void, true);
+  const l = createChipDaily({ kv });
+  l.setGame('AAAAAA-50', [{ uid: 'u1', id: 'x', in: 9000, out: 0 }]);
+  assert.equal(l.setVoid('AAAAAA', 10, true), false, '시작 전에 끝난 게임은 아님');
+  assert.equal(l.setVoid('AAAAAA', 100, true), true);
+  await l.flush();
+  const l2 = createChipDaily({ kv }); await l2.ready;
+  assert.equal(l2.used({ uid: 'u1' }), 0);
+});
+
+test('토너먼트 없는 판: 계정의 참가 · 우승 횟수도 맞춤', async () => {
+  const t = await boot();
+  try {
+    const [o, a] = await users(t, ['gun8401', 'jcap01']);
+    const { room, ids } = await t.room([o, a], { ...CASH, mode: 'tournament' });
+    room.start(room.hostId);
+    room.hand.finished = true;
+    room.tourney.busted.push(ids[1]);
+    room.finishTournament(room.get(ids[0]));
+    await new Promise((r) => setTimeout(r, 100));
+    const st = async (u) => (await t.srv.accounts.store.byId(u.user.id)).stats.tourney;
+    assert.deepEqual([(await st(o)).played, (await st(o)).wins, (await st(a)).played], [1, 1, 1]);
+    const g = (await t.api('/api/holdem/tourney-history', o.token)).recent[0];
+    const v = (on) => t.api('/api/holdem/void-game', o.token, { kind: 'tourney', id: g.id, on });
+    assert.equal((await v(true)).ok, true);
+    assert.equal((await v(true)).ok, true, '두 번 눌러도');
+    assert.deepEqual([(await st(o)).played, (await st(o)).wins, (await st(a)).played], [0, 0, 0]);
+    assert.equal((await t.api('/api/holdem/tourney-history', a.token)).count, 0);
+    await v(false);
+    assert.deepEqual([(await st(o)).played, (await st(o)).wins], [1, 1]);
+  } finally { await t.close(); }
+});
+
+test('모두 끊긴 채 한 시간 지난 일반 게임은 끝난 걸로 하고 들고 있던 칩을 돌려줌', async () => {
+  const t = await boot();
+  try {
+    const [a, b] = await users(t, ['kcap01', 'kcap02']);
+    const { room, P } = await t.room([a, b], CASH);
+    room.start(room.hostId);
+    room.hand.finished = true;
+    P(0).stack = 16000; P(1).stack = 4000; P(1).role = 'spectator'; P(1).seat = null;
+    room.touch();
+    assert.equal(usedOf(t, b), 10000);
+    const h = 3600e3;
+    room.players.forEach((p) => { p.connected = false; p.disconnectedAt = Date.now() - 2 * h; });
+    P(0).connected = true;
+    t.srv.sweep();
+    assert.ok(t.srv.rooms.has(room.code), '한 명이라도 있으면 그대로');
+    P(0).connected = false; P(0).disconnectedAt = Date.now() - h / 2;
+    t.srv.sweep();
+    assert.ok(t.srv.rooms.has(room.code), '아직 한 시간 안 됨');
+    P(0).disconnectedAt = Date.now() - 2 * h;
+    t.srv.sweep();
+    assert.equal(t.srv.rooms.has(room.code), false);
+    assert.equal(usedOf(t, b), 6000);
+    assert.equal((await t.api('/api/holdem/friends', b.token)).recent.length, 1, '기록에도 남음');
+  } finally { await t.close(); }
+});

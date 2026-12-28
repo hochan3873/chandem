@@ -589,6 +589,13 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     });
   }
 
+  /** 토너먼트를 없는 판으로(sign -1) / 되돌리기(sign 1): 참가 · 우승 횟수를 맞춘다 */
+  function adjustTourney(userIds, winnerId, sign) {
+    return serial(async () => {
+      for (const id of userIds) await update(id, (s) => { s.tourney.played = Math.max(0, s.tourney.played + sign); if (id === winnerId) s.tourney.wins = Math.max(0, s.tourney.wins + sign); });
+    });
+  }
+
   // ── 랑방 대전 ───────────────────────────────────────
   const lbView = (raw, id, master = false) => {
     const lb = normLb(raw, master);
@@ -1459,7 +1466,7 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     return r;
   }
 
-  return { signup, login, me, verifyToken, sgLoad, sgSave, recordHand, recordOmok, recordTourney, profile, ranking, router, langbangRouter, lbResult, lbUpgrade, lbBuy, lbMe, lbRanking, ready, tierOf, store,
+  return { signup, login, me, verifyToken, sgLoad, sgSave, recordHand, recordOmok, recordTourney, adjustTourney, profile, ranking, router, langbangRouter, lbResult, lbUpgrade, lbBuy, lbMe, lbRanking, ready, tierOf, store,
     // 플랫폼(site.js · admin.js)용
     makeToken, publicUser, noteMeta, subKey: (label) => crypto.createHmac('sha256', key).update('sub:' + label).digest(), // 다른 용도 서명 키 (강성구 키우기 출입증 등)
     exclusive, updateStats: update, addLangbangCoins, adminAdjustLangbangCoins,

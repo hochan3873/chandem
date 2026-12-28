@@ -28,6 +28,15 @@ const DEV_ID = (() => {
 const socket = io({ transports: ['websocket', 'polling'], auth: { dev: DEV_ID } });
 
 const AVATAR_COUNT = 10;
+// 특별 캐릭터 (12/28): 꾸미기 상점에서 산 사람만 · 번호 → 이름과 특수 표정 [키, 말풍선, 이름, 소리]
+const CHARS = {
+  11: { id: 'char-raccoon', name: '도박중독 너구리', emotes: [['c11a', '올인이다!!', '올인', 'e_laugh'], ['c11b', '또 잃었어…', '텅 빔', 'e_cry'], ['c11c', '한 판만 더!', '한 판만', 'hmm']] },
+  12: { id: 'char-gorilla', name: '고릴라 회장', emotes: [['c12a', '덤벼.', '덤벼', 'e_mock'], ['c12b', '내 판이다!', '포효', 'e_angry'], ['c12c', '가소롭군', '비웃음', 'hmm']] },
+  13: { id: 'char-duck', name: '멘붕 오리', emotes: [['c13a', '꽥!!!!', '꽥', 'e_angry'], ['c13b', '멘탈 나감', '멘붕', 'gulp'], ['c13c', '나 삐졌어', '삐짐', 'hmm']] },
+  14: { id: 'char-alpaca', name: '포커페이스 알파카', emotes: [['c14a', '퉤!', '퉤', 'e_mock'], ['c14b', '어쩌라고', '어쩌라고', 'hmm'], ['c14c', '훗, 하수들', '도도', 'ding']] },
+  15: { id: 'char-otter', name: '타짜 수달', emotes: [['c15a', '쉿, 블러핑', '쉿', 'hmm'], ['c15b', '돈 냄새~', '돈 냄새', 'e_happy'], ['c15c', '다 보인다~', '다 보여', 'e_laugh']] },
+};
+const isAvatar = (n) => (n >= 1 && n <= AVATAR_COUNT) || !!CHARS[n];
 const S = {
   view: 'boot',          // boot | home | create | join | pending | message | room
   code: null,
@@ -92,7 +101,7 @@ function emit(ev, data) {
 }
 
 function avatarIndex(p) {
-  if (p.avatar >= 1 && p.avatar <= AVATAR_COUNT) return p.avatar;
+  if (isAvatar(p.avatar)) return p.avatar;
   let h = 0;
   for (const ch of String(p.id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return (h % AVATAR_COUNT) + 1;
@@ -119,7 +128,11 @@ function avatarPickerHTML() {
       ${Array.from({ length: AVATAR_COUNT }, (_, i) => i + 1).map((n) => `
         <label class="av-opt"><input type="radio" name="avatar" value="${n}" ${cur === n ? 'checked' : ''}>
           <span class="avatar"><img src="/img/avatars/a${n}.webp?v=2" alt="캐릭터 ${n}"></span></label>`).join('')}
-    </div></fieldset>`;
+      ${Object.entries(CHARS).map(([k, c]) => { const n = Number(k); const mine = LS.get('chandem:chars', []).includes(n); return `
+        <label class="av-opt av-char ${mine ? '' : 'locked'}" title="${c.name}"><input type="radio" name="avatar" value="${n}" ${mine && cur === n ? 'checked' : ''} ${mine ? '' : 'disabled'}>
+          <span class="avatar"><img src="/img/avatars/a${n}.webp?v=2" alt="${c.name}"></span>${mine ? '' : `<i class="av-lock" aria-hidden="true">${IC('lock')}</i>`}</label>`; }).join('')}
+    </div>
+    <p class="muted tiny av-char-note">자물쇠 캐릭터는 꾸미기 상점에서 칩으로 사요 · 특수 표정 3개가 같이 와요</p></fieldset>`;
 }
 function readAvatar(form) {
   const raw = new FormData(form).get('avatar');
@@ -147,6 +160,10 @@ async function fileToPhoto(file) {
 }
 function bindAvatarPicker(root) {
   applyMemberName(root);
+  root.querySelectorAll('.av-char.locked').forEach((x) => { x.onclick = (e) => {
+    e.preventDefault();
+    if (S.view === 'gamehome' && S.hl && S.hl.me) { closeModal(); openLife('shop'); } else toast('홀덤 첫 화면의 꾸미기 상점에서 칩으로 살 수 있어요', 'info');
+  }; });
   const opt = root.querySelector('.av-photo');
   if (!opt) return;
   const radio = opt.querySelector('input[type=radio]');
@@ -1096,7 +1113,7 @@ const tierBadge = (t, sm = '') => (t ? `<span class="tier-badge ${sm}" style="--
 function myAvatarSrc() {
   const a = LS.get('chandem:avatar', 0); const ph = LS.get('chandem:photo', '');
   if (a === 'photo' && ph) return ph;
-  return `/img/avatars/a${Number(a) >= 1 && Number(a) <= AVATAR_COUNT ? Number(a) : 1}.webp?v=2`;
+  return `/img/avatars/a${isAvatar(Number(a)) ? Number(a) : 1}.webp?v=2`;
 }
 // 연습 테이블 상주 플레이어 (서버 bot.js 의 BOTS 와 같은 순서·그림)
 const RESIDENTS = [
@@ -1282,13 +1299,14 @@ async function subscribeDaily(btn) {
   } catch (e) { toast('알림을 켜지 못했어요', 'error'); }
 }
 // ── 꾸미기: 카드 뒷면 · 테이블 색 (게임 화면에도) ──
-function saveCosmetic(items) { if (!items) return; LS.set('chandem:cos', { back: items.back, felt: items.felt }); applyCosmetic(); }
+function saveCosmetic(items) { if (!items) return; LS.set('chandem:chars', (items.shop || []).filter((x) => x.kind === 'char' && (items.owned || []).includes(x.id)).map((x) => x.av)); LS.set('chandem:cos', { back: items.back, felt: items.felt }); applyCosmetic(); }
 function applyCosmetic() { const c = LS.get('chandem:cos', {}) || {}; document.body.dataset.back = c.back || 'back-red'; document.body.dataset.felt = c.felt || 'felt-red'; }
 applyCosmetic();
-// 12월 크리스마스 장식 (눈 · 전구 · 로고 산타 모자) — 소리 설정에서 끌 수 있음 (12/10)
+// 겨울 장식 (눈 · 고드름, 12~2월) + 크리스마스 장식 (전구 · 로고 산타 모자, 12월 25일까지) — 소리 설정에서 끌 수 있음 (12/10 · 12/28 겨울로 나눔)
 function applyXmas() {
-  const on = sound.isXmas() && !LS.get('chandem:xmasOff', false);
-  document.body.classList.toggle('xmas', on);
+  const on = sound.isWinter() && !LS.get('chandem:xmasOff', false);
+  document.body.classList.toggle('winter', on);
+  document.body.classList.toggle('xmas', on && sound.isXmas());
   if (on && !document.querySelector('.xmas-snow')) { const d = document.createElement('div'); d.className = 'xmas-snow'; d.setAttribute('aria-hidden', 'true'); document.body.appendChild(d); }
 }
 applyXmas();
@@ -1308,7 +1326,7 @@ function renderXmasShop(me) {
     const need = Math.max(0, price - (me.wallet || 0));
     openModal('크리스마스 한정 꾸미기', `<div class="xs-pop"><div class="xs-pop-prev"><i class="xs-felt"></i><i class="xs-back"></i></div>
       <p class="xs-pop-main">칩 <b>${fmt(price)}</b>을 따면<br>크리스마스 카드 뒷면 · 테이블을<br>낄 수 있어요!</p>
-      <p class="muted small">${it.free ? '운영자 계정은 무료예요 · 누르면 바로 끼워져요' : need ? `내 칩 ${fmt(me.wallet)} · <b>${fmt(need)}칩</b> 더 따면 돼요` : `내 칩 ${fmt(me.wallet)} · 지금 바로 살 수 있어요!`}<br>12월에만 팔아요</p>
+      <p class="muted small">${it.free ? '운영자 계정은 무료예요 · 누르면 바로 끼워져요' : need ? `내 칩 ${fmt(me.wallet)} · <b>${fmt(need)}칩</b> 더 따면 돼요` : `내 칩 ${fmt(me.wallet)} · 지금 바로 살 수 있어요!`}<br>12월 25일까지만 팔아요</p>
       <div class="xs-pop-btns"><button class="btn btn-gold" data-xs-go type="button">상점 보기</button><button class="btn btn-ghost" data-close type="button">다음에</button></div></div>`, (b) => {
       b.querySelector('[data-xs-go]').onclick = () => { closeModal(); openLife('shop'); };
     });
@@ -1333,11 +1351,14 @@ function openLife(kind, keep = false) {
     // 미리 끼워 보기 (12/11 e): 상품을 누르면 위 작은 테이블에 바로 끼워 보고, 마음에 들면 「사기」 — 창을 다시 그려도 보던 것은 그대로
     if (!keep) S.shopTry = null; // 다른 곳에서 새로 열면 처음부터 (산 뒤 다시 그릴 때만 보던 것 유지)
     const pv = S.shopTry || (S.shopTry = { back: it.back || 'back-red', felt: it.felt || 'felt-red', pick: null });
-    const card = (x) => `<button class="shop-it ${it.owned.includes(x.id) ? 'owned' : ''} ${it[x.kind] === x.id ? 'on' : ''} ${pv.pick === x.id ? 'trying' : ''} ${x.lux ? 'lux' : ''} ${x.season === 'xmas' ? 'xmas' : ''}" data-buy="${x.id}" type="button">
-      <span class="shop-prev k-${x.kind}" data-v="${x.id}">${x.kind === 'back' ? '<i class="card card-md card-back"><span class="card-back-mark">찬</span></i>' : '<i></i>'}</span>
-      ${it[x.kind] === x.id ? '<em class="shop-on" aria-hidden="true"></em>' : ''}${x.lux ? '<em class="shop-lux">고급</em>' : ''}${x.season === 'xmas' ? '<em class="shop-xmas">🎄</em>' : ''}<b>${esc(x.name)}</b><small>${it[x.kind] === x.id ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
+    const inUse = (x) => (x.kind === 'char' ? LS.get('chandem:avatar', 0) === x.av && it.owned.includes(x.id) : it[x.kind] === x.id);
+    const card = (x) => `<button class="shop-it ${it.owned.includes(x.id) ? 'owned' : ''} ${inUse(x) ? 'on' : ''} ${pv.pick === x.id ? 'trying' : ''} ${x.lux ? 'lux' : ''} ${x.season === 'xmas' ? 'xmas' : ''}" data-buy="${x.id}" type="button">
+      <span class="shop-prev k-${x.kind}" data-v="${x.id}">${x.kind === 'char' ? `<img src="/img/avatars/a${x.av}.webp?v=2" alt="" loading="lazy">` : x.kind === 'back' ? '<i class="card card-md card-back"><span class="card-back-mark">찬</span></i>' : '<i></i>'}</span>
+      ${inUse(x) ? '<em class="shop-on" aria-hidden="true"></em>' : ''}${x.lux ? '<em class="shop-lux">고급</em>' : ''}${x.season === 'xmas' ? '<em class="shop-xmas">🎄</em>' : ''}<b>${esc(x.name)}</b><small>${inUse(x) ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
     const back = '<i class="card card-sm card-back"><span class="card-back-mark">찬</span></i>';
     const stage = () => {
+      const ch = pv.pick && it.shop.find((y) => y.id === pv.pick && y.kind === 'char');
+      if (ch) return `<span class="st-char"><img class="st-char-av" src="/img/avatars/a${ch.av}.webp?v=2" alt=""><span class="st-char-emo">${((CHARS[ch.av] || {}).emotes || []).map(([k, say]) => `<span>${emoteImg(k)}<small>${say}</small></span>`).join('')}</span></span>`;
       const f = it.shop.find((y) => y.id === pv.felt) || {};
       const mode = pv.felt === 'felt-red' ? 'none' : (f.lux || f.season) ? 'img' : pv.felt === 'felt-black' ? 'sat' : 'color';
       return `<i class="st-table"></i><span class="shop-prev st-over" data-v="${pv.felt}" data-mode="${mode}"><i></i></span>
@@ -1347,14 +1368,15 @@ function openLife(kind, keep = false) {
       const x = pv.pick && it.shop.find((y) => y.id === pv.pick);
       if (!x) return '<b>미리 보기</b><small class="muted">상품을 누르면 이 테이블에 끼워 볼 수 있어요</small>';
       const head = `<b>${esc(x.name)}</b>`;
-      if (it[x.kind] === x.id) return `${head}<small class="muted">지금 쓰는 중이에요</small>`;
+      if (inUse(x)) return `${head}<small class="muted">지금 쓰는 중이에요</small>`;
       const short = Math.max(0, (x.price || 0) - (me.wallet || 0));
       return `${head}<button class="btn btn-sm btn-gold" data-try-buy type="button" ${short ? 'disabled' : ''}>${fmt(x.price)}칩에 사기</button>${short ? `<small class="st-short">칩이 ${fmt(short)} 모자라요</small>` : ''}<button class="btn btn-sm btn-ghost" data-try-reset type="button">원래대로</button>`;
     };
     // 운영자(찬) 계정: 전부 무료 (서버가 정함 — it.free)
     openModal('꾸미기 상점', `<div class="shop-try-wrap"><div class="shop-try" aria-hidden="true">${stage()}</div><div class="shop-try-bar">${bar()}</div></div>
       <p class="muted small">${it.free ? '운영자 계정이라 꾸미기 전부 무료예요 · 누르면 바로 끼워져요' : `누르면 위 테이블에 미리 끼워 봐요 · 내 칩 <b>${fmt(me.wallet)}</b>`}</p>
-      ${it.shop.some((x) => x.season === 'xmas') ? `<h3 class="sub-title">🎄 크리스마스</h3><div class="shop-grid">${it.shop.filter((x) => x.season === 'xmas').map(card).join('')}</div>` : ''}
+      ${it.shop.some((x) => x.kind === 'char') ? `<h3 class="sub-title">특별 캐릭터 <small class="muted">특수 표정 3개 포함</small></h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'char').map(card).join('')}</div>` : ''}
+      ${((xs) => (xs.length ? `<h3 class="sub-title">${sound.isXmas() ? '🎄 크리스마스' : '크리스마스 (12월 25일까지 판매)'}</h3><div class="shop-grid">${xs.map(card).join('')}</div>` : ''))(it.shop.filter((x) => x.season === 'xmas' && (sound.isXmas() || it.owned.includes(x.id))))}
       <h3 class="sub-title">고급 카드 뒷면</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'back' && x.lux).map(card).join('')}</div>
       <h3 class="sub-title">고급 테이블</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'felt' && x.lux).map(card).join('')}</div>
       <h3 class="sub-title">카드 뒷면</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'back' && !x.lux && !x.season).map(card).join('')}</div>
@@ -1365,6 +1387,7 @@ function openLife(kind, keep = false) {
         if (r.ok) {
           if (r.bought) { toast(`${r.bought} 샀어요!`, 'ok'); sound.play('collect'); }
           S.hl.me = r.me; saveCosmetic(r.me.items);
+          if (item.kind === 'char') { LS.set('chandem:avatar', item.av); pushLook(); toast(`이제 내 캐릭터는 ${item.name}! 다음에 앉을 때부터 나와요`, 'ok'); }
           if (r.me.items) { pv.back = r.me.items.back || pv.back; pv.felt = r.me.items.felt || pv.felt; }
           openLife('shop', true); loadHoldemLobby();
           const nb = document.querySelector('#modal-root .modal-body'); if (nb) nb.scrollTop = top;
@@ -1385,7 +1408,7 @@ function openLife(kind, keep = false) {
         if (!item) return;
         pv[item.kind] = item.id; pv.pick = item.id;
         // 가지고 있거나 무료(운영자)면 예전처럼 바로 끼운다 · 안 산 것은 미리 보기만 (위 「사기」로 산다)
-        if (it.owned.includes(item.id) || it.free || !item.price) { if (it[item.kind] !== item.id) send(item); else redraw(); return; }
+        if (it.owned.includes(item.id) || it.free || !item.price) { if (!inUse(item)) send(item); else redraw(); return; }
         redraw();
       }; });
     }, { wide: true, onClose: () => { S.shopTry = null; } });
@@ -2631,16 +2654,20 @@ const REC_LOAD = {
   async friends() {
     const d = await hApi('/friends', null);
     if (!d || !d.ok || !d.login) return [recFail(d)];
+    S.recOwner = !!d.owner;
     return [recFriendsHTML(d), (b) => {
       bindFrTap(b, d.ranking || [], () => openRecords('friends')); // 친구를 누르면 정보 · 실력 → 「← 기록으로」 (12/10)
       b.querySelectorAll('[data-cash-copy]').forEach((x) => { x.onclick = () => recCopy(chipText(d.recent[+x.dataset.cashCopy]), '결과표를 복사했어요'); });
+      bindVoid(b, 'friends');
     }];
   },
   async tourney() {
     const d = await hApi('/tourney-history', null);
     if (!d || !d.ok || !d.login) return [recFail(d)];
+    S.recOwner = !!d.owner;
     return [recTourneyHTML(d), (b) => {
       b.querySelectorAll('[data-th-copy]').forEach((x) => { x.onclick = () => recCopy(tourneyHistText(d.recent[+x.dataset.thCopy]), '결과를 복사했어요 · 단톡방에 붙여 넣어 보세요'); });
+      bindVoid(b, 'tourney');
     }];
   },
 };
@@ -2831,14 +2858,31 @@ function chipText(e) {
   for (const r of e.rows) lines.push(`${r.name}: ${fmt(r.in)} → ${fmt(r.out)} (${signed(r.net)}칩)${r.rebuys ? ` · 리바인 ${r.rebuys}번` : ''}${r.left ? ' · 중간에 나감' : ''}`);
   return lines.join('\n');
 }
+/** 사장님 아이디에만: 지난 게임을 없는 판으로 / 되돌리기 (서버가 void 값을 사장님에게만 보냄 · 12/28) */
+const voidBtnHTML = (kind, e) => !S.recOwner || !e.id ? '' : ` <button type="button" class="btn btn-ghost btn-sm" data-void="${kind}" data-void-id="${esc(e.id)}" data-void-on="${e.void ? '' : '1'}">${e.void ? '되돌리기' : '없는 판으로'}</button>`;
+function bindVoid(b, tab) {
+  b.querySelectorAll('[data-void]').forEach((x) => {
+    x.onclick = async () => {
+      const on = !!x.dataset.voidOn;
+      const cash = x.dataset.void === 'cash';
+      if (on && !confirm(`이 게임을 없는 판으로 할까요?\n기록과 순위에서 빠져요${cash ? ' · 오늘 게임이면 쓴 칩 한도도 돌려줘요' : ''}. 나중에 되돌릴 수 있어요.`)) return;
+      x.disabled = true;
+      const r = await hApi('/void-game', { kind: x.dataset.void, id: x.dataset.voidId, on });
+      if (!r.ok) { x.disabled = false; toast(r.message || '바꾸지 못했어요', 'error'); return; }
+      toast(on ? `없는 판으로 했어요${r.chips ? ' · 칩 한도도 돌려줬어요' : ''}` : '되돌렸어요', 'ok');
+      loadChipToday();
+      openRecords(tab);
+    };
+  });
+}
 /** 지난 일반 게임 하나 (기록 창) */
 function cashGameHTML(e, i) {
   const mine = e.rows.find((r) => r.me);
   const game = e.game && e.game !== 'holdem' ? ` · ${GAME_KO[e.game] || ''}` : '';
-  return `<details class="th-game cg-game"${i === 0 ? ' open' : ''}><summary><b>${recTime(e.at)}</b>${game} · ${e.rows.length}명${e.hands ? ` · ${e.hands}판` : ''}${mine ? ` · 나 <b>${signed(mine.net)}칩</b>` : ''}</summary>
+  return `<details class="th-game cg-game${e.void ? ' is-void' : ''}"${i === 0 ? ' open' : ''}><summary>${e.void ? '<b class="void-tag">없는 판</b> ' : ''}<b>${recTime(e.at)}</b>${game} · ${e.rows.length}명${e.hands ? ` · ${e.hands}판` : ''}${mine ? ` · 나 <b>${signed(mine.net)}칩</b>` : ''}</summary>
     ${chipTableHTML(e.rows)}
     <p class="muted tiny">${esc(e.code)} 방${e.hostName ? ` · 방장 ${esc(e.hostName)}` : ''}${e.bots ? ' · AI와 오간 칩이 있어 합계가 안 맞을 수 있어요' : ''}</p>
-    <button type="button" class="btn btn-outline btn-sm" data-cash-copy="${i}">이 결과표 복사</button>
+    <button type="button" class="btn btn-outline btn-sm" data-cash-copy="${i}">이 결과표 복사</button>${voidBtnHTML('cash', e)}
   </details>`;
 }
 /** 방금 끝난 게임의 결과표를 보여 줄지: 친구 방 일반 게임만 (연습 · 지갑 방 · 정기전 빼고) · 칩이 움직였을 때만 */
@@ -2878,14 +2922,14 @@ function recTourneyHTML(d) {
   const recent = (d.recent || []).map((e, i) => {
     const people = e.rows.filter((r) => !r.bot);
     const total = people.reduce((a, r) => a + r.rebuys, 0);
-    return `<details class="th-game"${i === 0 ? ' open' : ''}><summary><b>${recTime(e.at)}</b> · ${esc(e.code)} 방 · ${people.length}명 · 우승 ${esc((e.rows[0] || {}).name || '-')}${total ? ` · <span class="th-rb">리바인 ${total}번</span>` : ''}</summary>
+    return `<details class="th-game${e.void ? ' is-void' : ''}"${i === 0 ? ' open' : ''}><summary>${e.void ? '<b class="void-tag">없는 판</b> ' : ''}<b>${recTime(e.at)}</b> · ${esc(e.code)} 방 · ${people.length}명 · 우승 ${esc((e.rows[0] || {}).name || '-')}${total ? ` · <span class="th-rb">리바인 ${total}번</span>` : ''}</summary>
       <ol class="rank-list">${e.rows.map((r) => `<li class="${r.me ? 'is-me' : ''}"><span class="rank-medal">${r.place}위</span><b>${esc(r.name)}</b>${r.bot ? ' <small class="muted">(AI)</small>' : ''}${r.me ? ' <small class="muted">(나)</small>' : ''}<span class="rank-rebuy ${r.rebuys ? 'on' : ''}">${r.rebuys ? `리바인 ${r.rebuys}번` : '리바인 없음'}</span>${r.prize ? `<span class="rank-prize">${esc(r.prize)}</span>` : ''}</li>`).join('')}</ol>
       <div class="rebuy-sum">바이인 합계: 참가 <b>${people.length}</b>번 + 리바인 <b>${total}</b>번 = 총 <b>${people.length + total}</b>번${e.startChips ? ` <small class="muted">(시작 칩 ${fmt(e.startChips)}${e.rebuyMax ? ` · 리바인 최대 ${e.rebuyMax}번` : ''})</small>` : ''}</div>
-      <button type="button" class="btn btn-outline btn-sm" data-th-copy="${i}">이 결과 복사</button>
+      <button type="button" class="btn btn-outline btn-sm" data-th-copy="${i}">이 결과 복사</button>${voidBtnHTML('tourney', e)}
     </details>`;
   }).join('');
   return `<div class="cap-box th-box">
-    ${d.count ? `<h3 class="wh-h">누적 순위표 <small class="muted">${d.count}번 한 토너먼트 합계</small></h3>
+    ${d.count || recent ? `<h3 class="wh-h">누적 순위표 <small class="muted">${d.count}번 한 토너먼트 합계</small></h3>
     <div class="th-scroll"><table class="th-table"><thead><tr><th>#</th><th>이름</th><th>참가</th><th>우승</th><th>우승률</th><th>1~3위</th><th>리바인</th><th>평균 순위</th></tr></thead><tbody>${board}</tbody></table></div>
     <h3 class="wh-h">지난 토너먼트 <small class="muted">눌러서 펼치기</small></h3>${recent}` : '<p class="muted">아직 기록이 없어요. 친구들과 \'방 만들기\'로 토너먼트를 하면 끝날 때마다 여기에 쌓여요.</p>'}
     <p class="muted small">'방 만들기'로 만든 토너먼트만 기록해요 (정기전·연습 테이블·AI 연습은 빼요). 내가 참가했거나 내가 만든 방의 토너먼트만 보여요. 로그인 안 한 사람은 닉네임으로 따로 셈해요.</p>
@@ -3039,6 +3083,9 @@ function roomStatsHTML(p, st) {
 const EMOTES = [['goodfold', '굿폴드!', '굿폴드', 'ding'], ['nice', '나이스!', '나이스', 'e_happy'], ['laugh', 'ㅋㅋㅋ', '웃음', 'e_laugh'], ['clap', '짝짝짝', '박수', 'clap'], ['think', '흠…', '고민', 'hmm'],
   ['sweat', '쫄린다…', '쫄림', 'gulp'], ['angry', '화났어!', '화남', 'e_angry'], ['cry', '엉엉', '울음', 'e_cry'], ['mock', '메롱~', '메롱', 'e_mock'], ['gg', 'GG', 'GG', 'ding'],
   ['shock', '헉!', '헉', 'gulp'], ['sorry', '미안~', '미안', 'hmm'], ['sleepy', '졸려…', '졸려', 'hmm'], ['cool', '훗~', '훗', 'ding']];
+const CHAR_EMOTE_LIST = Object.values(CHARS).flatMap((c) => c.emotes);
+// 내 캐릭터가 특별 캐릭터면 특수 표정 3개가 맨 앞에 (사진으로 앉았으면 없음)
+const myEmotes = () => { const st = S.state; const me = st && st.me && st.players.find((p) => p.id === st.me.id); const c = me && !me.photo && CHARS[me.avatar]; return c ? [...c.emotes, ...EMOTES] : EMOTES; };
 const EMOTE_ALIAS = { happy: 'nice' }; // 예전 이름
 const emoteImg = (k) => `<img class="emo-img" src="/img/emotes/${k}.webp" alt="" draggable="false" onerror="this.remove()">`;
 document.addEventListener('click', (e) => {
@@ -3090,7 +3137,7 @@ function showHurry(e) {
 socket.on('emote', (e) => {
   if (e.kind === 'hurry') return showHurry(e);
   const kind = EMOTE_ALIAS[e.kind] || e.kind;
-  const def = EMOTES.find((x) => x[0] === kind);
+  const def = EMOTES.find((x) => x[0] === kind) || CHAR_EMOTE_LIST.find((x) => x[0] === kind);
   if (!def || S.view !== 'room' || (S.muted && S.muted.has(e.id))) return;
   if (S.emoteOff && !(S.state && S.state.me && S.state.me.id === e.id)) return; // 표정 꺼 둠: 내가 보낸 것만 보임
   // 오목: 판을 가리지 않게 그 사람 이름표 오른쪽에 작게 / 카드 게임: 자리 위에
@@ -4170,7 +4217,7 @@ function renderCreate() {
     const bad = validateSettings(settings);
     if (bad) { openMoreSet(form); toast(bad, 'error'); return; }
     if (!S.user) LS.set('chandem:name', name);
-    const res = await emit('room:create', { name, settings, avatar: readAvatar(form), photo: readPhoto(form), auth: S.auth });
+    const res = await emit('room:create', { guest: guestCred(), name, settings, avatar: readAvatar(form), photo: readPhoto(form), auth: S.auth });
     if (!res.ok) return;
     { // 다음에 방 만들 때 이 설정으로 채우기 (비밀번호는 안 남김)
       const g = settings.game || S.game || 'holdem';
@@ -4250,7 +4297,7 @@ function renderPractice() {
     const settings = { ...DEFAULTS, startChips, sb, bb, rebuyAmount: startChips, rebuyMax: 99, mode: tourney && game !== 'omok' ? 'tournament' : 'cash', levelMinutes: 3, game, ...(game === 'seotda' ? { sb: bb } : {}), aiLevel: fd.get('ailevel') || 'normal' };
     if (game !== 'holdem') LS.set('chandem:ailevel', settings.aiLevel);
     if (game === 'seotda') { settings.cards = Number(fd.get('pcards')) === 3 ? 3 : 2; LS.set('chandem:pcards', settings.cards); settings.sdOpen = fd.get('psdOpen') === 'none' ? 'none' : 'one'; LS.set('chandem:psdOpen', settings.sdOpen); }
-    const res = await emit('room:practice', { name, bots, settings, avatar: readAvatar(form), photo: readPhoto(form), auth: S.auth });
+    const res = await emit('room:practice', { guest: guestCred(), name, bots, settings, avatar: readAvatar(form), photo: readPhoto(form), auth: S.auth });
     if (!res.ok) return;
     S.code = res.code;
     S.session = { token: res.token, playerId: res.playerId };
@@ -4861,7 +4908,7 @@ function openSoundModal() {
       <label class="switch"><input type="checkbox" id="snd-odds" ${S.oddsOff ? '' : 'checked'}><span>이길 확률 · 추천 보기 <small class="muted">(AI하고만 치는 연습 방 · 친구랑 칠 땐 안 떠요)</small></span></label>
       <label class="switch"><input type="checkbox" id="snd-bb" ${S.bbView ? 'checked' : ''}><span>칩 숫자를 BB로 보기 <small class="muted">(홀덤 · 빅블라인드 몇 배)</small></span></label>
       <label class="switch"><input type="checkbox" id="snd-emote" ${S.emoteOff ? '' : 'checked'}><span>다른 사람 표정 보기 <small class="muted">(그림·소리)</small></span></label>
-      ${sound.isXmas() ? `<label class="switch"><input type="checkbox" id="snd-xmas" ${LS.get('chandem:xmasOff', false) ? '' : 'checked'}><span>🎄 크리스마스 장식 <small class="muted">(눈 · 전구)</small></span></label>` : ''}
+      ${sound.isWinter() ? `<label class="switch"><input type="checkbox" id="snd-xmas" ${LS.get('chandem:xmasOff', false) ? '' : 'checked'}><span>${sound.isXmas() ? '크리스마스 장식 <small class="muted">(눈 · 전구)</small>' : '겨울 장식 <small class="muted">(눈 · 고드름)</small>'}</span></label>` : ''}
       </section>
       ${!S.state || gameOf(S.state) === 'holdem' ? `<section class="set-group"><h3>홀덤 베팅</h3>
       ${betSizesHTML()}
@@ -4939,7 +4986,7 @@ function mountGame() {
     <div class="g-banner" id="g-banner"></div>
     <div class="g-main">
       <div class="table-wrap"><div class="table" id="g-table"></div>
-        <div class="emote-tray" id="emote-tray" hidden>${EMOTES.map(([k, e, t]) => `<button data-emote="${k}" class="emote-${k}" aria-label="${t}">${emoteImg(k)}<small>${t}</small></button>`).join('')}</div>
+        <div class="emote-tray" id="emote-tray" hidden>${myEmotes().map(([k, e, t]) => `<button data-emote="${k}" class="emote-${k}${/^c\d/.test(k) ? ' emote-sp' : ''}" aria-label="${t}">${emoteImg(k)}<small>${t}</small></button>`).join('')}</div>
       </div>
       <div class="g-side">
         <section class="g-me" id="g-me"></section>

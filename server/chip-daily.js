@@ -70,14 +70,14 @@ function createChipDaily({ kv = null, now = Date.now, delay = 1500, retryMs = 15
     const next = rows.map((r) => ({ u: r.uid ? `u:${r.uid}` : `g:${r.id}`, d: devKey(r.dev), in: r.in, out: r.out }));
     const old = games[id];
     if (old ? JSON.stringify(old.rows) === JSON.stringify(next) : !next.length) return;
-    games[id] = { at: Math.max(now(), old ? old.at + 1 : 0), rows: next };
+    games[id] = { at: Math.max(now(), old ? old.at + 1 : 0), rows: next, ...(old && old.void ? { void: true } : null) };
     dirty = true;
     later();
   }
   /** 오늘 쓴 칩 (딴 채로 끝낸 날은 0보다 작을 수 있음 — 그날만 그만큼 더 칠 수 있음) */
   function used({ uid, dev, id }) {
     roll();
-    const rows = Object.values(games).flatMap((g) => g.rows);
+    const rows = Object.values(games).flatMap((g) => (g.void ? [] : g.rows));
     const us = new Set([uid ? `u:${uid}` : id ? `g:${id}` : null].filter(Boolean));
     const ds = new Set([devKey(dev)].filter(Boolean));
     for (let n = -1; n !== us.size + ds.size;) {
@@ -85,6 +85,18 @@ function createChipDaily({ kv = null, now = Date.now, delay = 1500, retryMs = 15
       for (const r of rows) if (us.has(r.u) || (r.d && ds.has(r.d))) { us.add(r.u); if (r.d) ds.add(r.d); }
     }
     return rows.reduce((a, r) => a + (us.has(r.u) ? r.in - r.out : 0), 0);
+  }
+  /** 없는 판으로 / 되돌리기: 그 방에서 endedAt 에 끝난 게임을 오늘 셈에서 뺀다 (오늘 장부에 없으면 false) */
+  function setVoid(code, endedAt, on) {
+    roll();
+    const startOf = (id) => Number(id.slice(code.length + 1));
+    const id = Object.keys(games).filter((k) => k.startsWith(`${code}-`) && startOf(k) <= endedAt).sort((a, b) => startOf(b) - startOf(a))[0];
+    if (!id) return false;
+    const g = games[id];
+    games[id] = { at: Math.max(now(), g.at + 1), rows: g.rows, ...(on ? { void: true } : null) };
+    dirty = true;
+    later(0);
+    return true;
   }
   const capFor = (owner) => (owner && limit.mine) || limit.all;
   /** 이 설정으로는 방을 만들 수 없는 이유 (시작 칩이 하루 한도보다 큼) */
@@ -103,7 +115,7 @@ function createChipDaily({ kv = null, now = Date.now, delay = 1500, retryMs = 15
     return { ...limit };
   }
 
-  return { ready, today: roll, setGame, used, capFor, roomWhy, limit: () => ({ ...limit }), setLimit, flush };
+  return { ready, today: roll, setGame, used, setVoid, capFor, roomWhy, limit: () => ({ ...limit }), setLimit, flush };
 }
 
 module.exports = { createChipDaily, DEFAULT, MIN, MAX };

@@ -200,7 +200,7 @@ export function openSettings() {
       <label class="set-slider"><span>효과음 크기 <b id="st-sv">${Math.round(p.volume * 100)}%</b></span><input type="range" id="st-svol" min="0" max="100" value="${Math.round(p.volume * 100)}"></label>
       <label class="set-slider set-pick"><span>콜 · 다이 목소리 <small>고르면 한 번 들려줘요</small></span>
         <select class="input" id="st-pack">${C.sound.VOICE_PACKS.map((v) => `<option value="${v.id}" ${(p.voicePack || 'basic') === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
-      <label class="set-slider set-pick"><span>배경음악 곡 <small>${C.sound.isXmas() ? '12월엔 캐럴만 나와요 · 평소 곡도 고를 수 있어요' : '홀덤 화면'}</small></span>
+      <label class="set-slider set-pick"><span>배경음악 곡 <small>${C.sound.isXmas() ? '크리스마스까지는 캐럴만 나와요 · 평소 곡도 고를 수 있어요' : '홀덤 화면'}</small></span>
         <select class="input" id="st-song">${C.sound.songChoices().map(([k, t]) => `<option value="${k}" ${C.sound.songChoice() === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
     </section>
     <section class="set-group"><h3>화면 · 알림</h3>

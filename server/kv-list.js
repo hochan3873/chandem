@@ -22,20 +22,21 @@ function createKvList({ kv = null, key, keep, delay = 1500, retryMs = 15000 } = 
   /** 저장소에서 읽은 것 중 내게 없는 기록을 더한다 · 저장소에 있는 기록 번호들을 돌려줌 */
   function absorb(v) {
     const theirs = v && Array.isArray(v.list) ? v.list.filter((x) => x && x.id) : [];
-    const have = new Set(list.map((x) => x.id));
+    const have = new Map(list.map((x) => [x.id, x]));
+    for (const x of theirs) { const m = have.get(x.id); if (m && (x.vAt || 0) > (m.vAt || 0)) { m.void = !!x.void; m.vAt = x.vAt; } } // '없는 판' 표시는 나중에 바꾼 쪽
     const add = theirs.filter((x) => !have.has(x.id));
     if (add.length) {
       list = [...list, ...add].sort(byNewest);
       if (list.length > keep) list.length = keep;
     }
-    return new Set(theirs.map((x) => x.id));
+    return new Map(theirs.map((x) => [x.id, x.vAt || 0]));
   }
 
   async function syncOnce() {
     let v;
     try { v = await kv.get(key); } catch (e) { return false; } // 못 읽으면 덮지 않음
     const there = absorb(v);
-    if (!dirty && list.every((x) => there.has(x.id))) return true; // 저장소에 이미 다 있음
+    if (!dirty && list.every((x) => there.has(x.id) && there.get(x.id) === (x.vAt || 0))) return true; // 저장소에 이미 다 있음
     dirty = false;
     try { await kv.set(key, { list: list.slice() }); return true; } catch (e) { dirty = true; return false; }
   }
@@ -68,6 +69,15 @@ function createKvList({ kv = null, key, keep, delay = 1500, retryMs = 15000 } = 
       if (list.length > keep) list.length = keep;
       dirty = true;
       schedule(delay);
+    },
+    /** '없는 판'으로 표시하거나 되돌린다 (기록은 지우지 않음) · 바뀌었으면 그 기록, 아니면 null */
+    setVoid(id, on, at = Date.now()) {
+      const e = list.find((x) => x.id === id);
+      if (!e || !!e.void === !!on) return null;
+      e.void = !!on; e.vAt = Math.max(at, (e.vAt || 0) + 1);
+      dirty = true;
+      schedule(0);
+      return e;
     },
     /** 바로 저장 (저장소와 합쳐서) — 꺼지기 전 · 배포 뒤 다시 저장할 때 */
     async flush() {

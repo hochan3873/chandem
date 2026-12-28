@@ -113,7 +113,15 @@ const SHOP = [
   // 크리스마스 (12/10) — 5만 칩
   { id: 'back-xmas', kind: 'back', name: '크리스마스 트리', price: 50000, season: 'xmas' },
   { id: 'felt-xmas', kind: 'felt', name: '크리스마스 체크', price: 50000, season: 'xmas' },
+  // 특별 캐릭터 (12/28) — 칩으로 사야 쓸 수 있고, 저마다 특수 표정 3개가 붙는다 (표정은 room.js CHAR_EMOTES)
+  { id: 'char-duck', kind: 'char', name: '멘붕 오리', price: 300000, av: 13 },
+  { id: 'char-alpaca', kind: 'char', name: '포커페이스 알파카', price: 300000, av: 14 },
+  { id: 'char-otter', kind: 'char', name: '타짜 수달', price: 350000, av: 15 },
+  { id: 'char-raccoon', kind: 'char', name: '도박중독 너구리', price: 400000, av: 11 },
+  { id: 'char-gorilla', kind: 'char', name: '고릴라 회장', price: 500000, av: 12 },
 ];
+/** 크리스마스 꾸미기는 12월 1~25일(한국 시간)에만 판다 (이미 산 것은 계속 씀) */
+const xmasOpen = (t) => { const d = new Date(t + 9 * 3600e3); return d.getUTCMonth() === 11 && d.getUTCDate() <= 25; };
 const REFER_REWARD = 5000; const REFER_MAX = 20;
 // 정기 토너먼트: 매일 밤 9시(한국 시간) · 10분 전부터 등록 · 상금은 지갑으로
 const DAILY = { hour: 21, openMin: 10, startChips: 5000, prizes: [30000, 15000, 7000] };
@@ -670,9 +678,17 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     if (!it) throw new Error('없는 물건이에요');
     // 운영자(찬) 계정은 꾸미기 전부 무료로 바로 끼움 (12/10) — 칩 안 나감
     if (p.items.owned.includes(it.id) || p.master) { p.items[it.kind] = it.id; save(); return { me: summary(r.key, p) }; }
+    if (it.season === 'xmas' && !xmasOpen(now())) throw new Error('크리스마스 꾸미기는 12월 25일까지만 팔아요');
     if (p.wallet < it.price) throw new Error(`칩이 모자라요 (${it.price.toLocaleString()} 필요)`);
     p.wallet -= it.price; p.items.owned.push(it.id); p.items[it.kind] = it.id; save();
     return { bought: it.name, me: summary(r.key, p) };
+  }
+  /** 이 사람이 쓸 수 있는 특별 캐릭터 번호들 (방에 앉을 때 서버가 확인) */
+  function charsOf(ident) {
+    const k = keyOf(ident); const p = k && data.profiles[k];
+    if (ident.user && ident.user.isMaster) return SHOP.filter((x) => x.kind === 'char').map((x) => x.av);
+    if (!p || !p.items) return [];
+    return SHOP.filter((x) => x.kind === 'char' && (p.master || p.items.owned.includes(x.id))).map((x) => x.av);
   }
   // ── 초대 코드 (짧은 6자) ──
   function codeOf(k) {
@@ -782,7 +798,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   function me(ident, name) { const r = profile(ident, name); return r ? summary(r.key, r.p) : null; }
 
   return { ready, flush, sync, loadOk: () => loadOk, TABLES, BASE, REFILLS_PER_DAY, DAILY, me, refill, buyIn, rebuy, cashOut, recordHand, recordUserHand, merge, top, keyOf, profileOf: (k) => data.profiles[k], _data: () => data,
-    checkin, claimMission, buy, seasonTop, replay, payPrize, codeOf, profile, skillOf };
+    checkin, claimMission, buy, charsOf, seasonTop, replay, payPrize, codeOf, profile, skillOf };
 }
 
 module.exports = { createHoldemPro, handFeatures, evaluate, emptyStats, addHand, TABLES, TIERS, BASE, MISSIONS, ACHIEVEMENTS, SHOP, CHECKIN, DAILY };
