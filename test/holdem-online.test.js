@@ -16,7 +16,7 @@ async function setup(fn) {
   // 가입 + 지갑 · invited 면 친구 방에서 한 판 친 사람으로
   const person = async (invited = true) => {
     const u = 'onl' + String(++n).padStart(4, '0');
-    const r = await post('/api/auth/signup', null, { username: u, password: 'secret12', nickname: '온' + u.slice(3) });
+    const r = await post('/api/auth/signup', null, { realName: '시험이름', username: u, password: 'secret12', nickname: '온' + u.slice(3) });
     assert.ok(r.token, JSON.stringify(r));
     await post('/api/holdem/me', r.token);
     const key = 'u:' + r.user.id;

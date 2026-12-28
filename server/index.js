@@ -597,8 +597,11 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       try { if (acct.store && acct.store.nicknames) nick = await acct.store.nicknames(uids); } catch (e) { console.error('[friends] 닉네임', e.message); }
       // 친구를 누르면 실력까지 보임 (12/10) — 계정 있는 친구만 (손님은 실력 기록이 없음)
       const skill = (k) => { try { return pro.skillOf(k); } catch { return null; } };
+      let org = new Map();
+      try { org = await acct.store.origins(uids); } catch (e) { console.error('[friends] 처음 닉네임', e.message); }
+      const originBy = (uid, name) => originView(uid, name, org.get(uid) || {}, true);
       const owner = isOwnerName(id.user.username);
-      return { login: true, all, owner, ranking: friendBoard(cs, ts, nick, skill), count: cashHistory.count(id.user.id, all), recent: cashHistory.recent(id.user.id, 30, nick, all, owner) };
+      return { login: true, all, owner, ranking: friendBoard(cs, ts, nick, skill, originBy), count: cashHistory.count(id.user.id, all), recent: cashHistory.recent(id.user.id, 30, nick, all, owner) };
     }));
     // 사장님 아이디만: 지난 게임을 없는 판으로 (기록 · 순위에서 빼고, 오늘 일반 게임이면 쓴 칩 한도도 돌려줌) / 되돌리기
     r.post('/void-game', wrap(async (req) => {
@@ -663,13 +666,34 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   if (pushTimer && pushTimer.unref) pushTimer.unref();
   let rankings = null;
   const accountsOn = !!process.env.DATABASE_URL || !process.env.RENDER;
+  // 닉네임을 자꾸 바꿔 누가 누군지 모르겠다 (12/29) → 처음 닉네임은 모두에게, 가입 때 적은 이름은 같이 게임한 친구 · 운영자에게만
+  const oldestName = (uid) => {
+    const c = [cashHistory.firstName(uid), tourneyHistory.firstName(uid)].filter(Boolean).sort((a, b) => a.at - b.at)[0];
+    return c ? String(c.name).replace(/ \(\d+\)$/, '') : null;
+  };
+  site.setFirstNick(oldestName);
+  const originView = (uid, nickname, meta, canReal) => {
+    const first = meta.nick0 || oldestName(uid);
+    return { first: first && first !== nickname ? first : null, real: (canReal && meta.real) || null };
+  };
+  const knows = (viewer, uid) => {
+    if (!viewer) return false;
+    if (viewer === uid || cashHistory.together(viewer, uid) || tourneyHistory.together(viewer, uid)) return true;
+    return [...rooms.values()].some((r) => !r.online && !r.practice && r.players.some((p) => p.userId === viewer) && r.players.some((p) => p.userId === uid)); // 지금 같은 친구 방
+  };
+  const originOf = async (u, viewer) => {
+    await Promise.all([cashHistory.ready, tourneyHistory.ready]);
+    let can = knows(viewer, u.id);
+    if (!can && viewer) { const v = await acct.store.byId(viewer); can = !!v && !!acct.publicUser(v).isMaster; }
+    return originView(u.id, u.nickname, u.meta || {}, can);
+  };
   if (accountsOn) {
     app.use('/api/auth', acct.router(express));
     app.use('/api/langbang/ranking', site.decorateRanking); // 랭킹에 마스터 표시만 덧붙임
     app.use('/api/langbang', acct.langbangRouter(express)); // 랑방 대전: 기록·강화·랭킹
     app.use('/api/site', site.router(express));
     app.use('/api/admin', createAdmin({ acct, site, rooms, api: { closeRoom, kickPlayer } }).router(express));
-    rankings = createRankings({ acct, rooms, now });
+    rankings = createRankings({ acct, rooms, now, originOf });
     app.use('/api/rank', rankings.router(express)); // 게임별 등급·순위·선수 카드
     // 강성구 키우기(다른 주소의 사이트): 출입증(sgt)으로 진행 상황 저장·불러오기 — 그 사이트만 부를 수 있게(CORS)
     //  (출입증 라우터의 1kb 본문 제한보다 먼저 붙인다)

@@ -60,6 +60,13 @@ function createTourneyHistory({ now = Date.now, kv = null } = {}) {
         recent: seen.slice(0, limit).map(({ money, vAt, ...e }) => ({ ...e, by: undefined, mine: e.by === userId, rows: e.rows.map(({ uid, paid, won, gone, ...r }) => ({ ...r, me: !!uid && uid === userId })) })), // money · paid · won: 예전 기록에 남은 것 (안 보냄)
       };
     },
+    /** 이 계정이 기록에 남긴 가장 오래된 이름 → { name, at } | null */
+    firstName(uid) {
+      for (let i = store.list.length - 1; i >= 0; i--) { const r = store.list[i].rows.find((x) => x.uid === uid); if (r) return { name: r.name, at: store.list[i].at }; }
+      return null;
+    },
+    /** 두 계정이 같이 한 게임이 있나 */
+    together: (a, b) => store.list.some((e) => e.rows.some((r) => r.uid === a) && e.rows.some((r) => r.uid === b)),
     /** 사장님: 없는 판으로 / 되돌리기 (순위 · 승률 · 목록에서 빠지고 사장님에게만 흐리게 보임) */
     has: (id) => store.has(id),
     setVoid: (id, on) => store.setVoid(id, on, now()),

@@ -26,7 +26,7 @@ const verify = (pass, key) => {
 test('강성구 키우기 출입증: 로그인해야 받음 · 공개 키로 확인 · 내용 바꾸면 무효', async () => {
   assert.equal((await req('POST', '/api/sunggu/pass')).ok, false, '로그인 안 하면 못 받음');
   assert.equal((await req('POST', '/api/sunggu/pass', null, 'a.1.0.x')).ok, false, '가짜 토큰');
-  const a = await req('POST', '/api/site/device-account', { nickname: '성구팬' });
+  const a = await req('POST', '/api/site/device-account', { realName: '시험이름', nickname: '성구팬' });
   assert.equal(a.ok, true, a.message);
   const p = await req('POST', '/api/sunggu/pass', null, a.token);
   assert.equal(p.ok, true, p.message);

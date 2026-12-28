@@ -122,7 +122,7 @@ test('연결이 끊겼다 다시 오면(같은 토큰 · 같은 계정) 같은 �
   const s = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0 } });
   const port = await s.listen();
   const base = `http://127.0.0.1:${port}`;
-  const acc = await (await fetch(base + '/api/site/device-account', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ nickname: '재접속' }) })).json();
+  const acc = await (await fetch(base + '/api/site/device-account', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ realName: '시험이름', nickname: '재접속' }) })).json();
   const a = mk(port); const b = mk(port);
   const ra = await a.call('room:create', { name: '방장', settings: { turnSeconds: 60 } });
   const rb = await b.call('room:join', { code: ra.code, name: 'x', auth: acc.token });

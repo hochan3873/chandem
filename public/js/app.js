@@ -2241,7 +2241,8 @@ function openQuickAccount() {
   const name = (S.state && S.state.me && S.state.players.find((p) => p.id === S.state.me.id) || {}).name || LS.get('chandem:name', '');
   openModal('이 기기로 바로 시작', `
     <form class="form" id="quick-form">
-      <p class="small">가입 없이 <b>닉네임만</b> 정하면 끝! 이 휴대폰에 계정이 저장되고, 오늘부터 <b>전적·순위</b>가 쌓여요.</p>
+      <p class="small">가입 없이 <b>이름과 닉네임</b>만 적으면 끝! 이 휴대폰에 계정이 저장되고, 오늘부터 <b>전적·순위</b>가 쌓여요.</p>
+      <label class="field"><span>이름</span><input class="input" name="realName" minlength="2" maxlength="12" required placeholder="진짜 이름" autocomplete="name"><small class="muted small" style="word-break:keep-all">같이 게임한 친구와 운영자만 볼 수 있어요</small></label>
       <label class="field"><span>닉네임</span><input class="input" name="nickname" maxlength="11" required value="${esc(String(name).replace(/ \(\d+\)$/, ''))}" placeholder="게임에서 보일 이름" autocomplete="nickname"></label>
       <button class="btn btn-gold btn-lg">이 기기로 계속하기</button>
       <p class="muted tiny">다른 휴대폰에서도 쓰려면 나중에 설정 → 계정 관리에서 비밀번호만 정하면 돼요. 휴대폰을 바꾸거나 기록을 지우면 복구 코드가 필요해요 (처음 한 번 보여 줘요).</p>
@@ -2250,7 +2251,8 @@ function openQuickAccount() {
     f.onsubmit = async (e) => {
       e.preventDefault();
       const btn = f.querySelector('button'); btn.disabled = true;
-      const r = await siteApi('/device-account', { nickname: new FormData(f).get('nickname') });
+      const fd = new FormData(f);
+      const r = await siteApi('/device-account', { nickname: fd.get('nickname'), realName: fd.get('realName') });
       btn.disabled = false;
       if (!r.ok) { toast(r.message || '다시 해 주세요', 'error'); return; }
       LS.set('gw:device', { username: r.username, password: r.password });
@@ -2281,6 +2283,7 @@ function openLogin(tab = 'login') {
       <label class="field"><span>비밀번호</span><input class="input" type="password" name="password" maxlength="64" required autocomplete="${tab === 'login' ? 'current-password' : 'new-password'}" placeholder="6자 이상"></label>
       ${tab === 'signup' ? `
       <label class="field"><span>비밀번호 확인</span><input class="input" type="password" name="password2" maxlength="64" required autocomplete="new-password"></label>
+      <label class="field"><span>이름</span><input class="input" name="realName" minlength="2" maxlength="12" required placeholder="진짜 이름" autocomplete="name"><small class="muted small" style="word-break:keep-all">같이 게임한 친구와 운영자만 볼 수 있어요</small></label>
       <label class="field"><span>닉네임</span><input class="input" name="nickname" maxlength="11" required value="${esc(LS.get('chandem:name', ''))}" placeholder="게임에서 보일 이름"></label>` : ''}
       <button class="btn btn-gold btn-lg" type="submit">${tab === 'login' ? '로그인' : '가입하고 시작'}</button>
       ${tab === 'login' ? '<div class="auth-links"><button type="button" id="find-id">아이디 찾기</button><span>·</span><button type="button" id="find-pw">비밀번호 찾기</button></div>' : ''}
@@ -2302,7 +2305,7 @@ function openLogin(tab = 'login') {
       e.preventDefault();
       const fd = new FormData(f);
       if (tab === 'signup' && fd.get('password') !== fd.get('password2')) { toast('비밀번호가 서로 달라요', 'error'); return; }
-      const r = await api(tab === 'login' ? '/login' : '/signup', { username: fd.get('username'), password: fd.get('password'), nickname: fd.get('nickname') });
+      const r = await api(tab === 'login' ? '/login' : '/signup', { username: fd.get('username'), password: fd.get('password'), nickname: fd.get('nickname'), realName: fd.get('realName') });
       if (!r.ok) { toast(r.message || '다시 해 주세요', 'error'); return; }
       setAuth(r);
       closeModal();
@@ -2961,7 +2964,7 @@ function openFriendInfo(rk, i, back) {
   const sk = r.skill || null;
   let mode = sk && !sk.friend && sk.practice ? 'ai' : 'fr';
   openModal(r.me ? '내 정보' : '친구 정보', `<div class="ana fi">
-    <div class="fi-head"><b class="fi-name">${esc(r.name)}</b>${r.me ? '<small class="muted">(나)</small>' : ''}${sk && sk.title ? `<span class="hl-title">${IC('crown', 'ic-in')}${esc(sk.title)}</span>` : ''}</div>
+    <div class="fi-head"><b class="fi-name">${esc(r.name)}</b>${r.me ? '<small class="muted">(나)</small>' : ''}${sk && sk.title ? `<span class="hl-title">${IC('crown', 'ic-in')}${esc(sk.title)}</span>` : ''}${RK.originHTML(r)}</div>
     ${r.me ? '' : noteBox({ name: r.name, nk: r.nk })}
     ${frCardHTML(r, i + 1, rk.length)}
     <h3 class="sub-title">실력</h3>

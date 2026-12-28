@@ -25,7 +25,7 @@ const req = (method, url, body, token, ip) => fetch(base + url, {
 const post = (url, body, token, ip) => req('POST', url, body || {}, token, ip);
 const get = (url, token) => req('GET', url, null, token);
 const signup = async (username, nickname = username) => {
-  const r = await post('/api/auth/signup', { username, password: 'secret12', nickname });
+  const r = await post('/api/auth/signup', { realName: '시험이름', username, password: 'secret12', nickname });
   assert.equal(r.ok, true, r.message);
   return r;
 };

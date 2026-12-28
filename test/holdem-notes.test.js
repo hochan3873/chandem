@@ -57,7 +57,7 @@ test('서버: 손님은 저장 안 됨 · 로그인하면 내 메모만 보임 �
   const socks = [];
   const mk = () => { const s = connect(base, { transports: ['websocket'], forceNew: true }); s.call = (e, d) => new Promise((r) => s.emit(e, d, r)); socks.push(s); return s; };
   const json = async (path, token, body) => (await fetch(base + path, body ? { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) } : { headers: token ? { authorization: 'Bearer ' + token } : {} })).json();
-  const signup = (u) => json('/api/auth/signup', null, { username: u, password: 'secret12', nickname: u });
+  const signup = (u) => json('/api/auth/signup', null, { realName: '시험이름', username: u, password: 'secret12', nickname: u });
   try {
     const g = await json('/api/holdem/notes');
     assert.deepEqual([g.ok, g.login], [true, false]);
