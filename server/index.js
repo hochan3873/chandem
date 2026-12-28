@@ -897,7 +897,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         room.creatorUserId = (user && user.id) || null; // 토너먼트 기록: 방 만든 사람도 볼 수 있게
         wire(room);
         rooms.set(code, room);
-        const { player } = room.join({ name: payload.name, password: settings.password, avatar: payload.avatar, chars: pro.charsOf({ user, guest: payload.guest }), photo: payload.photo, user, ip, dev: clientDev(socket) });
+        const { player } = room.join({ name: payload.name, password: settings.password, avatar: payload.avatar, chars: pro.charsOf({ user, guest: payload.guest }), emoSet: pro.setOf({ user, guest: payload.guest }), photo: payload.photo, user, ip, dev: clientDev(socket) });
         bind(room, player.id);
         broadcast(room);
         reply(ack, { ok: true, code, playerId: player.id, token: player.token });
@@ -913,7 +913,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       try {
         const room = rooms.get(String(payload.code || '').toUpperCase());
         if (!room) throw new RoomError('방을 찾을 수 없어요. 코드를 확인해 주세요');
-        const joined = room.join({ name: payload.name, password: payload.password, spectator: payload.spectator, avatar: payload.avatar, chars: pro.charsOf({ user, guest: payload.guest }), photo: payload.photo, user, seat: payload.seat, ip: clientIp(socket), dev: clientDev(socket) });
+        const joined = room.join({ name: payload.name, password: payload.password, spectator: payload.spectator, avatar: payload.avatar, chars: pro.charsOf({ user, guest: payload.guest }), emoSet: pro.setOf({ user, guest: payload.guest }), photo: payload.photo, user, seat: payload.seat, ip: clientIp(socket), dev: clientDev(socket) });
         const { player, pending } = joined;
         if (room.isDaily) { const pr = pro.profile({ user, guest: payload.guest }, payload.name); if (pr) player.proKey = pr.key; }
         if (player.movedTo && rooms.get(player.movedTo)) {
@@ -1009,7 +1009,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         room.creatorIp = ip;
         wire(room);
         rooms.set(code, room);
-        const { player } = room.join({ name: payload.name, avatar: payload.avatar, chars: pro.charsOf({ user, guest: payload.guest }), photo: payload.photo, user });
+        const { player } = room.join({ name: payload.name, avatar: payload.avatar, chars: pro.charsOf({ user, guest: payload.guest }), emoSet: pro.setOf({ user, guest: payload.guest }), photo: payload.photo, user });
         bind(room, player.id);
         const n = Math.max(1, Math.min(settings.maxPlayers - 1, Number(payload.bots) || 3));
         for (let i = 0; i < n; i++) room.addBot(player.id);

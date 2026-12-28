@@ -440,7 +440,9 @@ class Room {
     const t = this.now();
     if (t - (this.emoteAt[id] || 0) < EMOTE_GAP_MS) throw new RoomError('조금 있다가 다시 보내 주세요');
     this.emoteAt[id] = t;
-    this.onEmote({ id, kind, name: p.name });
+    // 풀세트를 끼우고 그 캐릭터로 앉았으면 일반 표정도 그 동물 그림으로 (모두에게 보임)
+    const set = own && p.emoSet === p.avatar && !own.includes(kind) ? p.avatar : 0;
+    this.onEmote(set ? { id, kind, name: p.name, set } : { id, kind, name: p.name });
   }
 
   /** 판이 끝나면 봇이 가끔 감정 표현을 한다 */
@@ -465,7 +467,7 @@ class Room {
   }
 
   /** 참가 요청. 반환: { player, pending } */
-  join({ name, password, spectator, avatar, chars, photo, user, seat, ip, dev }) {
+  join({ name, password, spectator, avatar, chars, emoSet, photo, user, seat, ip, dev }) {
     // 마스터(운영자)는 비밀번호를 몰라도 관전으로는 들어올 수 있다 ('운영자 관전' · 이렇게 들어오면 자리에 앉을 수 없음)
     // '참가 승인' 방은 누구나 관전은 승인 없이 들어오고 앉을 때만 방장이 받아 준다 → 마스터도 보통 사람과 같게
     // (예전엔 승인 방에서도 마스터를 '운영자 관전'으로 넣어, 관전을 끄고 들어와도 앉을 수 없던 문제)
@@ -480,12 +482,14 @@ class Room {
       if (ex) {
         if (ex.masterPeek && pwOk) delete ex.masterPeek; // 운영자 관전 중이던 마스터가 비밀번호를 맞게 넣고 다시 들어옴 → 보통 관전자 ('자리 요청하기'로 앉을 수 있음)
         if (dev) ex.dev = String(dev).slice(0, 64); // 다른 기기로 다시 들어오면 그 기기로
+        if (emoSet !== undefined) ex.emoSet = emoSet;
         this.touch(); return { player: ex, pending: false, resumed: true };
       }
     }
     const back = this.departedOf(user, name, ip);
     const uname = this.uniqueName(name, !!back); // 나갔다 온 사람: 판이 끝나기 전이라 예전 자리가 아직 남아 있어도 같은 이름 그대로 ('지훈 (2)' 안 되게)
     const p = this.createPlayer(uname, true, avatar, chars);
+    if (emoSet) p.emoSet = emoSet; // 끼운 캐릭터 풀세트 번호
     if (ip) p.ip = ip;
     if (dev) p.dev = String(dev).slice(0, 64); // 기기 표시
     if (back) p.backFrom = back.id;
@@ -2100,7 +2104,7 @@ class Room {
   /** 이번 게임에서 사람마다 오늘 넣은 칩 · 가지고 나온 칩을 장부에 통째로 다시 적는다. final: 게임이 끝나 모두 칩을 가지고 나옴 */
   chipSync(final = false) {
     if (this.phase !== 'playing' || !this.chipOn()) return;
-    if (!this.chipGame) this.chipGame = `${this.code}-${this.now()}`;
+    if (!this.chipGame) { this.chipGameAt = Math.max(this.now(), (this.chipGameAt || 0) + 1); this.chipGame = `${this.code}-${this.chipGameAt}`; }
     const day = this.chipDaily.today();
     const row = (o, uid, total, out) => {
       if (o.chipDay !== day) { o.chipBase = o.chipDay ? o.chipIn || 0 : 0; o.chipDay = day; } // 밤 12시를 넘긴 게임: 어제까지 넣은 칩은 오늘 셈에서 뺌

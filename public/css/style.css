@@ -3302,3 +3302,41 @@ body.winter:not(.xmas) .xmas-lights { display: block; position: absolute; left: 
 .st-char-emo .emo-img { width: 50px; height: 50px; }
 .st-char-emo small { font-size: .62rem; letter-spacing: -.03em; color: #f3dcb0; white-space: nowrap; }
 .emote-tray .emote-sp { background: linear-gradient(160deg, rgba(255, 211, 107, .3), rgba(255, 211, 107, .08)) !important; box-shadow: inset 0 0 0 1px rgba(255, 211, 107, .6); }
+
+/* 캐릭터 풀세트 (12/28): 맵 · 테이블 천 · 카드 뒷면 — 그림은 /img/holdem/set/<번호>-*.webp */
+body[data-back="set-raccoon"] .card-back, .shop-prev[data-v="set-raccoon"] .card-back, body[data-back="set-gorilla"] .card-back, .shop-prev[data-v="set-gorilla"] .card-back, body[data-back="set-duck"] .card-back, .shop-prev[data-v="set-duck"] .card-back, body[data-back="set-alpaca"] .card-back, .shop-prev[data-v="set-alpaca"] .card-back, body[data-back="set-otter"] .card-back, .shop-prev[data-v="set-otter"] .card-back { background-position: center; background-size: 100% 100%; background-repeat: no-repeat; background-color: #111; box-shadow: 0 2px 6px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 220, 150, .4); }
+body[data-back="set-raccoon"] .card-back .card-back-mark, .shop-prev[data-v="set-raccoon"] .card-back .card-back-mark, body[data-back="set-gorilla"] .card-back .card-back-mark, .shop-prev[data-v="set-gorilla"] .card-back .card-back-mark, body[data-back="set-duck"] .card-back .card-back-mark, .shop-prev[data-v="set-duck"] .card-back .card-back-mark, body[data-back="set-alpaca"] .card-back .card-back-mark, .shop-prev[data-v="set-alpaca"] .card-back .card-back-mark, body[data-back="set-otter"] .card-back .card-back-mark, .shop-prev[data-v="set-otter"] .card-back .card-back-mark { display: none; }
+body[data-back="set-raccoon"] .card-back, .shop-prev[data-v="set-raccoon"] .card-back { background-image: url('/img/holdem/set/11-back.webp'); }
+body.in-room[data-theme="holdem"][data-set="set-raccoon"] { background-image: url('/img/holdem/set/11-bg.webp'); }
+body[data-back="set-gorilla"] .card-back, .shop-prev[data-v="set-gorilla"] .card-back { background-image: url('/img/holdem/set/12-back.webp'); }
+body.in-room[data-theme="holdem"][data-set="set-gorilla"] { background-image: url('/img/holdem/set/12-bg.webp'); }
+body[data-back="set-duck"] .card-back, .shop-prev[data-v="set-duck"] .card-back { background-image: url('/img/holdem/set/13-back.webp'); }
+body.in-room[data-theme="holdem"][data-set="set-duck"] { background-image: url('/img/holdem/set/13-bg.webp'); }
+body[data-back="set-alpaca"] .card-back, .shop-prev[data-v="set-alpaca"] .card-back { background-image: url('/img/holdem/set/14-back.webp'); }
+body.in-room[data-theme="holdem"][data-set="set-alpaca"] { background-image: url('/img/holdem/set/14-bg.webp'); }
+body[data-back="set-otter"] .card-back, .shop-prev[data-v="set-otter"] .card-back { background-image: url('/img/holdem/set/15-back.webp'); }
+body.in-room[data-theme="holdem"][data-set="set-otter"] { background-image: url('/img/holdem/set/15-bg.webp'); }
+body.in-room[data-theme="holdem"][data-set="set-raccoon"]::before, body.in-room[data-theme="holdem"][data-set="set-gorilla"]::before, body.in-room[data-theme="holdem"][data-set="set-duck"]::before, body.in-room[data-theme="holdem"][data-set="set-alpaca"]::before, body.in-room[data-theme="holdem"][data-set="set-otter"]::before { background: rgba(8, 4, 2, .12); }
+.shop-prev.k-set { position: relative; display: block; width: 100%; aspect-ratio: 1; border-radius: 12px; overflow: hidden; }
+.shop-prev.k-set img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.shop-prev.k-set .sp-emo { position: absolute; left: 14%; bottom: 0; width: 72%; height: 72%; object-fit: contain; }
+.shop-try .st-set { position: absolute; inset: 0; border-radius: 14px; background: center / cover no-repeat; }
+.shop-try .st-set-emo { position: absolute; z-index: 3; left: 0; right: 0; top: 2px; display: flex; justify-content: space-between; padding: 0 4px; pointer-events: none; }
+.shop-try .st-set-emo .emo-img { width: 34px; height: 34px; }
+/* 캐릭터 세트: 맵 그림이 그대로 테이블이 된다 (위에서 본 그림이라 가로 화면에선 눕힌 것). 자리 · 카드가 .felt 안에 있어서 맵은 ::before 에만 깐다 */
+body.in-room[data-theme="holdem"][data-felt^="set-"] .felt { background: none !important; filter: none; }
+body.in-room[data-theme="holdem"][data-felt^="set-"] .felt::before { inset: 0 !important; border-radius: 0 !important; mix-blend-mode: normal !important; background-position: center; background-size: 100% 100%; -webkit-mask: linear-gradient(180deg, transparent 0, #000 4%, #000 95%, transparent 100%); mask: linear-gradient(180deg, transparent 0, #000 4%, #000 95%, transparent 100%); }
+body.in-room[data-theme="holdem"][data-felt^="set-"] .g-top { background: linear-gradient(180deg, rgba(10, 5, 2, .8), rgba(10, 5, 2, .35) 70%, transparent); }
+body.in-room[data-theme="holdem"][data-felt^="set-"] .game[data-orient="land"] .g-side { background: rgba(14, 8, 4, .72); border-radius: 14px; }
+.shop-try .shop-prev[data-v^="set-"].st-over { inset: 0; z-index: 0; }
+.shop-try .shop-prev[data-v^="set-"].st-over i { border-radius: 10px; }
+body[data-felt="set-raccoon"] .felt::before { background-image: url("/img/holdem/set/11-map.webp"); }
+body[data-felt="set-raccoon"] .game[data-orient="land"] .felt::before, .shop-prev[data-v="set-raccoon"].st-over i { background-image: url("/img/holdem/set/11-map-l.webp"); }
+body[data-felt="set-gorilla"] .felt::before { background-image: url("/img/holdem/set/12-map.webp"); }
+body[data-felt="set-gorilla"] .game[data-orient="land"] .felt::before, .shop-prev[data-v="set-gorilla"].st-over i { background-image: url("/img/holdem/set/12-map-l.webp"); }
+body[data-felt="set-duck"] .felt::before { background-image: url("/img/holdem/set/13-map.webp"); }
+body[data-felt="set-duck"] .game[data-orient="land"] .felt::before, .shop-prev[data-v="set-duck"].st-over i { background-image: url("/img/holdem/set/13-map-l.webp"); }
+body[data-felt="set-alpaca"] .felt::before { background-image: url("/img/holdem/set/14-map.webp"); }
+body[data-felt="set-alpaca"] .game[data-orient="land"] .felt::before, .shop-prev[data-v="set-alpaca"].st-over i { background-image: url("/img/holdem/set/14-map-l.webp"); }
+body[data-felt="set-otter"] .felt::before { background-image: url("/img/holdem/set/15-map.webp"); }
+body[data-felt="set-otter"] .game[data-orient="land"] .felt::before, .shop-prev[data-v="set-otter"].st-over i { background-image: url("/img/holdem/set/15-map-l.webp"); }

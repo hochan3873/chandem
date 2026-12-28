@@ -330,17 +330,21 @@ const COMBO = {
   coins: () => { playSfx('collect', 0.9); playSfx('chips', 0.7, 0.25); playSfx('collide', 0.6, 0.45); },
 };
 
+// 받는 중이면 끝날 때까지 기다리고, 못 받았으면 다음에 다시 받는다 (배포 중에 한 번 실패하면 계속 소리가 안 나던 것 고침)
+const loading = {};
 async function loadBuffer(name) {
-  if (buffers[name] !== undefined) return buffers[name];
-  buffers[name] = null;
+  if (buffers[name]) return buffers[name];
   const file = manifest && manifest[name];
   if (!file) return null;
-  try {
-    const r = await fetch('/sounds/' + file);
-    const arr = await r.arrayBuffer();
-    buffers[name] = await ctx.decodeAudioData(arr);
-  } catch { buffers[name] = null; }
-  return buffers[name];
+  if (!loading[name]) {
+    loading[name] = fetch('/sounds/' + file)
+      .then((r) => { if (!r.ok) throw new Error('sound ' + r.status); return r.arrayBuffer(); })
+      .then((a) => ctx.decodeAudioData(a))
+      .then((b) => (buffers[name] = b))
+      .catch(() => null)
+      .finally(() => { delete loading[name]; });
+  }
+  return loading[name];
 }
 
 // 휴대폰 브라우저는 '손가락을 뗄 때(touchend/click)'만 소리 재생을 허락한다 (touchstart·pointerdown 은 안 됨).
@@ -650,7 +654,9 @@ export async function play(name, gain = 1) {
   if (now - (lastAt[key] || -1e9) < (key === 'card' ? 250 : 90)) return;
   lastAt[key] = now;
   if (hush() && DRAMA.has(name)) return;
-  if ((name.startsWith('v_') || name.startsWith('e_')) && !voiceOK()) return;
+  // 표정 소리(e_)는 사람이 일부러 누른 것이라 친구 방에서도 난다 (12/28) · 콜 · 다이 음성(v_)만 친구 방에서 기본 꺼짐
+  if (name.startsWith('v_') && !voiceOK()) return;
+  if (name.startsWith('e_') && !prefs.voice) return;
   if (COMBO[name]) { COMBO[name](gain); return; }
   if (SFX[name] && await playSfx(name, gain)) return;
   if (name.startsWith('v_') && await playPack(name, gain)) return;

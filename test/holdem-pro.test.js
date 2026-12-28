@@ -205,7 +205,7 @@ test('고급 꾸미기: 그림 파일과 CSS 가 모두 있고 값은 기본보�
   const css = fs.readFileSync(path.join(__dirname, '../public/css/style.css'), 'utf8');
   const lux = SHOP.filter((x) => x.lux);
   assert.ok(lux.length >= 15);
-  const plain = Math.max(...SHOP.filter((x) => !x.lux && x.kind !== 'char').map((x) => x.price));
+  const plain = Math.max(...SHOP.filter((x) => !x.lux && x.kind !== 'char' && x.kind !== 'set').map((x) => x.price));
   for (const it of lux) {
     assert.ok(it.price > plain, it.id);
     const key = it.kind === 'back' ? `body[data-back="${it.id}"] .card-back` : `body[data-felt="${it.id}"] .felt::before`;
@@ -236,4 +236,44 @@ test('특별 캐릭터: 칩으로 사야 쓸 수 있고 크리스마스 꾸미�
   assert.throws(() => pro.buy(me, xmas), /12월 25일까지만/);
   t = Date.parse('2027-12-10T12:00:00+09:00');
   pro.buy(me, xmas); assert.equal(p.wallet, 550_000);
+});
+
+test('캐릭터 풀세트: 캐릭터가 먼저 있어야 사고 · 끼우면 카드 · 테이블까지 · 벗으면 기본으로', () => {
+  const pro = createHoldemPro({ now: () => Date.parse('2026-12-28T12:00:00+09:00') });
+  const me = { user: { id: 'S1', nickname: '오리주인' } };
+  pro.me(me); const p = pro.profileOf('u:S1');
+  p.wallet = 1_000_000;
+  assert.equal(pro.setOf(me), 0);
+  assert.throws(() => pro.buy(me, 'set-duck'), /먼저 있어야/);
+  assert.equal(p.wallet, 1_000_000, '못 사면 칩도 그대로');
+  pro.buy(me, 'char-duck');
+  const r = pro.buy(me, 'set-duck');
+  assert.equal(p.wallet, 300_000);
+  assert.deepEqual([r.me.items.set, r.me.items.back, r.me.items.felt], ['set-duck', 'set-duck', 'set-duck']);
+  assert.equal(pro.setOf(me), 13);
+  pro.buy(me, 'back-red');
+  assert.equal(pro.setOf(me), 13, '카드 뒷면만 바꿔도 세트는 그대로');
+  const off = pro.buy(me, 'set-none').me.items;
+  assert.deepEqual([off.set, off.back, off.felt], [null, 'back-red', 'felt-red']);
+  assert.equal(pro.setOf(me), 0);
+  pro.buy(me, 'set-duck'); assert.equal(p.wallet, 300_000, '다시 끼우는 건 공짜');
+  assert.equal(pro.setOf({ user: { id: 'nobody' } }), 0);
+});
+
+test('캐릭터 풀세트: 맵 · 테이블 · 카드 · 표정 그림이 모두 있고 CSS 와 이어진다', () => {
+  const fs = require('fs'); const path = require('path');
+  const { SHOP } = require('../server/holdem-pro');
+  const { EMOTES } = require('../server/room');
+  const pub = path.join(__dirname, '../public');
+  const css = fs.readFileSync(path.join(pub, 'css/style.css'), 'utf8');
+  const app = fs.readFileSync(path.join(pub, 'js/app.js'), 'utf8');
+  const sets = SHOP.filter((x) => x.kind === 'set');
+  assert.equal(sets.length, 5);
+  for (const it of sets) {
+    assert.equal(SHOP.find((x) => x.id === it.needs).av, it.av, it.id);
+    assert.ok(app.includes(`'${it.id}': ${it.av}`), `${it.id} 앱 번호`);
+    for (const f of ['bg', 'map', 'map-l', 'back']) assert.ok(css.includes(`/img/holdem/set/${it.av}-${f}.webp`), `${it.id} ${f} CSS`);
+    for (const f of ['bg', 'bg-s', 'map', 'map-l', 'back']) assert.ok(fs.existsSync(path.join(pub, `img/holdem/set/${it.av}-${f}.webp`)), `${it.id} ${f}`);
+    for (const k of EMOTES.filter((x) => x !== 'happy')) assert.ok(fs.existsSync(path.join(pub, `img/emotes/s${it.av}/${k}.webp`)), `${it.id} ${k}`);
+  }
 });
