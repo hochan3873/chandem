@@ -53,3 +53,18 @@ test('예전에 바꾼 사람: 지난 게임 기록에 남은 가장 오래된 �
   await req('POST', '/api/site/account/nickname', { nickname: '새이름' }, a.token);
   assert.equal((await srv.accounts.store.byId(a.user.id)).meta.nick0, '옛이름');
 });
+
+test('이름 없이 가입한 예전 회원은 한 번만 이름을 적음', async () => {
+  const old = await srv.accounts.signup({ username: 'nonreal', password: 'secret12', nickname: '예전회원' });
+  const me = () => req('GET', '/api/auth/me', null, old.token);
+  assert.equal((await me()).needName, true);
+  assert.equal((await req('POST', '/api/auth/login', { username: 'nonreal', password: 'secret12' })).needName, true);
+  assert.equal((await req('POST', '/api/site/account/realname', { realName: '나예전' })).ok, false, '로그인 안 함');
+  assert.equal((await req('POST', '/api/site/account/realname', { realName: '1' }, old.token)).ok, false);
+  assert.equal((await req('POST', '/api/site/account/realname', { realName: '나예전' }, old.token)).ok, true);
+  assert.equal((await me()).needName, false);
+  assert.equal((await req('POST', '/api/site/account/realname', { realName: '딴이름' }, old.token)).ok, false, '두 번은 안 됨');
+  const u = await srv.accounts.store.byId(old.user.id);
+  assert.deepEqual([u.meta.real, u.meta.nick0], ['나예전', '예전회원']);
+  assert.equal((await join('hasreal', '새회원', '김새별')).needName, undefined);
+});

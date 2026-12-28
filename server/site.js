@@ -183,6 +183,19 @@ function createSite({ acct, file = null, now = Date.now } = {}) {
       return { user: acct.publicUser(u) };
     });
   }
+  /** 이름 없이 가입한 예전 회원이 이름을 한 번 적는다 (적은 뒤엔 못 바꿈 — 누군지 알아보려고 받는 이름이라) */
+  async function setRealName(token, raw) {
+    const actor = await userOf(token);
+    const real = checkRealName(raw);
+    return acct.exclusive(async () => {
+      const u = await acct.store.byId(actor.id);
+      if (!u) throw new AuthError('없는 사용자예요');
+      const meta = metaOf(u);
+      if (meta.real) throw new AuthError('이름은 이미 적었어요');
+      await saveMeta(u, { ...meta, real });
+      return {};
+    });
+  }
   async function changePassword(token, current, next) {
     const u0 = await userOf(token);
     const cur = String(current || ''), nx = String(next || '');
@@ -373,6 +386,7 @@ function createSite({ acct, file = null, now = Date.now } = {}) {
     r.post('/checkin', wrap((req) => checkin(tokOf(req))));
     r.post('/feedback', wrap((req) => submitFeedback({ token: tokOf(req), ip: ipOf(req), ...(req.body || {}) })));
     r.post('/account/nickname', wrap((req) => changeNickname(tokOf(req), (req.body || {}).nickname)));
+    r.post('/account/realname', wrap((req) => setRealName(tokOf(req), (req.body || {}).realName)));
     r.post('/account/password', wrap((req) => changePassword(tokOf(req), (req.body || {}).current, (req.body || {}).next)));
     r.post('/account/logout-all', wrap((req) => logoutAll(tokOf(req))));
     r.post('/account/delete', wrap((req) => deleteAccount(tokOf(req), (req.body || {}).password)));

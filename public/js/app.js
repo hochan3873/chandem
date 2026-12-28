@@ -1019,7 +1019,7 @@ async function api(path, body) {
 async function loadMe() {
   if (!S.auth) { S.user = null; return; }
   const r = await api('/me');
-  if (r.ok) { S.user = r.user; applyLook(); return; }
+  if (r.ok) { S.user = r.user; S.needName = !!r.needName; applyLook(); askRealName(); return; }
   if (!r.message) return;
   S.user = null; S.auth = null; LS.del('chandem:auth');
   // 이 기기 계정(자동으로 만든 계정)이면 저장된 아이디·비밀번호로 다시 로그인
@@ -1066,7 +1066,7 @@ function logout() {
 function setAuth(r, { quiet = false } = {}) {
   // 손님으로 있다가 로그인하면 손님 때 그림을 따로 둔다 (로그아웃하면 되돌림 · 계정 그림이 손님 카드에 남지 않게)
   if (!quiet && !S.user && !LS.get('chandem:auth', null)) LS.set('chandem:guestLook', { av: LS.get('chandem:avatar', 0), photo: LS.get('chandem:photo', '') || '' });
-  S.auth = r.token; S.user = r.user;
+  S.auth = r.token; S.user = r.user; S.needName = !!r.needName; askRealName();
   LS.set('chandem:auth', r.token);
   applyLook();
   mergeGuest(r.token); // 손님 이름 칸(chandem:name)은 손님일 때 이름만 (계정 닉네임은 S.user 에서)
@@ -2260,6 +2260,40 @@ function openQuickAccount() {
       toast(`${r.user.nickname}님, 반가워요! 이제 전적이 쌓여요`, 'ok');
       showRecoveryCode(r.code, { fresh: true });
       render();
+    };
+  });
+}
+// 이름 없이 가입한 예전 회원: 첫 화면이 조용할 때 이름을 한 번 물어봄 (닫으면 다음에 열 때 다시 · 방 안에서는 안 물음)
+function askRealName() {
+  if (!S.needName || S.nameAsk) return;
+  S.nameAsk = true;
+  let calm = 0;
+  const tick = () => {
+    if (!S.needName || !S.user) { S.nameAsk = false; return; }
+    const free = (S.view === 'home' || S.view === 'gamehome') && !document.hidden && !document.documentElement.classList.contains('splashing') && !document.querySelector('#modal-root .modal, .share-pick');
+    calm = free ? calm + 1 : 0;
+    if (calm >= 2) openRealName(); else setTimeout(tick, 700);
+  };
+  setTimeout(tick, 700);
+}
+function openRealName() {
+  openModal('이름을 적어 주세요', `
+    <form class="form" id="real-form" style="word-break:keep-all">
+      <p class="small">닉네임을 바꿔도 친구들이 누군지 알 수 있게, <b>이름을 한 번만</b> 적어 주세요.</p>
+      <label class="field"><span>이름</span><input class="input" name="realName" minlength="2" maxlength="12" required placeholder="진짜 이름" autocomplete="name"><small class="muted small">같이 게임한 친구와 운영자만 볼 수 있어요</small></label>
+      <button class="btn btn-gold btn-lg">저장</button>
+      <p class="muted tiny">저장하면 바꿀 수 없으니 맞게 적었는지 봐 주세요.</p>
+    </form>`, (b) => {
+    const f = b.querySelector('#real-form');
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = f.querySelector('button'); btn.disabled = true;
+      const r = await siteApi('/account/realname', { realName: new FormData(f).get('realName') }, S.auth);
+      btn.disabled = false;
+      if (!r.ok) { toast(r.message || '다시 해 주세요', 'error'); return; }
+      S.needName = false; S.nameAsk = false;
+      closeModal();
+      toast('고마워요! 이름을 저장했어요', 'ok');
     };
   });
 }
