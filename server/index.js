@@ -640,7 +640,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         const p = x.players.find((q) => q.userId === id.user.id && !q.isBot && !q.leaving && !q.kicked && q.token);
         if (!p) continue;
         const l = x.listing();
-        out.push({ code: x.code, game: l.game, phase: l.phase, practice: l.practice, tournament: l.tournament, hostName: l.hostName, players: l.players, role: p.role, stack: p.stack || 0, token: p.token, playerId: p.id, touchedAt: x.touchedAt || 0 });
+        out.push({ code: x.code, game: l.game, phase: l.phase, practice: l.practice, tournament: l.tournament, online: l.table ? (x.wallet && x.wallet.tableName) || '온라인 테이블' : null, hostName: l.hostName, players: l.players, role: p.role, stack: p.stack || 0, token: p.token, playerId: p.id, touchedAt: x.touchedAt || 0 });
       }
       out.sort((a, b) => b.touchedAt - a.touchedAt);
       return { login: true, rooms: out.slice(0, 5).map(({ touchedAt, ...v }) => v) };

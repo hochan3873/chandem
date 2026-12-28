@@ -2330,7 +2330,7 @@ viewFor(viewerId) {
       rating: p.userId && this.settings.game === 'omok' ? p.omokRating : null,
       buyIn: p.totalBuyIn || 0,
       rs: p.rs ? { hands: p.rs.hands, vpip: p.rs.vpip, won: p.rs.won, lost: p.rs.lost || 0, sd: p.rs.sd, best: p.rs.best, bigPot: p.rs.bigPot } : null,
-      isHost: p.id === this.hostId,
+      isHost: !this.online && p.id === this.hostId,
       sittingOut: p.sittingOut,
       leaving: p.leaving,
       status,
@@ -2352,6 +2352,7 @@ viewFor(viewerId) {
       phase: this.phase,
       hostId: this.online ? null : this.hostId,
       online: this.online || null,
+      coach: !!(this.wallet && this.wallet.table === 'starter'), // 초보 테이블: 거는 금액 · 까닭 · 판 끝 한마디 (앉은 모두에게 똑같이)
       handNo: this.handNo,
       waiting: !!this.waiting,
       tournament: this.isTournament ? this.tourneyView() : null,
@@ -2459,7 +2460,7 @@ viewFor(viewerId) {
     return {
       code: this.code,
       game: this.settings.game || 'holdem',
-      hostName: this.host ? this.host.name : null,
+      hostName: this.host && !this.online ? this.host.name : null,
       phase: this.phase,
       practice: !!this.practice,
       table: this.online || null,

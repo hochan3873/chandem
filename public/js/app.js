@@ -1194,13 +1194,18 @@ function hlMeHTML(me) {
     </div>
     <p class="hl-note" data-only="ai">칩이 기본금 ${fmt(me.base)} 아래로 떨어지면 하루 3번 기본금으로 충전돼요 · 매일 0시에 다시 3번${me.key === 'guest' && !S.user ? (me.moved ? ' · <a href="#" id="hl-login">이 기기 손님 칩 · 기록은 계정으로 옮겨졌어요 · 로그인하면 보여요</a>' : ' · <a href="#" id="hl-login">로그인하면 이 기록이 계정으로 옮겨져요</a>') : ''}</p>`;
 }
+/** 온라인 테이블에 앉을 수 있나 (초대받은 사람만 · 서버가 정함) — 아니면 같은 테이블을 AI 상대로 */
+const canOnline = (t) => !!(t && t.online && S.hl && S.hl.mayOnline);
 function hlTablesHTML(tables, me) {
-  return tables.map((t) => {
+  const note = S.hl && !S.hl.mayOnline ? `<p class="muted small hl-onnote">${S.auth ? '온라인 테이블은 초대받은 사람만 앉아요. 친구 방에서 한 판 치면 열려요' : '로그인하면 친구들과 같은 테이블에 앉을 수 있어요'} (지금은 AI 상대로 쳐요)</p>` : '';
+  return note + tables.map((t) => {
+    const on = canOnline(t);
+    const now = on ? `<small class="ht-now ${t.people ? 'live' : ''}">${t.people ? `지금 ${t.people}명 앉아 있어요` : '아직 아무도 없어요'}</small>` : '';
     const can = me && me.wallet >= t.buy[0];
     return `<button class="hl-table ${can ? '' : 'locked'}" data-table="${t.id}" type="button">
       <span class="ht-felt"><b>${fmt(t.sb)}/${fmt(t.bb)}</b><small>${t.seats}인</small></span>
-      <span class="ht-main"><b>${esc(t.name)}</b><small>${esc(t.desc)}</small><small class="ht-buy">바이인 ${fmt(t.buy[0])} ~ ${fmt(t.buy[1])}${t.playing ? ` · ${t.playing}명 치는 중` : ''}</small></span>
-      <span class="ht-go">${can ? '입장' : '칩 부족'}</span></button>`;
+      <span class="ht-main"><b>${esc(t.name)}</b><small>${t.coach ? '초보 코치가 도와줘요 · ' : ''}${on ? '온라인' : 'AI 상대'} · ${t.seats}명</small>${now}<small class="ht-buy">바이인 ${fmt(t.buy[0])} ~ ${fmt(t.buy[1])}</small></span>
+      <span class="ht-go">${can ? '앉기' : '칩 부족'}</span></button>`;
   }).join('');
 }
 /** 실력 막대 다섯 개 — 내 실력 분석 · 친구 정보 창(12/10)이 같이 씀 */
@@ -1229,7 +1234,7 @@ function openAnalysis(me, mode = hlMode()) {
   const fr = mode === 'fr';
   const src = fr ? (me.friend || { stats: {} }) : me;
   const p = src.parts || {}; const s = src.stats || {};
-  const sw = `<div class="ana-sw" role="tablist">${[['fr', '친구 방'], ['ai', '혼자 연습']].map(([k, t]) => `<button type="button" role="tab" data-ana="${k}" class="${mode === k ? 'on' : ''}" aria-selected="${mode === k}">${t}</button>`).join('')}</div>`;
+  const sw = `<div class="ana-sw" role="tablist">${[['fr', '친구 방'], ['ai', '온라인']].map(([k, t]) => `<button type="button" role="tab" data-ana="${k}" class="${mode === k ? 'on' : ''}" aria-selected="${mode === k}">${t}</button>`).join('')}</div>`;
   const mount = (b) => b.querySelectorAll('[data-ana]').forEach((x) => { x.onclick = () => { if (x.dataset.ana !== mode) { sound.play('tap'); openAnalysis(me, x.dataset.ana); } }; });
   // 아직 친 판이 없으면 기본값(모두 같은 숫자)을 보여 주지 않는다 — 친구끼리 분석이 똑같아 보이던 문제
   if (!(s.hands > 0)) {
@@ -1237,14 +1242,14 @@ function openAnalysis(me, mode = hlMode()) {
       ${fr ? `<p><b>아직 친구 방에서 친 판이 없어서 분석할 게 없어요.</b></p>
       <p class="muted small">친구 방 실력은 <b>12월 9일 밤부터</b>, 친구 방('방 만들기')에 <b>로그인한 사람이 2명 이상 앉아서</b> 친 판만 쌓여요. 관전만 한 판 · AI하고만 친 판 · 그 전에 친 판은 안 들어가요.</p>
       <p class="muted small">친구 순위의 돈 기록은 따로 모아서 그 전 게임도 들어 있어요. 친구 방 판은 티어 · 시즌 순위에는 안 들어가요.</p>`
-    : `<p><b>아직 혼자 연습에서 친 판이 없어서 분석할 게 없어요.</b></p>
-      <p class="muted small">혼자 연습 테이블(바로 한 판 · 테이블 고르기)에서 치면 판마다 쌓여요.${me.placement ? ` <b>${me.placement}판</b>을 치면 티어가 정해져요.` : ''}</p>`}
+    : `<p><b>아직 온라인에서 친 판이 없어서 분석할 게 없어요.</b></p>
+      <p class="muted small">온라인 테이블(바로 한 판 · 테이블 고르기)에서 치면 판마다 쌓여요.${me.placement ? ` <b>${me.placement}판</b>을 치면 티어가 정해져요.` : ''}</p>`}
     </div>`, mount);
     return;
   }
   openModal('내 실력 분석', `<div class="ana">${sw}
     <div class="ana-head">${fr ? `<span class="ana-style ana-fr">${IC('handshake', 'ic-in')}친구 방 실력</span>` : tierBadge(me.tier)}<b>${src.score}점</b>${src.style ? `<span class="ana-style">${esc(src.style)}</span>` : ''}</div>
-    <p class="muted small">${fr ? '친구 방(\'방 만들기\')에서 사람끼리 친 판으로 계산해요 (로그인했을 때). 티어 · 시즌 순위에는 안 들어가요.' : `혼자 연습 테이블에서 친 판으로 계산해요. ${me.placement ? `<b>${me.placement}판</b> 더 치면 티어가 정해져요.` : ''}`} 판이 적을 땐 점수를 중간으로 당겨서 운이 덜 섞이게 해요.</p>
+    <p class="muted small">${fr ? '친구 방(\'방 만들기\')에서 사람끼리 친 판으로 계산해요 (로그인했을 때). 티어 · 시즌 순위에는 안 들어가요.' : `온라인 테이블에서 친 판으로 계산해요. ${me.placement ? `<b>${me.placement}판</b> 더 치면 티어가 정해져요.` : ''}`} 판이 적을 땐 점수를 중간으로 당겨서 운이 덜 섞이게 해요.</p>
     ${anaBarsHTML(p)}
     ${anaGridHTML(s)}
     ${(src.tips || []).length ? `<h3 class="sub-title">이렇게 해 보세요</h3><ul class="ana-tips">${src.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
@@ -1356,7 +1361,7 @@ function openLife(kind, keep = false) {
   const me = S.hl && S.hl.me;
   if (!me) return;
   if (kind === 'missions') {
-    openModal('오늘의 미션', `<p class="muted small">연습 테이블·친구 방에서 친 판으로 채워져요 · 매일 0시에 새 미션</p><div class="mis-list">${me.missions.map((m) => `<div class="mis ${m.claimed ? 'claimed' : ''}"><div class="mis-top"><b>${esc(m.name)}</b><span>+${fmt(m.reward)}칩</span></div>
+    openModal('오늘의 미션', `<p class="muted small">온라인 테이블·친구 방에서 친 판으로 채워져요 · 매일 0시에 새 미션</p><div class="mis-list">${me.missions.map((m) => `<div class="mis ${m.claimed ? 'claimed' : ''}"><div class="mis-top"><b>${esc(m.name)}</b><span>+${fmt(m.reward)}칩</span></div>
       <div class="ana-bar"><i style="width:${Math.round((m.prog / m.goal) * 100)}%"></i></div>
       <div class="mis-bot"><small>${m.prog} / ${m.goal}</small>${m.claimed ? '<small class="muted">받음</small>' : m.prog >= m.goal ? `<button class="btn btn-sm btn-gold" data-claim="${m.id}">받기</button>` : ''}</div></div>`).join('')}</div>`, (b) => {
       b.querySelectorAll('[data-claim]').forEach((x) => { x.onclick = async () => { x.disabled = true; const r = await hApi('/mission', { id: x.dataset.claim }); if (r.ok) { sound.play('collect'); toast(`미션 완료! +${fmt(r.reward)}칩`, 'ok'); S.hl.me = r.me; openLife('missions'); loadHoldemLobby(); } else toast(r.message, 'error'); }; });
@@ -1441,12 +1446,12 @@ function openLife(kind, keep = false) {
     }, { wide: true, onClose: () => { S.shopTry = null; } });
   } else if (kind === 'replays') {
     openModal('명장면 다시보기', me.replays.length ? `<p class="muted small">큰 팟 · 올인 승부 · 스트레이트 이상 판이 자동으로 남아요 (최근 20개)</p><div class="rp-list">${me.replays.map((r) => `<button class="rp-it ${r.won ? 'won' : ''}" data-rp="${r.id}" type="button"><span>${IC(r.won ? 'trophy' : 'fire')}</span><b>${esc(r.title)}</b><small>${hhmm(r.at)} · 팟 ${fmt(r.pot)}</small></button>`).join('')}</div>`
-      : '<p class="muted">아직 명장면이 없어요. 연습 테이블이나 친구 방에서 큰 판을 쳐 보세요!</p>', (b) => {
+      : '<p class="muted">아직 명장면이 없어요. 온라인 테이블이나 친구 방에서 큰 판을 쳐 보세요!</p>', (b) => {
       b.querySelectorAll('[data-rp]').forEach((x) => { x.onclick = () => openReplay(x.dataset.rp); });
     });
   } else if (kind === 'invite') {
     const url = `${location.origin}/holdem?ref=${me.refCode}`;
-    openModal('친구 초대', `<div class="inv-box"><p>이 링크로 친구가 들어와 <b>첫 판</b>(연습 테이블 · 친구 방)을 치면<br><b>나와 친구 모두 ${fmt(me.referReward)}칩</b>!</p>
+    openModal('친구 초대', `<div class="inv-box"><p>이 링크로 친구가 들어와 <b>첫 판</b>(온라인 테이블 · 친구 방)을 치면<br><b>나와 친구 모두 ${fmt(me.referReward)}칩</b>!</p>
       <div class="inv-code">${esc(me.refCode)}</div><p class="muted small">지금까지 초대한 친구 <b>${me.refCount}명</b> (최대 20명까지 보상)</p>
       <button class="btn btn-gold btn-lg" id="inv-share">초대 링크 보내기</button></div>`, (b) => {
       b.querySelector('#inv-share').onclick = () => shareLink(url, '찬덤 홀덤', `찬덤 홀덤에서 같이 홀덤 치자! 이 링크로 들어오면 둘 다 ${fmt(me.referReward)}칩 🎁`);
@@ -1641,15 +1646,17 @@ function hlRankHTML(r) {
 function hlRankAll(r) {
   const dist = r.dist.filter((d) => d.count).map((d) => `<span class="tier-badge sm" style="--tc:${d.color}"><i></i>${esc(d.name)} ${d.count}</span>`).join('');
   return `${dist ? `<div class="hl-dist">${dist}</div>` : ''}
-    ${r.top.length ? `<ol class="hl-rank">${r.top.slice(0, 15).map((x) => `<li><span class="hr-n">${x.rank}</span><b>${esc(x.name)}</b>${tierBadge(x.tier, 'sm')}<small>${x.score}점 · 승률 ${x.winRate}% · ${fmt(x.hands)}판</small></li>`).join('')}</ol>` : `<p class="muted small">아직 배치를 마친 사람이 없어요. 연습 테이블·친구 방에서 ${30}판이면 첫 티어가 나와요!</p>`}`;
+    ${r.top.length ? `<ol class="hl-rank">${r.top.slice(0, 15).map((x) => `<li><span class="hr-n">${x.rank}</span><b>${esc(x.name)}</b>${tierBadge(x.tier, 'sm')}<small>${x.score}점 · 승률 ${x.winRate}% · ${fmt(x.hands)}판</small></li>`).join('')}</ol>` : `<p class="muted small">아직 배치를 마친 사람이 없어요. 온라인 테이블·친구 방에서 ${30}판이면 첫 티어가 나와요!</p>`}`;
 }
 async function enterTable(t, me) {
+  const on = canOnline(t);
   const max = Math.min(t.buy[1], me.wallet);
   if (me.wallet < t.buy[0]) { toast(me.canRefill ? '칩이 모자라요 · 충전을 눌러 기본금을 채워 주세요' : `칩이 모자라요 · 이 테이블은 최소 ${fmt(t.buy[0])}`, 'error'); return; }
   const def = Math.max(t.buy[0], Math.min(max, Math.round((t.buy[0] * 2) / t.bb) * t.bb));
   const needName = !S.user && !LS.get('chandem:name', '');
   openModal(`${t.name} 입장`, `<form class="form" id="buyin-form">
-    <p class="muted small">블라인드 ${fmt(t.sb)}/${fmt(t.bb)} · ${t.seats}인 테이블 · 상주 플레이어들이 저마다 다른 칩을 들고 있어요</p>
+    <p class="muted small">블라인드 ${fmt(t.sb)}/${fmt(t.bb)} · ${t.seats}인 테이블 · ${on ? `${t.people ? `지금 ${t.people}명이 앉아 있어요` : '먼저 앉아 있으면 친구가 바로 옆에 앉을 수 있어요'} · 빈자리는 AI가 채우고, 사람이 오면 비켜 줘요` : 'AI 상대로 쳐요'}</p>
+    ${t.coach ? '<p class="coach-intro">초보 코치가 이길 확률과 걸 만한 금액을 알려 줘요. 앉은 사람 모두에게 똑같이 보여요. 상대 패를 모르고 셈한 어림값이에요.</p>' : ''}
     ${needName ? '<label class="field"><span>닉네임 <small class="req">필수</small></span><input class="input" name="name" maxlength="11" required placeholder="닉네임을 입력해 주세요"></label>' : ''}
     <label class="field"><span>가져갈 칩 <b id="bi-val">${fmt(def)}</b> <small class="muted">(지갑 ${fmt(me.wallet)})</small></span>
       <input type="range" name="buy" min="${t.buy[0]}" max="${max}" step="${t.bb}" value="${def}"></label>
@@ -1665,7 +1672,7 @@ async function enterTable(t, me) {
       if (needName) LS.set('chandem:name', name);
       f.querySelector('button').disabled = true;
       const av = LS.get('chandem:avatar', 0);
-      const res = await emit('room:practice', { name, table: t.id, buyIn: Number(f.buy.value), guest: guestCred(), auth: S.auth, avatar: av === 'photo' ? 0 : av, photo: av === 'photo' ? LS.get('chandem:photo', '') : '' });
+      const res = await emit(on ? 'room:online' : 'room:practice', { name, table: t.id, buyIn: Number(f.buy.value), guest: guestCred(), auth: S.auth, avatar: av === 'photo' ? 0 : av, photo: av === 'photo' ? LS.get('chandem:photo', '') : '' });
       f.querySelector('button').disabled = false;
       if (!res.ok) return;
       closeModal();
@@ -1718,6 +1725,8 @@ async function loadHoldemLobby() {
   S.hl = r;
   if (meBox) meBox.innerHTML = hlMeHTML(r.me);
   if (tb) tb.innerHTML = hlTablesHTML(r.tables, r.me);
+  const qs = document.getElementById('hl-quick-sub'); const nOn = r.tables.reduce((n, t) => n + (canOnline(t) ? t.people : 0), 0);
+  if (qs) qs.textContent = !r.mayOnline ? 'AI 상대 · 내 칩으로 바로' : nOn ? `지금 ${nOn}명이 앉아 있어요` : '빈자리는 AI가 채워요 · 내 칩';
   const tw = document.getElementById('hl-twallet');
   if (tw) tw.innerHTML = `<span class="chip-icon"></span><b>${fmt(r.me.wallet)}</b><small>내 칩</small>${r.me.canRefill ? `<button class="btn btn-sm btn-gold" id="hl-refill2" type="button">충전 ${r.me.refillsLeft}/3</button>` : ''}`;
   if (rb) rb.innerHTML = hlRankHTML(rk);
@@ -1855,7 +1864,7 @@ function hlMode() { return LS.get('chandem:hlMode', 'fr') === 'ai' ? 'ai' : 'fr'
 function hlModeSwHTML() {
   const m = hlMode();
   const b = (k, ic, t, sub) => `<button type="button" role="tab" data-mode="${k}" class="${m === k ? 'on' : ''}" aria-selected="${m === k}">${IC(ic)}<span><b>${t}</b><small>${sub}</small></span></button>`;
-  return `<div class="hl-mode" role="tablist" aria-label="친구랑 · 혼자 연습">${b('fr', 'friends', '친구랑', '방 만들기 · 친구 부르기')}${b('ai', 'cards', '혼자 연습', 'AI 상대 · 내 칩')}</div>`;
+  return `<div class="hl-mode" role="tablist" aria-label="친구랑 · 온라인">${b('fr', 'friends', '친구랑', '방 만들기 · 친구 부르기')}${b('ai', 'cards', '온라인', '바로 앉기 · 내 칩')}</div>`;
 }
 function renderHoldemLobby() {
   // 탭 4개 (홈 · 테이블 · 순위 · 내 정보) + 위쪽 「친구랑 | 혼자 연습」 스위치 (12/09 밤) — 갈래마다 보이는 칸이 다르다 (data-only="fr" · "ai")
@@ -1880,15 +1889,15 @@ function renderHoldemLobby() {
           <button class="hf-btn hf-solo" data-records="friends" type="button"><span>${IC('medal')}</span><b>지난 게임</b><small>칩 결과표 · 순위</small></button>
         </div>
       </div>
-      <div id="hl-cos"></div>
-      <div id="hl-chip-home" class="chip-today" data-only="fr"></div>
       <div class="hl-play" data-only="ai">
-        <button class="hl-quick" id="hl-quick" type="button"><span>${IC('cards')}</span><b>바로 한 판</b><small>AI 상대 · 내 칩 · 알맞은 테이블로 바로</small></button>
+        <button class="hl-quick" id="hl-quick" type="button"><span>${IC('cards')}</span><b>바로 한 판</b><small id="hl-quick-sub">사람 있는 테이블부터 · 내 칩</small></button>
         <div class="hl-play2">
           <button class="hf-btn hf-code" data-go-tab="tables" type="button"><span>${IC('chip')}</span><b>테이블 고르기</b><small>판돈 · 인원 골라서</small></button>
           <button class="hf-btn hf-solo" data-practice type="button"><span>${IC('medal')}</span><b>토너먼트 연습</b><small>혼자 · AI 상대</small></button>
         </div>
       </div>
+      <div id="hl-cos"></div>
+      <div id="hl-chip-home" class="chip-today" data-only="fr"></div>
       <div id="hl-xshop"></div>
       <div class="live-rooms hf-live" id="live-rooms" data-only="fr"><div class="hf-live-head"><b>지금 열린 친구 방</b><i class="live-dot"></i></div><div class="lr-list"><p class="muted small">불러오는 중…</p></div></div>
       <div id="hl-won-home" class="hl-won-home" data-mini data-only="fr"></div>
@@ -1901,19 +1910,19 @@ function renderHoldemLobby() {
         <button class="hl-ico" data-hl="replays" type="button">${IC('clapper')}명장면</button>
         <button class="hl-ico" data-hl="invite" type="button">${IC('handshake')}초대</button>
       </div>
-      <section class="panel hl-podium-box" data-only="ai" data-go-tab="rank"><div class="pd-head"><b>${IC('trophy', 'ic-in')}티어 순위</b><small id="pd-sub">혼자 연습 실력 점수</small><span class="pd-more">전체 ›</span></div><div id="hl-podium"><p class="muted small">불러오는 중…</p></div></section>
+      <section class="panel hl-podium-box" data-only="ai" data-go-tab="rank"><div class="pd-head"><b>${IC('trophy', 'ic-in')}티어 순위</b><small id="pd-sub">온라인 실력 점수</small><span class="pd-more">전체 ›</span></div><div id="hl-podium"><p class="muted small">불러오는 중…</p></div></section>
       <p class="hl-tip1">${IC('bulb', 'ic-in')}<span>${esc(todayTip())}</span></p>
     </div>
     <div class="hl-pane ${tab === 'tables' ? 'on' : ''}" data-pane="tables">
-      <section class="panel"><div class="sec-head"><h2 class="sec-title">혼자 연습 테이블</h2></div><div class="hl-wallet hl-twallet" id="hl-twallet"><span class="chip-icon"></span><b>-</b><small>내 칩</small></div><p class="muted small hl-tsub">귀여운 상주 플레이어(AI)들과 · 내 칩으로</p><div class="hl-tables" id="hl-tables"><p class="muted small">불러오는 중…</p></div></section>
-      <section class="panel"><div class="sec-head"><h2 class="sec-title">상주 플레이어</h2><small class="muted">옆으로 밀어 보기</small></div>${residentsHTML()}</section>
+      <section class="panel"><div class="sec-head"><h2 class="sec-title">테이블</h2></div><div class="hl-wallet hl-twallet" id="hl-twallet"><span class="chip-icon"></span><b>-</b><small>내 칩</small></div><p class="muted small hl-tsub">내 칩으로 쳐요 · 빈자리는 AI가 채워요</p><div class="hl-tables" id="hl-tables"><p class="muted small">불러오는 중…</p></div></section>
+      <section class="panel"><div class="sec-head"><h2 class="sec-title">빈자리를 채우는 AI</h2><small class="muted">옆으로 밀어 보기</small></div>${residentsHTML()}</section>
       <button class="btn btn-outline hl-wide" data-practice type="button">${IC('medal', 'ic-in')}토너먼트 연습 (혼자)</button>
     </div>
     <div class="hl-pane ${tab === 'rank' ? 'on' : ''}" data-pane="rank">
       ${hlModeSwHTML()}
       <section class="panel hl-rank-top hl-fr-top" data-only="fr"><div class="sec-head"><h2 class="sec-title">${IC('handshake', 'ic-in')}친구 순위</h2><small class="muted">방 만들기 · 승률</small></div><div id="hl-fr-box"><p class="muted small">불러오는 중…</p></div></section>
-      <section class="panel hl-rank-top" data-only="ai"><div class="sec-head"><h2 class="sec-title">${IC('trophy', 'ic-in')}티어 순위</h2><small class="muted">혼자 연습 테이블 실력 점수</small></div><div id="hl-myrank"></div><div id="hl-rank-box" class="hl-rank-box open"><p class="muted small">불러오는 중…</p></div></section>
-      <p class="muted tiny hl-mode-note" data-only="fr">티어 · 시즌 순위는 위 「혼자 연습」을 누르면 보여요 (친구 방 판은 안 들어가요)</p>
+      <section class="panel hl-rank-top" data-only="ai"><div class="sec-head"><h2 class="sec-title">${IC('trophy', 'ic-in')}티어 순위</h2><small class="muted">온라인 테이블 실력 점수</small></div><div id="hl-myrank"></div><div id="hl-rank-box" class="hl-rank-box open"><p class="muted small">불러오는 중…</p></div></section>
+      <p class="muted tiny hl-mode-note" data-only="fr">티어 · 시즌 순위는 위 「온라인」을 누르면 보여요 (친구 방 판은 안 들어가요)</p>
       <p class="muted tiny hl-mode-note" data-only="ai">친구들과 한 게임의 순위 · 승률은 위 「친구랑」을 누르면 보여요</p>
     </div>
     <div class="hl-pane ${tab === 'me' ? 'on' : ''}" data-pane="me">
@@ -1992,7 +2001,10 @@ function renderHoldemLobby() {
     const r = S.hl;
     if (!r || !r.ok) return;
     const me = r.me;
-    const ok = r.tables.filter((t) => t.seats > 2 && t.buy[0] <= me.wallet * 0.5).sort((a, b) => b.bb - a.bb)[0] || r.tables.find((t) => t.buy[0] <= me.wallet);
+    // 사람이 앉아 있는 온라인 테이블부터
+    const live = r.tables.filter((t) => canOnline(t) && t.people && t.buy[0] <= me.wallet).sort((a, b) => b.people - a.people)[0];
+    if (live) { enterTable(live, me); return; }
+    const ok = r.tables.filter((t) => canOnline(t) && t.buy[0] <= me.wallet * 0.5).sort((a, b) => b.bb - a.bb)[0] || r.tables.filter((t) => t.seats > 2 && t.buy[0] <= me.wallet * 0.5).sort((a, b) => b.bb - a.bb)[0] || r.tables.find((t) => t.buy[0] <= me.wallet);
     if (!ok) { toast(me.canRefill ? '칩이 모자라요 · 내 정보에서 충전을 눌러 주세요' : '오늘 충전을 다 썼어요 · 친구 방에서 놀아 보세요', 'error'); return; }
     enterTable(ok, me);
   };
@@ -2085,7 +2097,7 @@ function openHoldemTutorial(i = 0) {
       <li>풀하우스 <small>트리플 + 페어</small></li><li>플러시 <small>같은 무늬 5장</small></li><li>스트레이트 <small>연속 숫자 5장</small></li><li>트리플 <small>같은 숫자 3장</small></li>
       <li>투 페어</li><li>원 페어</li><li>하이 카드 <small>아무것도 없을 때 가장 높은 카드</small></li></ol>
       <p class="muted small">게임 중에도 메뉴 → <b>족보표</b>에서 볼 수 있어요.</p>`],
-    ['들어갈까? 접을까?', `<p><b>혼자 연습</b>이나 <b>연습 테이블</b>에선 내 차례마다 <b>이길 확률</b>과 <b>추천</b>이 떠요.</p>
+    ['들어갈까? 접을까?', `<p><b>초보 테이블</b>이나 <b>혼자 연습</b>에선 내 차례마다 <b>이길 확률</b>과 <b>추천</b>이 떠요.</p>
       <div class="tut-odds"><div class="act2-odds t-good"><span class="odds-pct">이길 확률 <b>약 64%</b></span><span class="odds-tip">좋아요 · 콜해요</span></div>
         <div class="act2-odds t-meh"><span class="odds-pct">이길 확률 <b>약 41%</b></span><span class="odds-tip">애매해요 · 싸니까 콜해 봐요</span></div>
         <div class="act2-odds t-bad"><span class="odds-pct">이길 확률 <b>약 18%</b></span><span class="odds-tip">약해요 · 폴드해요</span></div></div>
@@ -2093,7 +2105,7 @@ function openHoldemTutorial(i = 0) {
         <li>상대가 많을수록 확률은 낮게 나와요. <b>숫자보다 색과 추천</b>을 먼저 보세요</li>
         <li>콜에 드는 돈이 클수록 더 센 패에만 초록이 떠요</li></ul>
       <p class="muted small"><b>친구랑</b> 칠 땐 안 떠요. 익숙해지면 메뉴 → <b>확률 끄기</b>나 <b>설정</b>에서 끄고 혼자 판단해 보세요.</p>`],
-    ['이제 한 판 해 봐요!', `<p>맨 위 스위치로 <b>「친구랑」</b>(방 만들기 · 친구들과)과 <b>「혼자 연습」</b>(AI 상대 · 내 칩)을 바꿔요. 순위 · 돈 · 실력 분석도 따로 보여요.</p><p><b>「혼자 연습」 → 바로 한 판</b>을 누르면 귀여운 상주 플레이어들과 바로 연습할 수 있어요. 잃어도 칩은 매일 충전돼요.</p>
+    ['이제 한 판 해 봐요!', `<p>맨 위 스위치로 <b>「친구랑」</b>(방 만들기 · 친구들과)과 <b>「온라인」</b>(바로 앉기 · 내 칩)을 바꿔요. 순위 · 돈 · 실력 분석도 따로 보여요.</p><p><b>「온라인」 → 바로 한 판</b>을 누르면 귀여운 상주 플레이어들과 바로 연습할 수 있어요. 잃어도 칩은 매일 충전돼요.</p>
       <ul class="tut-list"><li>처음엔 <b>좋은 패만</b> 들어가 보세요 (A·K·Q 같은 높은 카드, 페어)</li><li>모르는 말은 내 정보 → <b>홀덤 용어집</b></li><li>이 설명은 내 정보 → <b>처음이에요</b>에서 다시 볼 수 있어요</li></ul>`],
   ];
   const [t, body] = steps[i];
@@ -2134,7 +2146,7 @@ function hlPodiumHTML(rk, me) {
   const ss = rk.season && rk.season.top && rk.season.top.length ? rk.season : null;
   const list = ss ? ss.top : rk.top || [];
   const mine = me && me.rank ? `<p class="pd-me">내 순위 <b>${fmt(me.rank.rank)}위</b>${me.score ? ` · ${me.score}점` : ''}</p>` : me && me.placement ? `<p class="pd-me">나는 <b>${me.placement}판</b> 더 치면 순위에 올라요</p>` : '';
-  if (!list.length) return `<div class="pd-empty"><b>아직 순위에 오른 사람이 없어요</b><small>혼자 연습 30판이면 첫 순위! 1등 자리가 비어 있어요</small></div>${mine}`;
+  if (!list.length) return `<div class="pd-empty"><b>아직 순위에 오른 사람이 없어요</b><small>온라인 30판이면 첫 순위! 1등 자리가 비어 있어요</small></div>${mine}`;
   const slot = (x, n) => (x ? `<div class="pd pd${n}">${n === 1 ? `<span class="pd-crown">${IC('crown')}</span><i class="pd-spark s1"></i><i class="pd-spark s2"></i><i class="pd-spark s3"></i>` : ''}<span class="pd-name"><i class="pd-medal">${n}</i><b>${esc(x.name)}</b></span>${tierBadge(x.tier, 'sm')}<small>${x.score}점 · 승률 ${x.winRate}%</small><span class="pd-step">${n}</span></div>` : `<div class="pd pd${n} pd-none"><span class="pd-name"><i class="pd-medal">${n}</i><b>비어 있음</b></span><span class="pd-step">${n}</span></div>`);
   const rest = list.slice(3, 5).map((x) => `<span><i>${x.rank}</i>${esc(x.name)} <small>${x.score}점</small></span>`).join('');
   return `<div class="pd-row">${slot(list[1], 2)}${slot(list[0], 1)}${slot(list[2], 3)}</div>${rest ? `<p class="pd-rest">${rest}</p>` : ''}${mine}`;
@@ -2764,9 +2776,9 @@ async function loadMyRooms(id, game) {
   const el = document.getElementById(id);
   if (!el) return;
   if (!list.length) { el.innerHTML = ''; return; }
-  const what = (r) => [GAME_INFO[r.game] ? GAME_INFO[r.game].name : '', r.tournament ? '토너먼트' : r.practice ? '연습' : '친구 방', r.phase === 'playing' ? '게임 중' : '대기 중'].filter(Boolean).join(' · ');
+  const what = (r) => [GAME_INFO[r.game] ? GAME_INFO[r.game].name : '', r.tournament ? '토너먼트' : r.online ? '온라인' : r.practice ? '연습' : '친구 방', r.phase === 'playing' ? '게임 중' : '대기 중'].filter(Boolean).join(' · ');
   el.innerHTML = `<section class="panel my-rooms"><h2 class="sec-title hub-sec">🎮 하던 방 이어서 하기</h2>
-    ${list.map((r) => `<button type="button" class="my-room" data-my-room="${esc(r.code)}"><span class="mr-txt"><b>${esc(r.code)} 방</b><small>${esc(what(r))}${r.role === 'player' && r.stack ? ` · 내 칩 ${fmt(r.stack)}` : r.role === 'player' ? '' : ' · 관전'}${r.hostName ? ` · 방장 ${esc(r.hostName)}` : ''}</small></span><span class="btn btn-sm btn-gold">이어서 하기</span></button>`).join('')}
+    ${list.map((r) => `<button type="button" class="my-room" data-my-room="${esc(r.code)}"><span class="mr-txt"><b>${r.online ? esc(r.online) : `${esc(r.code)} 방`}</b><small>${esc(what(r))}${r.role === 'player' && r.stack ? ` · 내 칩 ${fmt(r.stack)}` : r.role === 'player' ? '' : ' · 관전'}${r.hostName ? ` · 방장 ${esc(r.hostName)}` : ''}</small></span><span class="btn btn-sm btn-gold">이어서 하기</span></button>`).join('')}
     <small class="muted">같은 아이디로 다른 기기(PC·폰)에서 들어가 있던 방이에요 · 누르면 그 자리·칩 그대로 이어져요</small></section>`;
   el.querySelectorAll('[data-my-room]').forEach((b) => {
     b.onclick = () => {
@@ -2903,16 +2915,16 @@ function fiSkillHTML(r, mode) {
   const sk = r.skill || null;
   const fr = mode === 'fr';
   const src = sk ? (fr ? sk.friend : sk.practice) : null;
-  const sw = sk ? `<div class="ana-sw" role="tablist">${[['fr', '친구 방'], ['ai', '혼자 연습']].map(([k, t]) => `<button type="button" role="tab" data-fi="${k}" class="${mode === k ? 'on' : ''}" aria-selected="${mode === k}">${t}</button>`).join('')}</div>` : '';
+  const sw = sk ? `<div class="ana-sw" role="tablist">${[['fr', '친구 방'], ['ai', '온라인']].map(([k, t]) => `<button type="button" role="tab" data-fi="${k}" class="${mode === k ? 'on' : ''}" aria-selected="${mode === k}">${t}</button>`).join('')}</div>` : '';
   let skill;
   if (r.member === false) skill = '<p class="muted small fi-none">로그인 안 하고 친 사람이라 실력 기록이 없어요.</p>';
-  else if (!sk) skill = `<p class="muted small fi-none">아직 실력 기록이 없어요. 로그인하고 친구 방이나 혼자 연습에서 치면 쌓여요.</p>`;
-  else if (!src) skill = `<p class="muted small fi-none">${fr ? '아직 친구 방에서 친 판이 없어요. 친구 방 실력은 12월 9일 밤부터, 로그인한 사람이 2명 이상 앉아서 친 판만 쌓여요.' : '아직 혼자 연습에서 친 판이 없어요.'}</p>`;
+  else if (!sk) skill = `<p class="muted small fi-none">아직 실력 기록이 없어요. 로그인하고 친구 방이나 온라인에서 치면 쌓여요.</p>`;
+  else if (!src) skill = `<p class="muted small fi-none">${fr ? '아직 친구 방에서 친 판이 없어요. 친구 방 실력은 12월 9일 밤부터, 로그인한 사람이 2명 이상 앉아서 친 판만 쌓여요.' : '아직 온라인에서 친 판이 없어요.'}</p>`;
   else {
     const pr = fr ? null : sk.practice;
     const where = fr ? '친구 방(\'방 만들기\')에서 사람끼리 친 판으로 계산해요. 판이 적을 땐 점수를 가운데(35점) 쪽으로 당겨요 · 판이 쌓일수록 차이가 커져요.'
-      : pr.rank ? `혼자 연습 순위 <b>${fmt(pr.rank.rank)}위</b> (${fmt(pr.rank.of)}명 중)`
-        : pr.placement ? `<b>${pr.placement}판</b> 더 치면 티어가 정해져요.` : '혼자 연습 테이블에서 친 판으로 계산해요.';
+      : pr.rank ? `온라인 순위 <b>${fmt(pr.rank.rank)}위</b> (${fmt(pr.rank.of)}명 중)`
+        : pr.placement ? `<b>${pr.placement}판</b> 더 치면 티어가 정해져요.` : '온라인 테이블에서 친 판으로 계산해요.';
     skill = `<div class="ana-head">${fr ? `<span class="ana-style ana-fr">${IC('handshake', 'ic-in')}친구 방 실력</span>` : tierBadge(pr.tier)}<b>${src.score}점</b>${src.style ? `<span class="ana-style">${esc(src.style)}</span>` : ''}</div>
     <p class="muted small">${where}</p>
     ${anaBarsHTML(src.parts)}
@@ -2975,7 +2987,7 @@ async function loadFriendRank() {
   if (d && d.ok) { S.hlFr = d; S.hlFrKey = key; } else if (frCache()) return; // 잠깐 못 불러오면 지난 것 그대로
   renderFriendBits(d);
 }
-const REC_FR_NOTE = '<p class="muted small">\'방 만들기\'로 친구들과 한 게임만 셈해요 (정기전·연습 테이블·AI 연습은 빼요). 순위는 우승 · 딴 채로 끝낸 게임이 많은 순이에요. 승률은 두 가지예요 — <b>게임 승률</b>: 일반 게임을 딴 채로 끝낸 비율 (승 = 딴 채로 끝냄 · 패 = 잃은 채로 끝냄 · 무 = 본전) · <b>판 승률</b>: 일반 게임에서 친 판 중 이긴 판의 비율 (판을 나눠 가진 것도 이긴 판). 내가 같이 했거나 내가 만든 방의 게임만 보여요. <b>지금 하는 게임은 끝나야</b>(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 들어가요.</p>';
+const REC_FR_NOTE = '<p class="muted small">\'방 만들기\'로 친구들과 한 게임만 셈해요 (정기전·온라인·AI 연습은 빼요). 순위는 우승 · 딴 채로 끝낸 게임이 많은 순이에요. 승률은 두 가지예요 — <b>게임 승률</b>: 일반 게임을 딴 채로 끝낸 비율 (승 = 딴 채로 끝냄 · 패 = 잃은 채로 끝냄 · 무 = 본전) · <b>판 승률</b>: 일반 게임에서 친 판 중 이긴 판의 비율 (판을 나눠 가진 것도 이긴 판). 내가 같이 했거나 내가 만든 방의 게임만 보여요. <b>지금 하는 게임은 끝나야</b>(게임 끝내기 · 정한 시간·판 수가 다 됨 · 모두 나감) 들어가요.</p>';
 /** 내 친구 기록 요약 카드 (게임 승률 · 판 승률 · 순위 · 토너먼트) — 기록 창 · 홀덤 내 정보(「친구랑」)가 같이 씀 */
 function frMeBoxHTML(rk) {
   const me = rk.find((r) => r.me);
@@ -3098,7 +3110,7 @@ function recTourneyHTML(d) {
     ${d.count || recent ? `<h3 class="wh-h">누적 순위표 <small class="muted">${d.count}번 한 토너먼트 합계</small></h3>
     <div class="th-scroll"><table class="th-table"><thead><tr><th>#</th><th>이름</th><th>참가</th><th>우승</th><th>우승률</th><th>1~3위</th><th>리바인</th><th>평균 순위</th></tr></thead><tbody>${board}</tbody></table></div>
     <h3 class="wh-h">지난 토너먼트 <small class="muted">눌러서 펼치기</small></h3>${recent}` : '<p class="muted">아직 기록이 없어요. 친구들과 \'방 만들기\'로 토너먼트를 하면 끝날 때마다 여기에 쌓여요.</p>'}
-    <p class="muted small">'방 만들기'로 만든 토너먼트만 기록해요 (정기전·연습 테이블·AI 연습은 빼요). 내가 참가했거나 내가 만든 방의 토너먼트만 보여요. 로그인 안 한 사람은 닉네임으로 따로 셈해요.</p>
+    <p class="muted small">'방 만들기'로 만든 토너먼트만 기록해요 (정기전·온라인·AI 연습은 빼요). 내가 참가했거나 내가 만든 방의 토너먼트만 보여요. 로그인 안 한 사람은 닉네임으로 따로 셈해요.</p>
   </div>`;
 }
 const BLIND_BACK = '자리에 앉았어요 · 판 도중 다시 앉아서 첫 판에 빅 블라인드만큼 내요';
@@ -3833,7 +3845,7 @@ function logoHTML(small = false) {
 
 const GAME_INFO = {
   langbang: { name: '랑방 대전', icon: '', sub: '스테이지 디펜스 · 30스테이지 · 랭킹', tag: '우리 모임에 쳐들어오는 진상들을 때려잡자', href: '/langbang/', best: true },
-  holdem: { name: '찬덤 홀덤', icon: '♠', sub: '노리밋 홀덤 · 연습 테이블 · 실력 티어', tag: '카드 2장 + 바닥 5장, 최고의 5장으로 승부' },
+  holdem: { name: '찬덤 홀덤', icon: '♠', sub: '노리밋 홀덤 · 온라인 테이블 · 실력 티어', tag: '카드 2장 + 바닥 5장, 최고의 5장으로 승부' },
   seotda: { name: '섯다', icon: '', sub: '화투 두 장 · 광땡 · 땡잡이', tag: '두 장의 화투로 끗발 대결, 기세로 밀어붙여라' },
   omok: { name: '오목', icon: '', sub: '1:1 대국 · AI · 티어', tag: '다섯 알을 먼저 잇는 사람이 승리' },
   // 강성구 키우기: 따로 있는 사이트(Vercel)로 이동 · 같은 탭 (뒤로 가기로 게임월드에 돌아옴)
@@ -3927,7 +3939,7 @@ async function launchGame(g) {
 function roomItemHTML(r) {
   const info = GAME_INFO[r.game] || GAME_INFO.holdem;
   const full = r.players >= r.maxPlayers;
-  const status = r.practice ? '연습 테이블 · 상주 플레이어와' : r.phase === 'playing' ? (r.tournament ? '토너먼트 중' : `게임 중${r.handNo ? ` · ${r.handNo}판째` : ''}`) : '대기 중';
+  const status = r.practice ? 'AI 상대' : r.phase === 'playing' ? (r.tournament ? '토너먼트 중' : `게임 중${r.handNo ? ` · ${r.handNo}판째` : ''}`) : '대기 중';
   const sub = r.game === 'seotda' ? ` · ${r.cards === 3 ? '세 장' : '두 장'}` : '';
   const canJoin = !r.practice && !full && !(r.tournament && r.phase === 'playing');
   return `<div class="lr-item">
@@ -5014,7 +5026,7 @@ function openExitMenu() {
   const me = st.me;
   const g = gameOf(st);
   const inHand = st.hand && !st.hand.finished && st.players.some((p) => p.id === me?.id && ['inhand', 'allin'].includes(p.status));
-  const canWatch = me && me.role === 'player' && !st.room.practice;
+  const canWatch = me && me.role === 'player' && !st.room.practice && !st.room.online;
   // 토너먼트 중(칩이 남은 사람): 관전 대신 '자리 비우기'(칩 그대로) · 나가면 기권
   const inTourney = !!(st.room.tournament && st.room.tournament.running && me && me.role === 'player' && (me.stack || 0) > 0);
   const reserved = exitReserved(st);
@@ -5088,7 +5100,7 @@ function openSoundModal() {
       </section>
       <section class="set-group"><h3>게임 화면</h3>
       ${IS_PC ? '' : `<label class="switch"><input type="checkbox" id="snd-plock" ${S.portLock ? 'checked' : ''}><span>화면 세로로 고정 <small class="muted">(${IS_IOS ? '아이폰은 폰 설정에서 · 켜면 하는 법' : '기울여도 안 돌아요 · 전체 화면'})</small></span></label>`}
-      <label class="switch"><input type="checkbox" id="snd-odds" ${S.oddsOff ? '' : 'checked'}><span>이길 확률 · 추천 보기 <small class="muted">(AI하고만 치는 연습 방 · 친구랑 칠 땐 안 떠요)</small></span></label>
+      <label class="switch"><input type="checkbox" id="snd-odds" ${S.oddsOff ? '' : 'checked'}><span>이길 확률 · 추천 보기 <small class="muted">(초보 테이블 · AI하고만 치는 연습 · 친구 방에선 안 떠요)</small></span></label>
       <label class="switch"><input type="checkbox" id="snd-bb" ${S.bbView ? 'checked' : ''}><span>칩 숫자를 BB로 보기 <small class="muted">(홀덤 · 빅블라인드 몇 배)</small></span></label>
       <label class="switch"><input type="checkbox" id="snd-emote" ${S.emoteOff ? '' : 'checked'}><span>다른 사람 표정 보기 <small class="muted">(그림·소리)</small></span></label>
       ${sound.isWinter() ? `<label class="switch"><input type="checkbox" id="snd-xmas" ${LS.get('chandem:xmasOff', false) ? '' : 'checked'}><span>${sound.isXmas() ? '크리스마스 장식 <small class="muted">(눈 · 전구)</small>' : '겨울 장식 <small class="muted">(눈 · 고드름)</small>'}</span></label>` : ''}
@@ -5330,7 +5342,7 @@ function renderTop(st) {
   if (holdem) {
     const tn = st.room.tournament;
     const mid = tn && tn.running ? `<b>레벨 ${tn.level} · ${fmt(tn.sb)}/${fmt(tn.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}</b><small>${tn.paused ? '❚❚ 멈춤' : `다음 <i data-level-at="${tn.nextAt}">-</i>`}</small>`
-      : `<b>${st.room.practiceTable ? esc(st.room.practiceTable) + ' · ' : ''}${fmt(st.room.settings.sb)}/${fmt(st.room.settings.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}${st.room.settings.bounty27 ? ' · 27 바운티' : ''}</b><small>${st.room.finalLeft ? `<i class="tb-final">${finalText(st)}</i>` : st.room.endsAt ? `⏰ 정산까지 <i data-level-at="${st.room.endsAt}">-</i>` : `${st.room.practiceTable ? '연습 테이블' : `방 ${esc(st.room.code)}`}${st.room.handNo ? ` · ${st.room.handNo}번째 판` : ''}`}</small>`;
+      : `<b>${st.room.practiceTable ? esc(st.room.practiceTable) + ' · ' : ''}${fmt(st.room.settings.sb)}/${fmt(st.room.settings.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}${st.room.settings.bounty27 ? ' · 27 바운티' : ''}</b><small>${st.room.finalLeft ? `<i class="tb-final">${finalText(st)}</i>` : st.room.endsAt ? `⏰ 정산까지 <i data-level-at="${st.room.endsAt}">-</i>` : `${st.room.practiceTable ? (st.room.online ? '온라인' : 'AI 상대') : `방 ${esc(st.room.code)}`}${st.room.handNo ? ` · ${st.room.handNo}번째 판` : ''}`}</small>`;
     // 관전 중인 사람: 위 줄에 '관전 N명' (누르면 이름 목록)
     const specs = st.players.filter((p) => p.role === 'spectator' && !p.leaving && !p.isBot && p.connected); // 연결 끊긴 사람은 빼고 (다시 들어오면 바로 보임)
     const specBtn = specs.length ? `<button type="button" class="tb-spec" id="tb-spec">관전 ${specs.length}명 · ${esc(specs.slice(0, 2).map((p) => p.name).join(', '))}${specs.length > 2 ? ' 외' : ''}</button>` : '';
@@ -5366,7 +5378,7 @@ function renderTop(st) {
     <div class="g-info"><span class="mono">${esc(st.room.code)}</span><span>${st.room.finalLeft ? `<b class="tb-final">${finalText(st)}</b>` : st.room.handNo ? `${st.room.handNo}번째 판` : ''}</span></div>
     <div class="spacer"></div>
     ${finishBtnHTML(st, true)}
-    <button class="icon-btn share-icon" id="share-top" aria-label="초대 링크 공유">${P.hubIcon('link')}</button>
+    ${st.room.online ? '' : `<button class="icon-btn share-icon" id="share-top" aria-label="초대 링크 공유">${P.hubIcon('link')}</button>`}
     <button class="btn btn-sm btn-ghost" id="chart-btn">족보표</button>
     <button class="icon-btn txt-btn" id="log-btn" aria-label="베팅 내역">기록</button>
     <button class="icon-btn txt-btn snd-btn" id="sound-btn" aria-label="설정">설정</button>
@@ -5905,6 +5917,7 @@ function myHandName(cards, h) {
 // 확률은 AI 하고만 칠 때만 — 연습 방이라도 나 말고 사람(친구)이 한 명이라도 자리에 앉아 있으면 안 띄운다
 //  (사장님 12/10 「친구들이랑 할 때는 확률 뜨면 안 돼」 · 연습 방도 초대 링크 · 방 코드로 들어올 수 있어서)
 function oddsRoom(st) {
+  if (st && st.room && st.room.online) return !!st.room.coach && !!st.me && Array.isArray(st.players); // 온라인 초보 테이블: 앉은 모두에게 똑같이 (12/29)
   if (!st || !st.room || !st.room.practice || !st.me || !Array.isArray(st.players)) return false;
   return !st.players.some((p) => p.id !== st.me.id && !p.isBot && !p.leaving && p.role === 'player');
 }
@@ -5917,7 +5930,7 @@ function oddsFor(st, la) {
   if (!nOpp) return null;
   const bb = (st.room.tournament && st.room.tournament.running ? st.room.tournament.bb : st.room.settings.bb) || 1;
   const toCall = la && !la.canCheck ? Math.min(la.toCall, la.callAmount || la.toCall) : 0;
-  try { return OD.advise({ hole: me.cards, board: h.board || [], nOpp, toCall, pot: h.totalPot || 0, bb, canRaise: !!(la && (la.canBet || la.canRaise)) }); } catch { return null; }
+  try { return OD.advise({ hole: me.cards, board: h.board || [], nOpp, toCall, pot: h.totalPot || 0, bb, canRaise: !!(la && (la.canBet || la.canRaise)), currentBet: h.currentBet || 0 }); } catch { return null; }
 }
 /** 자리에 붙는 꾸미기 표시: 산 카드 뒷면(내 것은 화면 전체 설정이 맡음) · 끼운 세트 */
 const seatLook = (p, isMe) => `${p.back && !isMe ? ` data-back="${esc(p.back)}"` : ''}${p.set ? ` data-set="${esc(p.set)}"` : ''}`;
@@ -6320,7 +6333,7 @@ function renderActions(st) {
     el.innerHTML = h && h.finished && !h.result
       ? `<div class="wait-line reveal-line">${h.reveal && h.reveal.allin ? '올인 승부! 카드를 한 장씩 공개하고 있어요' : '패를 공개하고 있어요'}</div>`
       : h && h.finished
-      ? `${finishedExtrasHTML(st)}<div class="wait-line"><span data-next>다음 판을 준비하고 있어요</span></div>`
+      ? `${coachReviewHTML(st)}${finishedExtrasHTML(st)}<div class="wait-line"><span data-next>다음 판을 준비하고 있어요</span></div>`
       : `<div class="wait-line">${st.room.waiting ? '참가자를 기다리는 중이에요' : '곧 카드를 나눠 드려요'}</div>`;
     el.querySelectorAll('[data-show]').forEach((b) => { b.onclick = async () => { const v = b.dataset.show; const r = await emit('game:show', { which: v === 'both' ? 'both' : Number(v) }); if (r.ok === false) return; if (st.me) { seatBubble(st.me.id, '패 공개!'); const mp = st.players.find((x) => x.id === st.me.id); if (mp && mp.cards) showcaseCards(st.me.id, v === 'both' ? mp.cards.filter((c) => !(st.me.shownOne || []).includes(mp.cards.indexOf(c))) : [mp.cards[Number(v)]], '모두에게 공개!', true); } toast(v === 'both' ? '내 패 두 장을 모두에게 보여줬어요' : '고른 한 장을 모두에게 보여줬어요', 'ok'); S.shownHand = st.hand && st.hand.no; }; });
     const rb = el.querySelector('#rabbit-btn');
@@ -6486,10 +6499,12 @@ function renderHoldemActions(el, st, la, o) {
     return [p.label, p.allin ? la.maxTo : nice(BS.potBetTo(p.f, { canBet: la.canBet, totalPot: h.totalPot, currentBet: h.currentBet, potAfterCall }))];
   }) : [];
   const od = oddsFor(st, la); // 연습 테이블: 이길 확률 + 들어갈지 말지
+  const coachTo = od && st.room.coach && od.amount && raiseMode && !onlyAllIn ? nice(od.amount) : 0; // 초보 코치: 걸 만한 금액 (올인이 되는 금액이면 안 띄움)
+  const coach = od && st.room.coach && od.why ? `<div class="coach-row"><span>${od.why}</span>${coachTo && coachTo < la.maxTo ? `<button type="button" class="coach-amt" data-coach="${coachTo}">${h.board && h.board.length && !h.currentBet ? `팟 ${amtOf(st, h.totalPot)} → ` : ''}<b>${amtOf(st, coachTo)}</b> 맞추기</button>` : ''}</div>` : '';
   el.innerHTML = `${awayNote}
     <div class="act2">
       <div class="act2-head"><span class="act2-turn">내 차례</span><span class="act2-left" data-deadline-text>-</span><div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div>${talk.miniHTML()}</div>
-      ${od ? `<div class="act2-odds t-${od.tone}"><span class="odds-pct">이길 확률 <b>약 ${od.pct}%</b></span><span class="odds-tip">${od.tip}</span></div>` : ''}
+      ${od ? `<div class="act2-odds t-${od.tone}"><span class="odds-pct">이길 확률 <b>약 ${od.pct}%</b></span><span class="odds-tip">${od.tip}</span>${coach}</div>` : ''}
       ${sizes.length ? `<div class="act2-sizes act2-sizes-lite" style="--n:${sizes.length}"><button class="sz sl-step" data-step="-1" aria-label="줄이기">−</button>${sizes.map(([t, v], i) => `<button class="sz ${t === '올인' ? 'sz-allin' : ''}" data-size="${v}" data-si="${i}" aria-keyshortcuts="${BS.BET_KEYS[i]}">${kb(BS.BET_KEYS[i])}${esc(t)}<small>${amtOf(st, v)}</small></button>`).join('')}<button class="sz sl-step" data-step="1" aria-label="늘리기">+</button></div>
       <div class="act2-slide"><span>${amtOf(st, la.minTo)}</span><input type="range" id="raise-range" min="${la.minTo}" max="${la.maxTo}" step="1" value="${S.raise.to}" aria-label="${raiseWord} 금액"><span>올인</span></div>` : ''}
       <div class="act2-row">
@@ -6516,6 +6531,8 @@ function renderHoldemActions(el, st, la, o) {
   upd();
   if (range) range.oninput = () => { const v = Number(range.value); S.raise.to = v >= la.maxTo ? la.maxTo : Math.max(la.minTo, nice(v)); S.raise.arm = false; upd(); };
   el.querySelectorAll('[data-size]').forEach((b) => { b.onclick = () => { S.raise.to = Number(b.dataset.size); S.raise.pick = Number(b.dataset.si); S.raise.arm = false; if (range) range.value = S.raise.to; upd(); sound.play('chip'); }; });
+  const cb = el.querySelector('[data-coach]');
+  if (cb) cb.onclick = () => { S.raise.to = Number(cb.dataset.coach); S.raise.pick = -1; S.raise.arm = false; if (range) range.value = S.raise.to; upd(); sound.play('chip'); };
   // + − : 금액이 클수록 한 번에 크게 (빅블라인드 ×1 → ×2 → ×5 → ×10) · 꾹 누르면 점점 빨라지며 계속
   const bb = Math.max(step, st.room.settings.bb);
   const inc = (v) => bb * (v < 10 * bb ? 1 : v < 40 * bb ? 2 : v < 100 * bb ? 5 : 10);
@@ -6632,7 +6649,23 @@ document.addEventListener('click', (e) => {
   if (t < g.until || early || raiseLate) { e.preventDefault(); e.stopPropagation(); }
 }, true);
 
+/** 초보 테이블: 판이 끝난 뒤 한마디에 쓸 내 결정 적어 두기 (이 화면에서만) */
+function noteCoach(action) {
+  const st = S.state; const h = st && st.hand; const la = h && h.legal;
+  if (!la || !st.room.coach) return;
+  const od = oddsFor(st, la);
+  if (!od) return;
+  if (!S.coachLog || S.coachLog.no !== h.no || S.coachLog.code !== st.room.code) S.coachLog = { no: h.no, code: st.room.code, list: [] };
+  S.coachLog.list.push({ act: action.type, tone: od.tone, pct: od.pct, need: od.need, canCheck: !!la.canCheck, canRaise: !!(la.canBet || la.canRaise), street: (h.board || []).length });
+}
+function coachReviewHTML(st) {
+  const l = S.coachLog;
+  if (S.oddsOff || !st.room.coach || !l || !st.hand || l.no !== st.hand.no || l.code !== st.room.code) return '';
+  const r = OD.review(l.list);
+  return r ? `<div class="coach-end ${r.good ? 'good' : ''}"><b>${r.good ? '잘한 점' : '고칠 점'}</b><span>${esc(r.text)}</span></div>` : '';
+}
 async function doAct(action) {
+  noteCoach(action);
   document.querySelectorAll('#g-actions button').forEach((b) => { b.disabled = true; });
   const r = await emit('game:act', action);
   if (!r.ok) { S.actionSig = ''; renderActions(S.state); }

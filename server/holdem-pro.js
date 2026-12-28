@@ -54,8 +54,8 @@ const FRIEND_EVAL = { prior: 40 };
 const CHECKIN = [1000, 1500, 2000, 2500, 3000, 4000, 10000];
 // 오늘의 미션: 날마다 3개 (날짜로 고름) · 연습 테이블 판으로 센다
 const MISSIONS = {
-  play10: { name: '연습 테이블 10판 치기', goal: 10, reward: 2000, f: (x) => 1 },
-  play25: { name: '연습 테이블 25판 치기', goal: 25, reward: 4000, f: (x) => 1 },
+  play10: { name: '온라인 테이블 10판 치기', goal: 10, reward: 2000, f: (x) => 1 },
+  play25: { name: '온라인 테이블 25판 치기', goal: 25, reward: 4000, f: (x) => 1 },
   win3: { name: '3판 이기기', goal: 3, reward: 2000, f: (x) => x.won },
   win8: { name: '8판 이기기', goal: 8, reward: 4000, f: (x) => x.won },
   sd2: { name: '끝까지 가서 2번 이기기', goal: 2, reward: 3000, f: (x) => x.sdWon },
@@ -68,10 +68,10 @@ const MISSIONS = {
 const MISSION_KEYS = Object.keys(MISSIONS);
 // 업적 (한 번만 · 칩 보상)
 const ACHIEVEMENTS = {
-  first_win: { name: '첫 승리', desc: '연습 테이블에서 처음 이기기', reward: 1000, icon: 'thumbs' },
-  hands100: { name: '100판 돌파', desc: '연습 테이블 100판', reward: 3000, icon: 'ribbon' },
-  hands500: { name: '500판 돌파', desc: '연습 테이블 500판', reward: 10000, icon: 'medal' },
-  hands1000: { name: '1000판의 사나이', desc: '연습 테이블 1000판', reward: 20000, icon: 'trophy' },
+  first_win: { name: '첫 승리', desc: '온라인 테이블에서 처음 이기기', reward: 1000, icon: 'thumbs' },
+  hands100: { name: '100판 돌파', desc: '온라인 테이블 100판', reward: 3000, icon: 'ribbon' },
+  hands500: { name: '500판 돌파', desc: '온라인 테이블 500판', reward: 10000, icon: 'medal' },
+  hands1000: { name: '1000판의 사나이', desc: '온라인 테이블 1000판', reward: 20000, icon: 'trophy' },
   streak5: { name: '5연승', desc: '다섯 판 연속 이기기', reward: 5000, icon: 'fire' },
   flush: { name: '플러시', desc: '플러시로 이기기', reward: 2000, icon: 'cards' },
   fullhouse: { name: '풀하우스', desc: '풀하우스로 이기기', reward: 3000, icon: 'house' },
@@ -804,7 +804,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     const r = hand.result;
     const shown = new Set([id, ...Object.keys(r.hands || {}).filter((x) => (meta.shown ? meta.shown(x) : true))]);
     data.replays[rid] = {
-      id: rid, at: now(), owner: p.name, table: meta.table || '연습 테이블', sb: hand.sb, bb: hand.bb,
+      id: rid, at: now(), owner: p.name, table: meta.table || '온라인 테이블', sb: hand.sb, bb: hand.bb,
       seats: hand.seats.map((s) => ({ id: s.id, name: (meta.names && meta.names[s.id]) || '?', avatar: (meta.avatars && meta.avatars[s.id]) || 1, start: s.startStack, hole: shown.has(s.id) ? s.hole : null, me: s.id === id })),
       dealer: hand.orderFromButton().slice(-1)[0],
       log: hand.log.filter((e) => ['blind', 'ante', 'fold', 'check', 'call', 'bet', 'raise', 'allin', 'street', 'return'].includes(e.type)).map((e) => ({ t: e.type, id: e.id, a: e.amount, to: e.to, b: e.board })),
@@ -860,7 +860,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   }
   function me(ident, name) { const r = profile(ident, name); return r ? summary(r.key, r.p) : null; }
 
-  return { mayOnline, noteFlow, pairBlocked, keyOf, ready, flush, sync, loadOk: () => loadOk, TABLES, BASE, REFILLS_PER_DAY, DAILY, me, refill, buyIn, rebuy, cashOut, recordHand, recordUserHand, merge, top, keyOf, profileOf: (k) => data.profiles[k], _data: () => data,
+  return { mayOnline, noteFlow, pairBlocked, ready, flush, sync, loadOk: () => loadOk, TABLES, BASE, REFILLS_PER_DAY, DAILY, me, refill, buyIn, rebuy, cashOut, recordHand, recordUserHand, merge, top, keyOf, profileOf: (k) => data.profiles[k], _data: () => data,
     checkin, claimMission, buy, charsOf, setOf, looksOf, seasonTop, replay, payPrize, codeOf, profile, skillOf };
 }
 

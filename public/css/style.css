@@ -3074,6 +3074,17 @@ body.in-room[data-theme="holdem"] .fx-chat { max-width: min(58vw, 150px); word-b
 .act2-odds .odds-pct { color: rgba(255, 240, 215, .88); font-weight: 700; }
 .act2-odds .odds-pct b { color: #fff; font-weight: 900; font-variant-numeric: tabular-nums; }
 .act2-odds .odds-tip { font-weight: 900; }
+.act2-odds .coach-row { flex: 1 0 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: rgba(255, 240, 215, .92); font-weight: 600; min-height: 30px; }
+.coach-row span { word-break: keep-all; min-width: 0; }
+.coach-amt { flex: none; min-height: 30px; padding: 3px 10px; border-radius: 9px; border: 1px solid rgba(255, 214, 110, .7); background: rgba(255, 209, 102, .16); color: #ffe6ad; font: inherit; font-weight: 700; white-space: nowrap; }
+.coach-amt b { color: #fff; font-weight: 900; }
+.coach-end { display: flex; align-items: baseline; gap: 8px; padding: 7px 11px; margin-bottom: 6px; border-radius: 10px; font-size: .82rem; line-height: 1.4; word-break: keep-all; color: #fff3d8; background: rgba(255, 209, 102, .14); border: 1px solid rgba(255, 209, 102, .45); }
+.coach-end b { flex: none; color: #ffd166; }
+.coach-end.good { background: rgba(76, 208, 125, .13); border-color: rgba(76, 208, 125, .5); }
+.coach-end.good b { color: #5fe08f; }
+.coach-intro { margin: 0; padding: 8px 11px; border-radius: 10px; font-size: .84rem; line-height: 1.45; word-break: keep-all; background: rgba(255, 209, 102, .12); border: 1px solid rgba(255, 209, 102, .35); }
+.ht-now.live { color: #5fe08f; font-weight: 800; }
+.hl-onnote { word-break: keep-all; }
 .act2-odds.t-good { color: #4cd07d; background: rgba(76, 208, 125, .13); border-color: rgba(76, 208, 125, .5); }
 .act2-odds.t-meh { color: #ffd166; background: rgba(255, 209, 102, .12); border-color: rgba(255, 209, 102, .45); }
 .act2-odds.t-bad { color: #ff7a6b; background: rgba(255, 122, 107, .12); border-color: rgba(255, 122, 107, .45); }
