@@ -142,6 +142,8 @@ const XMAS_SONGS = [
 // 3곡부터는 게임월드 첫 화면도 이 노래들로 바뀐다 (그전엔 첫 화면 원래 곡 · 홀덤에선 이 노래부터 시작)
 const OUR_SONGS = [
   ['bgm_holdem6', '오늘도 홀덤 환자들 · 우리 멤버 노래'],
+  ['bgm_holdem7', '나는야 방수'],
+  ['bgm_holdem8', '포커페이스'],
 ];
 const OUR_KEYS = OUR_SONGS.map((x) => x[0]);
 const OURS_MAIN = OUR_KEYS.length >= 3;
