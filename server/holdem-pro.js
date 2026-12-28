@@ -87,6 +87,7 @@ const ACHIEVEMENTS = {
   week7: { name: '7일 개근', desc: '7일 연속 출석', reward: 0, icon: 'calendar' },
 };
 // 꾸미기 상점: 카드 뒷면 · 테이블 색 (칩으로 사고 바로 적용)
+const TRIAL_MS = 60 * 60 * 1000; // 하루 한 번 무료 체험 시간
 const SHOP = [
   { id: 'back-red', kind: 'back', name: '클래식 레드', price: 0 },
   { id: 'back-navy', kind: 'back', name: '네이비 블루', price: 15000 },
@@ -467,7 +468,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   const refillsLeft = (p) => (p.refill.day === kstDay(now()) ? REFILLS_PER_DAY - p.refill.used : REFILLS_PER_DAY);
   function summary(k, p) {
     const ev = evaluate(p.st);
-    up(p);
+    up(p); lapse(p);
     const day = kstDay(now());
     rollMissions(p);
     const ci = p.checkin; const ciToday = ci.last === day;
@@ -483,7 +484,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
       season: { id: seasonId(), endsAt: seasonEnds(), score: sev.score, tier: sev.tier, hands: p.season.id === seasonId() ? p.season.st.hands : 0, rank: seasonRankOf(k) },
       titles: p.titles.slice(-5),
       // 운영자(찬) 계정은 꾸미기 전부 가진 것으로 보여 줌 (12/10) — 끼우면 칩이 안 나감 (buy)
-      items: p.master ? { ...p.items, owned: SHOP.map((x) => x.id), free: true, shop: SHOP } : { ...p.items, shop: SHOP },
+      items: p.master ? { ...p.items, owned: SHOP.map((x) => x.id), free: true, shop: SHOP } : { ...p.items, shop: SHOP, trial: trialItem(p) ? { id: p.trial.id, until: p.trial.until } : null, trialLeft: canTry(p) },
       refCode: codeOf(k), refCount: p.refCount, referReward: REFER_REWARD,
       replays: p.replays.slice(-12).reverse().map((id) => replaySummary(id)).filter(Boolean),
     };
@@ -692,16 +693,51 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     if (p.items.back === old) p.items.back = 'back-red';
     if (p.items.felt === old) p.items.felt = 'felt-red';
   }
+  // ── 하루 한 번 무료 체험 (12/29): 안 산 것 하나를 1시간 진짜처럼 (친구에게도 보임) · 끝나면 원래 꾸미기로 · 밤 12시에 다시 ──
+  /** 지금 체험 중인 물건 (이미 샀거나 시간이 지났으면 null) */
+  function trialItem(p) {
+    const t = p && p.trial;
+    if (!t || !t.id || now() >= t.until || !p.items || p.items.owned.includes(t.id)) return null;
+    return SHOP.find((x) => x.id === t.id) || null;
+  }
+  const canTry = (p) => !p.master && !(p.trial && p.trial.day === kstDay(now()));
+  /** 체험이 끝났으면 체험하던 칸만 전에 끼우던 것으로 되돌린다 */
+  function lapse(p) {
+    const t = p && p.trial;
+    if (!t || !t.id || trialItem(p)) return;
+    if (p.items && !p.items.owned.includes(t.id)) p.items = { ...p.items, ...worn(p) };
+    p.trial = { day: t.day };
+  }
+  /** 체험을 뺀 진짜 꾸미기 */
+  function worn(p) {
+    const t = p.trial || {}; const back = t.prev || {}; const pick = (k, d) => (t.id && p.items[k] === t.id ? back[k] || d : p.items[k]);
+    return { back: pick('back', 'back-red'), felt: pick('felt', 'felt-red'), set: pick('set', null) };
+  }
+  function tryOn(ident, itemId) {
+    const r = profile(ident); if (!r) throw new Error('다시 들어와 주세요');
+    const p = up(r.p); lapse(p);
+    const it = SHOP.find((x) => x.id === itemId);
+    if (!it) throw new Error('없는 물건이에요');
+    if (p.master || !it.price || p.items.owned.includes(it.id)) throw new Error('이미 쓸 수 있는 꾸미기예요');
+    const cur = trialItem(p);
+    if (cur && cur.id === it.id) { wear(p, it); save(); return { me: summary(r.key, p) }; } // 체험 중에 벗었다가 다시 끼우기
+    if (!canTry(p)) throw new Error('오늘 무료 체험은 이미 썼어요 · 밤 12시에 다시 생겨요');
+    if (it.season === 'xmas' && !xmasOpen(now())) throw new Error('크리스마스 꾸미기는 12월 25일까지만 있어요');
+    p.trial = { day: kstDay(now()), id: it.id, until: now() + TRIAL_MS, prev: { back: p.items.back, felt: p.items.felt, set: p.items.set || null } };
+    wear(p, it); save();
+    return { tried: it.name, me: summary(r.key, p) };
+  }
   /** 지금 끼운 풀세트의 캐릭터 번호 (없으면 0) — 방에서 일반 표정을 그 동물 그림으로 */
   function setOf(ident) {
     const p = data.profiles[keyOf(ident)];
+    if (p) lapse(p);
     const it = p && p.items && SHOP.find((x) => x.kind === 'set' && x.id === p.items.set);
-    return it && (p.master || p.items.owned.includes(it.id)) ? it.av : 0;
+    return it && (p.master || p.items.owned.includes(it.id) || trialItem(p) === it) ? it.av : 0;
   }
   function buy(ident, itemId) {
     const r = profile(ident); if (!r) throw new Error('다시 들어와 주세요');
-    const p = up(r.p); const it = SHOP.find((x) => x.id === itemId);
-    if (itemId === 'set-none') { wear(p, null); save(); return { me: summary(r.key, p) }; }
+    const p = up(r.p); lapse(p); const it = SHOP.find((x) => x.id === itemId);
+    if (itemId === 'set-none') { const t = trialItem(p); if (t && t.id === p.items.set) p.items = { ...p.items, ...worn(p) }; else wear(p, null); save(); return { me: summary(r.key, p) }; }
     if (!it) throw new Error('없는 물건이에요');
     // 운영자(찬) 계정은 꾸미기 전부 무료로 바로 끼움 (12/10) — 칩 안 나감
     if (p.items.owned.includes(it.id) || p.master) { wear(p, it); save(); return { me: summary(r.key, p) }; }
@@ -716,15 +752,23 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     const k = keyOf(ident); const p = k && data.profiles[k];
     if (freeAll(ident.user)) return SHOP.filter((x) => x.kind === 'char').map((x) => x.av);
     if (!p || !p.items) return [];
-    return SHOP.filter((x) => x.kind === 'char' && (p.master || p.items.owned.includes(x.id))).map((x) => x.av);
+    const t = trialItem(p); // 체험 중인 캐릭터 · 풀세트의 캐릭터도
+    return SHOP.filter((x) => x.kind === 'char' && (p.master || p.items.owned.includes(x.id) || (t && t.av === x.av))).map((x) => x.av);
   }
   /** 방에서 남에게도 보이는 꾸미기 — 정말 가진 것만 (12/29) */
   function looksOf(ident) {
     const k = keyOf(ident); const p = k && data.profiles[k];
-    const it = p && p.items; const has = (id) => !!it && (p.master || freeAll(ident.user) || it.owned.includes(id) || SHOP.some((x) => x.id === id && !x.price));
+    if (p && p.items) lapse(p);
+    const t = p && p.items && !freeAll(ident.user) && !p.master ? trialItem(p) : null;
+    const it = p && p.items; const has = (id) => !!it && ((t && t.id === id) || p.master || freeAll(ident.user) || it.owned.includes(id) || SHOP.some((x) => x.id === id && !x.price));
     const back = it && it.back && has(it.back) ? it.back : 'back-red';
     const set = it && it.set && has(it.set) ? it.set : null;
-    return { chars: charsOf(ident), emoSet: setOf(ident), back, set };
+    const look = { chars: charsOf(ident), emoSet: setOf(ident), back, set };
+    if (!t) return look;
+    // 체험 중: 끝나는 시각과 그 뒤 모습을 같이 줘서, 앱을 닫아 둬도 방이 스스로 되돌린다
+    const w = worn(p); const ws = SHOP.find((x) => x.id === w.set);
+    return { ...look, until: p.trial.until, trialAv: (t.av && !SHOP.some((x) => x.kind === 'char' && x.av === t.av && it.owned.includes(x.id)) && t.av) || 0,
+      after: { back: has(w.back) ? w.back : 'back-red', set: ws && has(ws.id) ? ws.id : null, emoSet: ws && has(ws.id) ? ws.av : 0 } };
   }
   // ── 온라인 테이블 (12/29) ──
   /** 앉을 수 있는 사람: 로그인 + 초대로 왔거나 · 초대한 적 있거나 · 친구 방에서 한 판이라도 친 사람 (모르는 사람에겐 안 열어 둠) */
@@ -850,6 +894,11 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     up(u); up(g);
     for (const [aid, at] of Object.entries(g.ach)) if (!u.ach[aid]) u.ach[aid] = at;
     for (const it of g.items.owned) if (!u.items.owned.includes(it)) u.items.owned.push(it);
+    if (g.trial && g.trial.day === kstDay(now()) && !(u.trial && u.trial.day === g.trial.day)) { // 손님 때 쓴 오늘 체험은 이어서 (두 번은 안 됨)
+      const t = trialItem(g);
+      u.trial = t && !u.items.owned.includes(t.id) ? { ...g.trial, prev: { back: u.items.back, felt: u.items.felt, set: u.items.set || null } } : { day: g.trial.day };
+      if (u.trial.id) wear(u, t);
+    }
     u.titles = u.titles.concat(g.titles);
     u.replays = u.replays.concat(g.replays).slice(-20);
     if (g.season.id === seasonId()) { if (u.season.id !== seasonId()) u.season = { id: seasonId(), st: emptyStats() }; for (const kk of Object.keys(emptyStats())) if (typeof u.season.st[kk] === 'number' && typeof g.season.st[kk] === 'number' && !['tiltLeft', 'bestRank', 'bigPot'].includes(kk)) u.season.st[kk] += g.season.st[kk]; }
@@ -861,7 +910,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   function me(ident, name) { const r = profile(ident, name); return r ? summary(r.key, r.p) : null; }
 
   return { mayOnline, noteFlow, pairBlocked, ready, flush, sync, loadOk: () => loadOk, TABLES, BASE, REFILLS_PER_DAY, DAILY, me, refill, buyIn, rebuy, cashOut, recordHand, recordUserHand, merge, top, keyOf, profileOf: (k) => data.profiles[k], _data: () => data,
-    checkin, claimMission, buy, charsOf, setOf, looksOf, seasonTop, replay, payPrize, codeOf, profile, skillOf };
+    checkin, claimMission, buy, tryOn, charsOf, setOf, looksOf, seasonTop, replay, payPrize, codeOf, profile, skillOf };
 }
 
 module.exports = { createHoldemPro, handFeatures, evaluate, emptyStats, addHand, TABLES, TIERS, BASE, MISSIONS, ACHIEVEMENTS, SHOP, CHECKIN, DAILY };

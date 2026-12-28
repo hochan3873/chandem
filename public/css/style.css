@@ -3471,6 +3471,8 @@ body.in-room[data-theme="holdem"] .seat[data-set="set-otter"] .seat-name { box-s
 .lk-nm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .lk-nm b { font-size: .9rem; } .lk-nm small { font-size: .74rem; color: #ffe0a0; }
 .lk-bar .btn { white-space: nowrap; }
+.lk-bar .lk-try { border: 1.5px solid #f2c763; color: #ffe0a0; background: rgba(242, 199, 99, .14); }
+.lk-bar .lk-try ~ .btn, .lk-bar .lk-try { padding-inline: 10px; font-size: .8rem; }
 @media (orientation: landscape) and (max-height: 520px) {
   .look-sheet { left: auto; right: 0; transform: none; width: min(380px, 50vw); max-height: 100vh; border-radius: 20px 0 0 0; animation: none; }
 }
