@@ -314,7 +314,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     //  · AI 연습 · 정기전은 뺌
     room.onHand = (h) => {
       if (h.kind) return;
-      const w = room.wallet;
+      const w = room.wallet && !room.online ? room.wallet : null;
       const main = (mtt.mainOf && mtt.mainOf(room)) || room;
       if (w ? !room.handPlayers.includes(w.pid) : (room.practice || room.isDaily || main.isDaily)) return;
       const names = {}; const avatars = {};
@@ -322,6 +322,12 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       const meta = { names, avatars, shown: (id) => room.handShown(id) };
       if (w) { pro.recordHand(w.key, h, w.pid, { ...meta, table: w.tableName }); return; }
       const humans = room.handPlayers.map((id) => room.get(id)).filter((p) => p && !p.isBot);
+      if (room.online) {
+        for (const p of humans) if (p.wal) { try { pro.recordHand(p.wal.key, h, p.id, { ...meta, table: room.wallet.tableName }); } catch (e) { console.error('[holdem-pro] 온라인 기록 실패', e.message); } }
+        const d = (h.result && h.result.deltas) || {};
+        pro.noteFlow(room.handPlayers.map((id) => { const p = room.get(id); return { key: p && !p.isBot && p.wal ? p.wal.key : null, delta: d[id] || 0 }; }));
+        return;
+      }
       if (humans.length < 2) return;
       const table = `친구 방 ${main.code || room.code}`;
       for (const p of humans) {
@@ -329,6 +335,9 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         try { pro.recordUserHand(p.userId, p.name, h, p.id, { ...meta, table }); } catch (e) { console.error('[holdem-pro] 친구 방 기록 실패', e.message); }
       }
     };
+    // 온라인 테이블: 일어난 사람 칩은 바로 지갑으로 · 칩 몰아주기 한도에 걸린 두 사람인지
+    room.onWalletOut = (p) => walletOut(room, p);
+    room.pairBlocked = (a, b) => !!(a.wal && b.wal && pro.pairBlocked(a.wal.key, b.wal.key));
     // 일반 게임이 끝나면 친구 기록(순위 · 승률)에
     room.onCashEnd = (st, who) => recordFriendCash(room, st, who || {});
     // 정기 토너먼트: 끝나면 1~3등 상금을 지갑으로
@@ -372,11 +381,19 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   /** 연습 테이블에서 나가거나 방이 닫히면 남은 칩을 지갑으로 */
   function walletOut(room, p) {
     const w = room && room.wallet;
+    if (room && room.online) {
+      for (const x of p ? [p] : room.players.filter((q) => !q.isBot)) {
+        if (!x.wal || x.wal.done) continue;
+        x.wal.done = true;
+        pro.cashOut(x.wal.key, (x.stack || 0) + (x.pendingRebuy || 0) + (x.backChips || 0));
+      }
+      return;
+    }
     if (!w || w.done) return;
     const me = p || room.players.find((x) => x.id === w.pid);
     if (!me) return;
     w.done = true;
-    pro.cashOut(w.key, (me.stack || 0) + (me.pendingRebuy || 0));
+    pro.cashOut(w.key, (me.stack || 0) + (me.pendingRebuy || 0) + (me.backChips || 0));
   }
 
   function broadcast(room) {
@@ -429,7 +446,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     const t = Date.now();
     for (const [code, r] of rooms) {
       // 연습 방은 사람이 떠나고 15분 지나면 정리
-      const idle = r.practice && !r.players.some((p) => !p.isBot && p.connected);
+      const idle = (r.practice || r.online) && !r.players.some((p) => !p.isBot && p.connected);
+      if (r.online && r.isEmpty) { walletOut(r); r.clearAllTimers(); rooms.delete(code); continue; }
       if (t - r.touchedAt > ROOM_TTL_MS || (idle && t - r.touchedAt > PRACTICE_IDLE_MS) || abandoned(r, t)) { walletOut(r); r.closeOut(); r.clearAllTimers(); rooms.delete(code); }
     }
   };
@@ -458,7 +476,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   // 사람이 모두 나간 방: 연습 방은 바로, 친구 방은 잠깐(5분) 기다렸다가 그래도 비어 있으면 지운다
   function closeIfEmpty(room) {
     if (!room.isEmpty) return false;
-    if (room.practice) { walletOut(room); room.clearAllTimers(); rooms.delete(room.code); return true; }
+    if (room.practice || room.online) { walletOut(room); room.clearAllTimers(); rooms.delete(room.code); return true; }
     room.setTimer('empty', LIM.emptyRoomMs, () => {
       if (!(room.isEmpty && rooms.get(room.code) === room)) return;
       // 여러 테이블 토너먼트의 본 방은 다른 테이블이 아직 하는 중이면 안 지운다 (파이널 테이블이 여기)
@@ -538,11 +556,12 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       try { await pro.ready; res.set('Cache-Control', 'no-store').json({ ok: true, ...(await fn(req)) }); }
       catch (e) { res.status(400).json({ ok: false, message: e.message || '잠시 후 다시 해 주세요' }); }
     };
-    const live = () => [...rooms.values()].filter((x) => x.wallet && !x.wallet.done).length;
+    const live = () => [...rooms.values()].filter((x) => x.wallet && !x.online && !x.wallet.done).length;
+    const onlineCount = (t) => [...rooms.values()].reduce((n, x) => n + (x.online === t ? x.onlinePeople.filter((p) => p.connected).length : 0), 0);
     r.post('/me', wrap(async (req) => {
       const id = await who(req);
       const me = pro.me(id, req.body && req.body.name);
-      return { me, tables: pro.TABLES.map((t) => ({ ...t, playing: [...rooms.values()].filter((x) => x.wallet && !x.wallet.done && x.wallet.table === t.id).length })), practicing: live() };
+      return { me, mayOnline: pro.mayOnline(id), tables: pro.TABLES.map((t) => ({ ...t, playing: [...rooms.values()].filter((x) => x.wallet && !x.online && !x.wallet.done && x.wallet.table === t.id).length, people: onlineCount(t.id) })), practicing: live() };
     }));
     r.post('/refill', wrap(async (req) => ({ me: pro.refill(await who(req)) })));
     r.post('/merge', wrap(async (req) => {
@@ -621,7 +640,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         const p = x.players.find((q) => q.userId === id.user.id && !q.isBot && !q.leaving && !q.kicked && q.token);
         if (!p) continue;
         const l = x.listing();
-        out.push({ code: x.code, game: l.game, phase: l.phase, practice: l.practice, tournament: l.tournament, hostName: l.hostName, players: l.players, role: p.role, stack: p.stack || 0, token: p.token, playerId: p.id, touchedAt: x.touchedAt || 0 });
+        out.push({ code: x.code, game: l.game, phase: l.phase, practice: l.practice, tournament: l.tournament, online: l.table ? (x.wallet && x.wallet.tableName) || '온라인 테이블' : null, hostName: l.hostName, players: l.players, role: p.role, stack: p.stack || 0, token: p.token, playerId: p.id, touchedAt: x.touchedAt || 0 });
       }
       out.sort((a, b) => b.touchedAt - a.touchedAt);
       return { login: true, rooms: out.slice(0, 5).map(({ touchedAt, ...v }) => v) };
@@ -688,7 +707,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   // 지금 열려 있는 방 목록: 접속한 사람이 있는 방만, 게임 중인 방 먼저 → 최근 활동 순
   app.get('/api/rooms', (req, res) => {
     const game = String(req.query.game || '');
-    const list = [...rooms.values()].map((r) => r.listing())
+    const list = [...rooms.values()].filter((r) => !r.online).map((r) => r.listing())
       .filter((x) => x.online && (!game || x.game === game))
       .sort((a, b) => (a.phase === b.phase ? b.touchedAt - a.touchedAt : a.phase === 'playing' ? -1 : 1))
       .slice(0, 30)
@@ -880,6 +899,67 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       } catch (e) { fail(ack, e); }
     };
 
+    // 온라인 테이블에는 방장이 없다: 방장 기능 · 설정 · 칩 추가 · 패 보기는 서버에서 막음
+    const ONLINE_NO = new Set(['lobby:settings', 'lobby:start', 'lobby:role', 'game:addon', 'game:comeBack', 'game:blindVote', 'game:lens']);
+    socket.use(([ev, payload, ack], next) => {
+      if (!(ONLINE_NO.has(ev) || /^host:/.test(ev))) return next();
+      const room = rooms.get(socket.data.code);
+      if (!(room && room.online)) return next();
+      reply(typeof payload === 'function' ? payload : ack, { ok: false, message: '온라인 테이블에서는 쓸 수 없어요' });
+    });
+    // 온라인 테이블에 앉기: 사람이 있는 테이블부터 · 없으면 새로 열고 AI 가 빈자리를 채움
+    socket.on('room:online', async (payload, ack) => {
+      payload = payload || {};
+      await roomsReady; await pro.ready;
+      const user = await userOf(payload);
+      let bought = null; let room = null; let made = false; let player = null;
+      try {
+        const def = pro.TABLES.find((t) => t.id === String(payload.table) && t.online);
+        if (!def) throw new RoomError('없는 테이블이에요');
+        if (!user) throw new RoomError('온라인 테이블은 로그인한 뒤에 앉을 수 있어요');
+        if (site.maintenance().on && !user.isMaster) throw new RoomError('지금은 점검 중이에요. 조금만 기다려 주세요!');
+        const ident = { user, guest: null };
+        const enter = () => { bind(room, player.id); broadcast(room); reply(ack, { ok: true, code: room.code, playerId: player.id, token: player.token, online: true }); };
+        // 이미 앉아 있으면 그 자리로 (칩을 또 내지 않음)
+        for (const r of rooms.values()) { const p = r.online && r.onlinePeople.find((x) => x.userId === user.id); if (p) { room = r; player = p; return enter(); } }
+        if (!pro.mayOnline(ident)) throw new RoomError('온라인 테이블은 초대받은 사람만 앉을 수 있어요 · 친구 방에서 한 판 치면 열려요');
+        const dev = clientDev(socket); const key = pro.keyOf(ident);
+        const fits = (r) => r.online === def.id && r.phase === 'playing' && r.freeSeat() !== null
+          && !r.onlinePeople.some((x) => (dev && x.dev === dev) || (x.wal && pro.pairBlocked(x.wal.key, key)));
+        room = [...rooms.values()].filter((r) => fits(r) && r.onlinePeople.some((x) => x.connected)).sort((a, b) => b.onlinePeople.length - a.onlinePeople.length)[0] || null;
+        if (!room && rooms.size >= LIM.rooms) throw new RoomError('지금 방이 너무 많아요. 잠시 후 다시 해 주세요');
+        try { bought = pro.buyIn(ident, user.nickname, def.id, payload.buyIn); } catch (e) { throw new RoomError(e.message); }
+        const who = { name: user.nickname, avatar: payload.avatar, look: pro.looksOf(ident), photo: payload.photo, user, dev };
+        if (room) {
+          player = room.join(who).player;
+          if (player.role !== 'player') throw new RoomError(room.seatWhy || '빈자리가 없어요. 다시 눌러 주세요');
+          player.stack = bought.amount; player.totalBuyIn = bought.amount;
+          player.wal = { key: bought.key, done: false };
+        } else {
+          const settings = sanitizeSettings({ game: 'holdem', mode: 'cash', sb: def.sb, bb: def.bb, startChips: bought.amount, rebuyEnabled: true, rebuyAmount: def.buy[0], rebuyMax: 99, maxPlayers: def.seats, turnSeconds: 25, approval: false, password: '' });
+          let code; do { code = makeCode(); } while (rooms.has(code));
+          room = new Room({ code, settings, pace }); made = true;
+          room.online = def.id;
+          room.wallet = { online: true, table: def.id, tableName: def.name };
+          wire(room);
+          rooms.set(code, room);
+          player = room.join(who).player;
+          player.wal = { key: bought.key, done: false };
+          for (let i = 0, n = room.onlineBotTarget(); i < n; i++) room.addBot(player.id);
+          room.start(player.id);
+          room.settings.startChips = def.buy[0] * 2; // 리바인 기준(절반 미만) · AI 칩 크기 기준 — 먼저 온 사람 바이인과 상관없이 같게
+          for (const b of room.seated) if (b.isBot) { b.stack = botStack(room.settings); b.totalBuyIn = b.stack; }
+          if (room.hand && room.hand.seats) for (const s of room.hand.seats) { const b = room.get(s.id); if (b && b.isBot) { const diff = b.stack - (s.stack + s.contributed); s.stack += diff; s.startStack += diff; } }
+          room.syncStacks();
+        }
+        enter();
+      } catch (e) {
+        if (bought && !(player && player.wal && player.wal.done)) { if (player && player.wal) player.wal.done = true; pro.cashOut(bought.key, bought.amount); }
+        if (made && room) { room.clearAllTimers(); rooms.delete(room.code); } else if (bought && room && player) { player.wal = null; room.leave(player.id); }
+        fail(ack, e);
+      }
+    });
+
     socket.on('room:create', async (payload, ack) => {
       payload = payload || {};
       const user = await userOf(payload);
@@ -897,7 +977,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         room.creatorUserId = (user && user.id) || null; // 토너먼트 기록: 방 만든 사람도 볼 수 있게
         wire(room);
         rooms.set(code, room);
-        const { player } = room.join({ name: payload.name, password: settings.password, avatar: payload.avatar, chars: pro.charsOf({ user, guest: payload.guest }), emoSet: pro.setOf({ user, guest: payload.guest }), photo: payload.photo, user, ip, dev: clientDev(socket) });
+        const { player } = room.join({ name: payload.name, password: settings.password, avatar: payload.avatar, look: pro.looksOf({ user, guest: payload.guest }), photo: payload.photo, user, ip, dev: clientDev(socket) });
         bind(room, player.id);
         broadcast(room);
         reply(ack, { ok: true, code, playerId: player.id, token: player.token });
@@ -913,7 +993,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       try {
         const room = rooms.get(String(payload.code || '').toUpperCase());
         if (!room) throw new RoomError('방을 찾을 수 없어요. 코드를 확인해 주세요');
-        const joined = room.join({ name: payload.name, password: payload.password, spectator: payload.spectator, avatar: payload.avatar, chars: pro.charsOf({ user, guest: payload.guest }), emoSet: pro.setOf({ user, guest: payload.guest }), photo: payload.photo, user, seat: payload.seat, ip: clientIp(socket), dev: clientDev(socket) });
+        if (room.online && !(user && room.onlinePeople.some((x) => x.userId === user.id))) throw new RoomError('온라인 테이블은 홀덤 첫 화면의 「온라인」에서 앉을 수 있어요');
+        const joined = room.join({ name: payload.name, password: payload.password, spectator: payload.spectator, avatar: payload.avatar, look: pro.looksOf({ user, guest: payload.guest }), photo: payload.photo, user, seat: payload.seat, ip: clientIp(socket), dev: clientDev(socket) });
         const { player, pending } = joined;
         if (room.isDaily) { const pr = pro.profile({ user, guest: payload.guest }, payload.name); if (pr) player.proKey = pr.key; }
         if (player.movedTo && rooms.get(player.movedTo)) {
@@ -984,6 +1065,19 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     socket.on('lobby:start', handler(() => { const { room, pid } = ctx(); room.start(pid); }));
     socket.on('host:approve', handler((d) => { const { room, pid } = ctx(); room.approve(pid, d.id, !!d.ok); }));
     socket.on('game:emote', handler((d) => { const { room, pid } = ctx(); room.emote(pid, String(d.kind || '')); }));
+    // 게임 중에 바로 꾸미기 (12/29) — 가진 것인지는 서버가 다시 확인
+    socket.on('game:look', async (payload, ack) => {
+      payload = payload || {};
+      const user = await userOf(payload);
+      try {
+        const { room, pid } = ctx();
+        const p = room.get(pid);
+        if (p.userId && (!user || user.id !== p.userId)) throw new RoomError('다시 로그인한 뒤에 바꿔 주세요');
+        room.setLook(pid, { avatar: payload.avatar, photo: payload.photo, look: pro.looksOf({ user, guest: payload.guest }) });
+        broadcast(room);
+        reply(ack, { ok: true });
+      } catch (e) { fail(ack, e); }
+    });
     socket.on('host:bot', handler(() => { const { room, pid } = ctx(); room.addBot(pid); }));
     // 혼자 연습: 방 + 봇 N명 + 바로 시작
     socket.on('room:practice', async (payload, ack) => {
@@ -1009,7 +1103,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         room.creatorIp = ip;
         wire(room);
         rooms.set(code, room);
-        const { player } = room.join({ name: payload.name, avatar: payload.avatar, chars: pro.charsOf({ user, guest: payload.guest }), emoSet: pro.setOf({ user, guest: payload.guest }), photo: payload.photo, user });
+        const { player } = room.join({ name: payload.name, avatar: payload.avatar, look: pro.looksOf({ user, guest: payload.guest }), photo: payload.photo, user });
         bind(room, player.id);
         const n = Math.max(1, Math.min(settings.maxPlayers - 1, Number(payload.bots) || 3));
         for (let i = 0; i < n; i++) room.addBot(player.id);
@@ -1044,6 +1138,13 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     socket.on('game:rebuy', handler((d) => {
       const { room, pid } = ctx();
       const w = room.wallet;
+      if (room.online) {
+        const p = room.get(pid);
+        if (!room.canRebuy(p) || !p.wal || p.wal.done) return room.rebuy(pid);
+        try { pro.rebuy(p.wal.key, room.settings.rebuyAmount); } catch (e) { throw new RoomError(e.message); }
+        try { room.rebuy(pid); } catch (e) { pro.cashOut(p.wal.key, room.settings.rebuyAmount); throw e; }
+        return { wallet: (pro.profileOf(p.wal.key) || {}).wallet };
+      }
       if (w && w.pid === pid && !w.done) {
         // 연습 테이블: 리바이는 지갑에서
         if (!room.canRebuy(room.get(pid))) return room.rebuy(pid); // 안 되는 이유를 그대로 알려 줌

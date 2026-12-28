@@ -39,6 +39,7 @@ const DEFAULT_SETTINGS = {
 
 const HOST_GRACE_MS = 30 * 1000;      // 방장 연결이 이만큼 끊기면 권한 이전
 const AWAY_SKIP_MS = 60 * 1000;       // 이만큼 끊긴 사람은 다음 판에서 제외(자리 비움)
+const ONLINE_BROKE_MS = 2 * 60 * 1000; // 온라인 테이블: 칩이 없는 채로 이만큼 지나면 자리를 비워 준다
 const AWAY_KICK_MS = 5 * 60 * 1000;   // 친구 방: 자리 비움·연결 끊김이 이만큼 이어지면 판이 끝날 때 방에서 내보냄
 const LOBBY_DROP_MS = 2 * 60 * 1000;  // 대기실: 연결이 이만큼 끊긴 사람은 방에서 뺀다 (다른 사람이 접속해 있을 때만 · 다시 들어오면 됨)
 const AWAY_ACT_MS = 8 * 1000;        // 오목만: 자리 비움인데 화면은 켜져 있으면 차례에 8초 동안 직접 둘 수 있게 기다린다
@@ -363,6 +364,28 @@ class Room {
     p.photoV = (p.photoV || 0) + 1;
   }
 
+  /** 꾸미기: 카드 뒷면 · 풀세트 (서버가 가진 것인지 확인한 값만 온다 — holdem-pro looksOf) · 기본이면 비워 둠 */
+  wearLook(p, look) {
+    if (!look) return;
+    p.emoSet = look.emoSet || 0;
+    p.back = look.back && look.back !== 'back-red' ? look.back : null;
+    p.setId = look.set || null;
+  }
+
+  /** 게임 중에 바로 바꾸기 (12/29) — 캐릭터 · 사진 · 카드 뒷면 · 풀세트. 패나 칩에는 영향 없음 */
+  setLook(id, { avatar, photo, look } = {}) {
+    const p = this.get(id);
+    if (!p || p.isBot) throw new RoomError('이 방의 참가자가 아니에요');
+    const t = this.now();
+    if (p.lookAt && t - p.lookAt < 400) throw new RoomError('조금만 천천히 바꿔 주세요');
+    p.lookAt = t;
+    this.wearLook(p, look);
+    if (photo) { if (photo !== p.photo) this.setPhoto(p, photo); } else if (avatar !== undefined) p.photo = null;
+    const n = Math.floor(Number(avatar));
+    if (n && !photo) p.avatar = this.pickAvatar(n, look && look.chars);
+    this.touch();
+  }
+
   /** 연습용 봇을 자리에 앉힌다 */
   addBot(hostId) {
     this.requireHost(hostId);
@@ -397,6 +420,40 @@ class Room {
       return;
     }
     if (this.seated.length < N - 1 && r < 0.3) { try { const p = this.addBot(this.hostId); p.stack = botStack(this.settings); p.totalBuyIn = p.stack; } catch {} }
+  }
+
+  // ── 온라인 테이블 (12/29) — 초대받은 사람끼리 앉고, 모자란 자리만 AI 가 채운다 ──
+  get onlinePeople() { return this.players.filter((p) => !p.isBot && !p.leaving); }
+  /** 사람 수에 맞춰 둘 AI 수: 늘 두 자리는 비워 둬서 친구가 바로 앉을 수 있게 */
+  onlineBotTarget() { return Math.max(0, this.tableSeats - 2 - this.onlinePeople.filter((p) => p.role === 'player').length); }
+  /** 판과 판 사이: 사람이 늘었으면 AI 가 바로 비켜 주고, 줄었으면 하나씩 다시 앉는다 */
+  onlineChurn() {
+    const bots = () => this.seated.filter((p) => p.isBot && !p.leaving);
+    const want = this.onlineBotTarget();
+    const drop = (p) => { this.players = this.players.filter((x) => x !== p); this.pushFeed(`${p.name}님이 자리를 떠났어요`); };
+    while (bots().length > want) drop(bots().sort((a, b) => a.stack - b.stack)[0]);
+    const broke = bots().find((p) => p.stack === 0);
+    if (broke && bots().length > 2 && Math.random() < 0.5) { drop(broke); return; }
+    if (bots().length < want && (this.seated.length < 3 || Math.random() < 0.6)) { try { const p = this.addBot(this.hostId); p.stack = botStack(this.settings); p.totalBuyIn = p.stack; } catch {} }
+  }
+  /** 온라인 테이블에서 일어나야 하는 사람: 오래 비움 · 칩이 없는 채로 2분 · 칩 몰아주기 한도 (칩은 leave → onWalletOut 이 지갑으로) */
+  onlineKick() {
+    const t = this.now();
+    const out = (p, msg, feed) => { this.leftNote = { ...(this.leftNote || {}), [p.id]: msg }; this.leave(p.id, feed); };
+    for (const p of this.onlinePeople) {
+      if (!p.sittingOut) p.awaySince = null; else if (!p.awaySince) p.awaySince = t;
+      if (p.stack > 0 || p.pendingRebuy > 0) p.brokeSince = null; else if (!p.brokeSince) p.brokeSince = t;
+      const since = p.sittingOut ? p.awaySince : !p.connected ? p.disconnectedAt : null;
+      if (since && t - since >= AWAY_KICK_MS) out(p, `자리를 ${Math.round(AWAY_KICK_MS / 60000)}분 넘게 비워서 테이블에서 일어났어요 (칩은 지갑에 넣어 뒀어요)`, '오래 자리를 비워 일어났어요');
+      else if (p.brokeSince && t - p.brokeSince >= ONLINE_BROKE_MS) out(p, '칩이 다 떨어져서 테이블에서 일어났어요', '칩이 다 떨어져 일어났어요');
+    }
+    if (!this.pairBlocked) return;
+    // 하루 동안 한 사람에게서 다른 사람에게 칩이 너무 많이 넘어감 → 나중에 앉은 사람이 일어난다
+    const ps = this.onlinePeople.slice().sort((a, b) => a.joinedAt - b.joinedAt);
+    for (let i = 1; i < ps.length; i++) {
+      const other = ps.slice(0, i).find((q) => this.get(q.id) && this.pairBlocked(q, ps[i]));
+      if (other) out(ps[i], `오늘 ${other.name}님과 주고받은 칩이 많아서 내일 다시 같이 앉을 수 있어요 (칩은 지갑에 넣어 뒀어요)`, '일어났어요');
+    }
   }
 
   botTurn() {
@@ -476,7 +533,7 @@ class Room {
   }
 
   /** 참가 요청. 반환: { player, pending } */
-  join({ name, password, spectator, avatar, chars, emoSet, photo, user, seat, ip, dev }) {
+  join({ name, password, spectator, avatar, look, photo, user, seat, ip, dev }) {
     // 마스터(운영자)는 비밀번호를 몰라도 관전으로는 들어올 수 있다 ('운영자 관전' · 이렇게 들어오면 자리에 앉을 수 없음)
     // '참가 승인' 방은 누구나 관전은 승인 없이 들어오고 앉을 때만 방장이 받아 준다 → 마스터도 보통 사람과 같게
     // (예전엔 승인 방에서도 마스터를 '운영자 관전'으로 넣어, 관전을 끄고 들어와도 앉을 수 없던 문제)
@@ -491,14 +548,14 @@ class Room {
       if (ex) {
         if (ex.masterPeek && pwOk) delete ex.masterPeek; // 운영자 관전 중이던 마스터가 비밀번호를 맞게 넣고 다시 들어옴 → 보통 관전자 ('자리 요청하기'로 앉을 수 있음)
         if (dev) ex.dev = String(dev).slice(0, 64); // 다른 기기로 다시 들어오면 그 기기로
-        if (emoSet !== undefined) ex.emoSet = emoSet;
+        if (look) this.wearLook(ex, look);
         this.touch(); return { player: ex, pending: false, resumed: true };
       }
     }
     const back = this.departedOf(user, name, ip);
     const uname = this.uniqueName(name, !!back); // 나갔다 온 사람: 판이 끝나기 전이라 예전 자리가 아직 남아 있어도 같은 이름 그대로 ('지훈 (2)' 안 되게)
-    const p = this.createPlayer(uname, true, avatar, chars);
-    if (emoSet) p.emoSet = emoSet; // 끼운 캐릭터 풀세트 번호
+    const p = this.createPlayer(uname, true, avatar, look && look.chars);
+    this.wearLook(p, look); // 끼운 풀세트 · 카드 뒷면
     if (ip) p.ip = ip;
     if (dev) p.dev = String(dev).slice(0, 64); // 기기 표시
     if (back) p.backFrom = back.id;
@@ -1068,7 +1125,8 @@ class Room {
         this.pushFeed(`${p.name}님 칩을 다 잃어 관전으로 옮겼어요${can ? ' · 리바인하면 다시 앉아요' : !s.rebuyEnabled ? '' : (p.rebuys || 0) >= s.rebuyMax ? ` (리바인 ${s.rebuyMax}번 다 씀)` : ' (오늘 한도를 다 씀)'}`);
       }
     }
-    if (this.wallet && !this.isTournament) this.practiceChurn();
+    if (this.online) this.onlineChurn();
+    else if (this.wallet && !this.isTournament) this.practiceChurn();
     for (const p of this.seated) {
       if (!this.isTournament && p.isBot && p.stack === 0) {
         // 상주 플레이어는 저마다 다른 금액으로 다시 앉는다 (연습 테이블: 바이인의 0.6~2.5배)
@@ -1560,7 +1618,7 @@ class Room {
       return { id, userId: p.userId || null, delta: r.deltas[id] || 0, won: r.winners.includes(id), handName: hi ? hi.name : null, handRank: hi ? (typeof hi.rank === 'number' ? hi.rank : hi.category) : null };
     });
     // 12/21 사장님 「다 기록되게」: AI 패를 본 판도 전적에 남김 (예전엔 여기서 빼고 끝냈음)
-    this.onRecord({ game, players, pot: h.totalPot, redeal: !!r.redeal, practice: !!this.practice });
+    this.onRecord({ game, players, pot: h.totalPot, redeal: !!r.redeal, practice: !!this.practice || !!this.online });
   }
 
   get revealing() { return !!(this.reveal && !this.reveal.done && this.hand && this.hand.finished); }
@@ -1909,6 +1967,7 @@ class Room {
 
   /** 친구 방 일반 게임: 자리 비움·연결 끊김이 AWAY_KICK_MS 넘게 이어진 사람은 방에서 내보낸다 (칩·리바인 기록은 남아서 돌아오면 이어받음) */
   kickAway() {
+    if (this.online) { if (this.phase === 'playing') this.onlineKick(); return; }
     if (this.phase !== 'playing' || this.isTournament || this.wallet || this.practice || this.settings.game === 'omok') return;
     const t = this.now();
     for (const p of this.seated.slice()) {
@@ -1925,9 +1984,9 @@ class Room {
 
   /** 판을 못 열고 기다리는 동안(사람이 모자람)에도 자리를 오래 비운 사람은 내보낸다 — 판이 끝날 때만 살피면 기다리는 방에선 못 내보냄 */
   scheduleAwayKick() {
-    if (this.phase !== 'playing' || this.isTournament || this.wallet || this.practice || this.settings.game === 'omok') return;
-    const here = this.seated.some((p) => !p.isBot && p.connected && !p.sittingOut); // 모두 끊긴 상태(서버 재시작 등)에서는 아무도 안 내보냄
-    const gone = this.seated.some((p) => !p.isBot && (p.sittingOut || !p.connected));
+    if (this.phase !== 'playing' || this.isTournament || (this.wallet && !this.online) || this.practice || this.settings.game === 'omok') return;
+    const here = this.online ? this.onlinePeople.some((p) => p.connected) : this.seated.some((p) => !p.isBot && p.connected && !p.sittingOut); // 모두 끊긴 상태(서버 재시작 등)에서는 아무도 안 내보냄
+    const gone = this.online ? this.onlinePeople.some((p) => p.sittingOut || !p.connected || !(p.stack > 0)) : this.seated.some((p) => !p.isBot && (p.sittingOut || !p.connected));
     if (!here || !gone) return;
     this.setTimer('awaykick', AWAY_KICK_CHECK_MS * this.pace, () => {
       if (!this.waiting || (this.hand && !this.hand.finished)) return;
@@ -2021,7 +2080,7 @@ class Room {
     const next = this.pickNextHost(this.hostId);
     if (!next) return;
     this.hostId = next.id;
-    this.pushFeed(`${reason} ${next.name}님이 새 방장이 됐어요`);
+    if (!this.online) this.pushFeed(`${reason} ${next.name}님이 새 방장이 됐어요`);
     this.touch();
   }
 
@@ -2049,6 +2108,7 @@ class Room {
       this.touch();
       return;
     }
+    p.backChips = p.pendingRebuy || 0; // 지갑에서 이미 나간 리바인 칩 — 적용 전에 나가면 지갑으로 돌려줌 (index.js walletOut)
     if (p.pendingRebuy > 0) { p.rebuys = Math.max(0, (p.rebuys || 0) - (p.pendingRebuyUses || 1)); p.pendingRebuy = 0; p.pendingRebuyUses = 0; } // 적용 전에 나가면 신청 취소
     if (p.pendingAdd > 0) { p.rebuys = Math.max(0, (p.rebuys || 0) - (p.pendingAddUses || 1)); p.pendingAdd = 0; p.pendingAddUses = 0; }
     if (this.phase === 'playing' && this.isTournament && p.role === 'player') this.tourneyOut(p);
@@ -2061,6 +2121,7 @@ class Room {
     } else {
       this.players = this.players.filter((x) => x.id !== id);
     }
+    if (this.online && p.wal && this.onWalletOut) this.onWalletOut(p);
     this.pushFeed(`${p.name}님이 ${reason}`);
     // 일반 게임 중에 나간 사람도 정산에 남긴다 (가지고 나간 칩)
     if (this.phase === 'playing' && !this.isTournament && !p.isBot && p.totalBuyIn > 0) {
@@ -2070,7 +2131,7 @@ class Room {
     if (id === this.hostId) {
       const next = this.pickNextHost(id) || this.players.find((x) => x.id !== id && !x.leaving && !x.isBot);
       this.hostId = next ? next.id : null;
-      if (next) this.pushFeed(`${next.name}님이 새 방장이 됐어요`);
+      if (next && !this.online) this.pushFeed(`${next.name}님이 새 방장이 됐어요`);
     }
     this.touch();
   }
@@ -2179,6 +2240,7 @@ class Room {
   //  · 12/14 d 연습 방은 처음부터 켜짐 (사장님 「응」) · 끄면 그 방에선 꺼진 채 · 일반 방은 메뉴에서 켬
   //  · 패를 본 판은 전적(내 기록)에 안 남김 · AI 판단은 그대로 (AI 는 내 패를 모름)
  aiPeekAllowed(p) {
+  if (this.online) return false; // 온라인 테이블에서는 아무도 남의 패를 못 봄
   if (!p || !p.ownerOk || p.isBot || p.role !== 'player' || p.leaving) return false;
   if ((this.settings.game || 'holdem') !== 'holdem') return false;
 
@@ -2255,6 +2317,8 @@ viewFor(viewerId) {
       ready: p.ready,
       connected: p.connected,
       isBot: !!p.isBot,
+      ...(p.back ? { back: p.back } : null), // 산 카드 뒷면 · 끼운 풀세트 (친구 화면에도 보임 · 12/29)
+      ...(p.setId ? { set: p.setId } : null),
       photo: p.photo ? p.photoV : 0,
       since: p.isBot ? null : p.joinedAt || null, // 방에 들어온 때 (얼마나 하고 있는지 · 12/21)
       member: !!p.userId,
@@ -2266,7 +2330,7 @@ viewFor(viewerId) {
       rating: p.userId && this.settings.game === 'omok' ? p.omokRating : null,
       buyIn: p.totalBuyIn || 0,
       rs: p.rs ? { hands: p.rs.hands, vpip: p.rs.vpip, won: p.rs.won, lost: p.rs.lost || 0, sd: p.rs.sd, best: p.rs.best, bigPot: p.rs.bigPot } : null,
-      isHost: p.id === this.hostId,
+      isHost: !this.online && p.id === this.hostId,
       sittingOut: p.sittingOut,
       leaving: p.leaving,
       status,
@@ -2286,7 +2350,9 @@ viewFor(viewerId) {
     room: {
       code: this.code,
       phase: this.phase,
-      hostId: this.hostId,
+      hostId: this.online ? null : this.hostId,
+      online: this.online || null,
+      coach: !!(this.wallet && this.wallet.table === 'starter'), // 초보 테이블: 거는 금액 · 까닭 · 판 끝 한마디 (앉은 모두에게 똑같이)
       handNo: this.handNo,
       waiting: !!this.waiting,
       tournament: this.isTournament ? this.tourneyView() : null,
@@ -2309,7 +2375,7 @@ viewFor(viewerId) {
       name: me.name,
       role: me.role,
       seat: me.seat,
-      isHost: me.id === this.hostId,
+      isHost: !this.online && me.id === this.hostId,
       stack: shownStack(me),
       ready: me.ready,
       rebuys: me.rebuys,
@@ -2394,9 +2460,10 @@ viewFor(viewerId) {
     return {
       code: this.code,
       game: this.settings.game || 'holdem',
-      hostName: this.host ? this.host.name : null,
+      hostName: this.host && !this.online ? this.host.name : null,
       phase: this.phase,
       practice: !!this.practice,
+      table: this.online || null,
       tournament: this.isTournament,
       cards: this.settings.cards,
       players: this.seated.length,

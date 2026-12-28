@@ -113,13 +113,14 @@ function premium(hole) {
 
 // ── 추천 ──
 //  hole 내 패 2장 · board 깔린 카드 · nOpp 아직 판에 남은 상대 수 · toCall 콜에 드는 돈 · pot 지금 팟(이번 라운드 베팅 포함) · bb 빅 블라인드
-//  canRaise 레이즈(베팅)할 수 있나 → { pct: 이길 확률(%), tip: 추천 글, tone: good · meh · bad · free }
-export function advise({ hole, board = [], nOpp = 1, toCall = 0, pot = 0, bb = 1, canRaise = true }) {
+//  canRaise 레이즈(베팅)할 수 있나 · currentBet 이번 라운드에서 가장 크게 건 금액
+//  → { pct: 이길 확률(%), tip: 추천 글, tone: good · meh · bad · free, why: 까닭 한 줄, amount: 걸 만한 금액(베팅 · 레이즈를 권할 때만), need: 콜에 필요한 확률(%) }
+export function advise({ hole, board = [], nOpp = 1, toCall = 0, pot = 0, bb = 1, canRaise = true, currentBet = 0 }) {
   const eq = equity(hole, board, nOpp);
   if (eq == null) return null;
   const pct = Math.max(1, Math.min(99, Math.round(eq * 100)));
   const up = (word) => (canRaise ? `${word}해 봐요` : toCall > 0 ? '콜해요' : '체크해요');
-  let tip, tone;
+  let tip, tone, why = '', amount = 0, need100 = null;
   if (!board.length) {
     const heq = preHU(hole) ?? eq * 100;
     const m = nOpp + 1; // 나 포함 판에 남은 사람
@@ -128,23 +129,46 @@ export function advise({ hole, board = [], nOpp = 1, toCall = 0, pot = 0, bb = 1
     if (toCall > 3 * bb) { go += 5; mid += 5; } // 누가 크게 올렸으면 더 센 패만
     const top = premium(hole);
     if (toCall > 0) {
-      if (top || heq >= go + 12) { tip = `아주 좋아요 · ${up('레이즈')}`; tone = 'good'; }
-      else if (heq >= go) { tip = '좋아요 · 콜해요'; tone = 'good'; }
-      else if (heq >= mid) { tip = toCall <= 2 * bb ? '애매해요 · 싸니까 콜해 봐요' : '애매해요 · 접어도 돼요'; tone = 'meh'; }
-      else { tip = '약해요 · 폴드해요'; tone = 'bad'; }
-    } else if (top || heq >= go + 6) { tip = `좋아요 · ${up('레이즈')}`; tone = 'good'; }
-    else { tip = '공짜예요 · 체크해요'; tone = 'free'; }
+      if (top || heq >= go + 12) { tip = `아주 좋아요 · ${up('레이즈')}`; tone = 'good'; why = '아주 센 시작 패예요'; amount = 3 * Math.max(currentBet, bb); }
+      else if (heq >= go) { tip = '좋아요 · 콜해요'; tone = 'good'; why = '평균보다 센 시작 패예요'; }
+      else if (heq >= mid) { tip = toCall <= 2 * bb ? '애매해요 · 싸니까 콜해 봐요' : '애매해요 · 접어도 돼요'; tone = 'meh'; why = '평균쯤 되는 시작 패예요'; }
+      else { tip = '약해요 · 폴드해요'; tone = 'bad'; why = '평균보다 약한 시작 패예요'; }
+    } else if (top || heq >= go + 6) { tip = `좋아요 · ${up('레이즈')}`; tone = 'good'; why = '센 시작 패예요'; amount = 3 * Math.max(currentBet, bb); }
+    else { tip = '공짜예요 · 체크해요'; tone = 'free'; why = '칩을 안 내고 바닥 카드를 봐요'; }
   } else {
     const need = toCall > 0 ? toCall / (pot + toCall) : 0; // 이만큼은 이겨야 콜이 손해가 아님
     const strong = 2 / (nOpp + 2);
     if (toCall > 0) {
+      need100 = Math.round(need * 100);
+      why = `콜에 필요한 확률은 ${need100}%${eq >= need + 0.05 ? '' : eq >= need ? ' · 여유가 없어요' : ' · 모자라요'}`;
+    }
+    if (toCall > 0) {
       // 상대가 베팅했으면 그 사람 패는 '아무 패'보다 세다 → 레이즈 추천은 확실히 앞설 때만 (+0.15)
-      if (eq >= need + 0.3 && eq >= strong + 0.15) { tip = `아주 좋아요 · ${up('레이즈')}`; tone = 'good'; }
+      if (eq >= need + 0.3 && eq >= strong + 0.15) { tip = `아주 좋아요 · ${up('레이즈')}`; tone = 'good'; amount = 3 * currentBet; }
       else if (eq >= need + 0.2) { tip = '좋아요 · 콜해요'; tone = 'good'; }
       else if (eq >= need + 0.05) { tip = '애매해요 · 콜은 괜찮아요'; tone = 'meh'; }
       else { tip = '약해요 · 폴드해요'; tone = 'bad'; }
-    } else if (eq >= strong) { tip = `좋아요 · ${up('베팅')}`; tone = 'good'; }
-    else { tip = '공짜예요 · 체크해요'; tone = 'free'; }
+    } else if (eq >= strong) { tip = `좋아요 · ${up('베팅')}`; tone = 'good'; why = `상대 ${nOpp}명보다 앞서는 편이에요`; amount = pot * (eq >= strong + 0.15 ? 2 / 3 : 1 / 2); }
+    else { tip = '공짜예요 · 체크해요'; tone = 'free'; why = '칩을 안 내고 다음 카드를 봐요'; }
   }
-  return { pct, tip, tone };
+  return { pct, tip, tone, why, amount: canRaise && amount ? Math.max(bb, Math.round(amount)) : 0, need: need100 };
+}
+
+// ── 판이 끝난 뒤 한마디 (초보 테이블) ──
+//  list = 이번 판에서 내가 한 결정들 [{ act: fold·check·call·bet·raise·allin, tone, pct, need, canCheck, canRaise, street: 깔린 카드 수 }]
+//  이기고 진 결과가 아니라 결정이 좋았는지로 말한다. 고칠 점이 있으면 그것 하나, 없으면 잘한 점 하나 → { good, text } | null
+export function review(list = []) {
+  const push = (d) => d.act === 'bet' || d.act === 'raise' || d.act === 'allin';
+  const at = (d) => (d.street >= 5 ? '리버에서' : d.street === 4 ? '턴에서' : d.street === 3 ? '플랍에서' : '처음에');
+  const bad = (f, text) => { const d = list.find(f); return d ? { good: false, text: text(d) } : null; };
+  const good = (f, text) => { const d = list.slice().reverse().find(f); return d ? { good: true, text: text(d) } : null; };
+  return bad((d) => d.act === 'fold' && d.canCheck, (d) => `${at(d)} 공짜로 볼 수 있었어요. 그럴 땐 폴드 대신 체크해요`)
+    || bad((d) => d.tone === 'bad' && push(d), (d) => `${at(d)} 이길 확률이 약 ${d.pct}%인데 크게 걸었어요. 약한 패는 접는 편이 좋아요`)
+    || bad((d) => d.tone === 'bad' && d.act === 'call', (d) => (d.need != null ? `${at(d)} 이길 확률 약 ${d.pct}%, 콜에 필요한 확률 ${d.need}%였어요. 접는 편이 좋아요` : `${at(d)} 약한 패로 따라갔어요. 접고 다음 판을 기다려요`))
+    || bad((d) => d.tone === 'good' && d.act === 'fold', (d) => `${at(d)} 접기엔 아까운 패였어요 (이길 확률 약 ${d.pct}%)`)
+    || bad((d) => d.tone === 'good' && d.act === 'check' && d.canRaise, (d) => `${at(d)} 앞서는 패였어요 (약 ${d.pct}%). 그럴 땐 걸어서 팟을 키워요`)
+    || good((d) => d.tone === 'good' && push(d), (d) => `${at(d)} 좋은 패로 잘 걸었어요 (이길 확률 약 ${d.pct}%)`)
+    || good((d) => d.tone === 'bad' && d.act === 'fold', () => '약한 패를 잘 접었어요. 칩을 아끼는 게 실력이에요')
+    || good((d) => d.tone === 'good' && d.act === 'call', (d) => `${at(d)} 좋은 패로 잘 따라갔어요 (이길 확률 약 ${d.pct}%)`)
+    || good((d) => d.tone === 'free' && d.act === 'check', (d) => `${at(d)} 칩을 안 쓰고 잘 넘겼어요`);
 }
