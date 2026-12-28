@@ -138,16 +138,36 @@ const XMAS_SONGS = [
   ['bgm_xmas4', 'Joy to the World · 기쁘다 구주 오셨네'],
   ['bgm_xmas5', 'Carol of the Bells · 종소리 캐럴'],
 ];
+// 우리가 만든 가사 있는 노래 (12/29 사장님 「메인 노래들은 그것들 위주로」) — 여기에 한 줄 더 적으면 자동으로 섞인다
+// 3곡부터는 게임월드 첫 화면도 이 노래들로 바뀐다 (그전엔 첫 화면 원래 곡 · 홀덤에선 이 노래부터 시작)
+const OUR_SONGS = [
+  ['bgm_holdem6', '오늘도 홀덤 환자들 · 우리 멤버 노래'],
+];
+const OUR_KEYS = OUR_SONGS.map((x) => x[0]);
+const OURS_MAIN = OUR_KEYS.length >= 3;
 export const HOLDEM_SONGS = [
   ...(isXmas() ? XMAS_SONGS : []),
+  ...OUR_SONGS,
   ['bgm_holdem2', 'Velvet Ante · 딥하우스'],
   ['bgm_holdem3', 'Sunset High Stakes · 아프로 하우스'],
   ['bgm_holdem4', 'Aces on the Felt · 누디스코'],
   ['bgm_holdem5', 'Green Felt Hours · 차분한 재즈 라운지'],
-  ['bgm_holdem6', '오늘도 홀덤 환자들 · 우리 멤버 노래'],
   ['bgm_holdem', '카지노 재즈 (원래 곡)'],
 ];
 const PLAYLIST = { bgm_holdem: HOLDEM_SONGS.map((x) => x[0]) };
+const INST_KEYS = PLAYLIST.bgm_holdem.filter((k) => !OUR_KEYS.includes(k)); // 가사 없는 곡
+/** 우리 노래 위주로 한 바퀴: 우리 노래를 섞어서 다 틀고, 3곡마다 연주곡 하나 (3곡이 안 되면 우리 노래부터 시작해 전체 골고루) */
+const mix = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+export function oursRound(ours, inst) {
+  const o = mix(ours), rest = mix(inst);
+  if (o.length < 3) return [...o, ...rest];
+  const out = [];
+  o.forEach((k, i) => { out.push(k); if (i % 3 === 2 && rest.length) out.push(rest.pop()); });
+  if (rest.length && ours.includes(out[out.length - 1])) out.push(rest.pop()); // 바퀴가 바뀔 때 같은 노래가 바로 또 나오지 않게
+  return out;
+}
+const oursQueue = [];
+function oursAt() { while (oursQueue.length <= songIdx) oursQueue.push(...oursRound(OUR_KEYS, INST_KEYS)); return oursQueue[songIdx]; }
 const XMAS_KEYS = isXmas() ? XMAS_SONGS.map((x) => x[0]) : [];
 let songIdx = 0; // 몇 번째 곡인지 (곡이 끝날 때마다 +1)
 // 돌려 듣기는 무작위 (12/11 g — 사장님 「크리스마스 곡 들려주기하면 랜덤으로」)
@@ -179,15 +199,16 @@ export const VOICE_PACKS = [
 ];
 const curPack = () => VOICE_PACKS.find((x) => x.id === prefs.voicePack) || VOICE_PACKS[0];
 export function setVoicePack(id) { prefs.voicePack = VOICE_PACKS.some((x) => x.id === id) ? id : 'basic'; save(); preloadPack(); }
-export function setSong(k) { prefs.holdemSong = k || 'all'; save(); if (track === 'bgm_holdem' || (track === 'bgm_hub' && XMAS_KEYS.length)) restartTrack(); }
+export function setSong(k) { prefs.holdemSong = k || 'all'; save(); if (track === 'bgm_holdem' || track === 'bgm_hub') restartTrack(); }
 // 설정 화면의 「배경음악」 고르기 목록: [값, 이름]
 export function songChoices() {
   return [
-    ...(isXmas() ? [['all', '크리스마스 곡 무작위로 듣기'], ['mix', '평소 곡까지 전체 무작위로']] : [['all', '전체 곡 무작위로 듣기']]),
+    ...(isXmas() ? [['all', '크리스마스 곡 무작위로 듣기'], ['mix', '평소 곡까지 전체 무작위로']] : [['all', '우리 노래 위주로 듣기'], ['mix', '전체 곡 골고루 듣기']]),
+    ['inst', '가사 없는 곡만 듣기'],
     ...HOLDEM_SONGS.map(([k, t]) => [k, t + '만']),
   ];
 }
-export function songChoice() { const w = prefs.holdemSong || 'all'; return w === 'xmas' || (w === 'mix' && !isXmas()) || !songChoices().some((x) => x[0] === w) ? 'all' : w; }
+export function songChoice() { const w = prefs.holdemSong || 'all'; return w === 'xmas' || !songChoices().some((x) => x[0] === w) ? 'all' : w; }
 export function currentSong() { return bgm && bgmTrack === 'bgm_holdem' ? curSong : null; }
 let curSong = null;
 function pickSong(name) {
@@ -196,12 +217,19 @@ function pickSong(name) {
     if (XMAS_KEYS.includes(w)) return { file: w, loop: true };
     if (!w || w === 'all' || w === 'xmas') return { file: shuffledAt(XMAS_KEYS), loop: false };
   }
+  if (name === 'bgm_hub' && !XMAS_KEYS.length) { // 첫 화면: 우리 노래가 3곡 넘으면 그 노래들 · 우리 노래 한 곡을 골랐으면 그 곡 · 가사 없는 쪽을 골랐으면 원래 첫 화면 곡
+    const w = songChoice();
+    if (OUR_KEYS.includes(w)) return { file: w, loop: true };
+    if (w === 'all' && OURS_MAIN) return { file: oursAt(), loop: false };
+  }
   const list = PLAYLIST[name];
   if (!list || list.length < 2) return { file: name, loop: true };
-  const want = prefs.holdemSong;
+  const want = songChoice();
   // 12월: 기본(전체)도 캐럴만 돌려 듣기 (12/11 — 전엔 캐럴 한 곡 뒤 평소 곡으로 넘어가 '안 바뀌었다'고 느낌) · 'mix' 를 고르면 평소 곡까지
   if (XMAS_KEYS.length && (!want || want === 'all' || want === 'xmas')) return { file: shuffledAt(XMAS_KEYS), loop: false };
   if (want && want !== 'all' && list.includes(want)) return { file: want, loop: true };
+  if (want === 'inst') return { file: shuffledAt(INST_KEYS), loop: false };
+  if (want === 'all') return { file: oursAt(), loop: false };
   return { file: shuffledAt(list), loop: false };
 }
 function restartTrack() { if (bgm) { const old = bgm; bgm = null; release(old); } applyMusic(); }
@@ -212,6 +240,10 @@ let bgmTrack = null;
 export function setTrack(name) {
   if (name === track) return;
   track = name;
+  if (bgm && bgmTrack !== name) { // 첫 화면 ↔ 홀덤에서 같은 노래면 끊지 않고 이어서
+    const p = pickSong(name);
+    if (p.file === curSong && !!bgm.loop === p.loop) bgmTrack = name;
+  }
   if (bgm && bgmTrack !== name) {
     // 이전 곡: 볼륨을 줄이다가 '정해진 횟수 뒤에는 무조건' 멈춘다.
     // (아이폰은 웹에서 볼륨을 못 바꿔서, 볼륨이 0 이 되기를 기다리면 영원히 안 멈춘다)
