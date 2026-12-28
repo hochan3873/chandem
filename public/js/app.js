@@ -1909,12 +1909,13 @@ function maybeInstallPrompt() {
   }, 1800);
 }
 /** 홀덤 첫 화면 갈래 — fr: 친구랑 (방 만들기 · 친구 순위) · ai: 혼자 연습 (AI 상대 · 내 칩 · 티어 순위)
- *  사장님 12/09 밤: 친구들과 하는 것과 AI 연습이 섞여 있어 순위도 돈도 헷갈린다 → 위쪽 스위치로 화면을 통째로 나눈다 (처음엔 친구랑) */
-function hlMode() { return LS.get('chandem:hlMode', 'fr') === 'ai' ? 'ai' : 'fr'; }
+ *  사장님 12/09 밤: 친구들과 하는 것과 AI 연습이 섞여 있어 순위도 돈도 헷갈린다 → 위쪽 스위치로 화면을 통째로 나눈다 
+ *  12/29 사장님: 온라인이 메인 — 스위치 왼쪽도, 처음 열리는 화면도 온라인 (고른 화면은 폰에 기억 · 모두 한 번 온라인부터 보이게 저장 이름을 새로 씀) */
+function hlMode() { return LS.get('chandem:hlMode2', 'ai') === 'fr' ? 'fr' : 'ai'; }
 function hlModeSwHTML() {
   const m = hlMode();
   const b = (k, ic, t, sub) => `<button type="button" role="tab" data-mode="${k}" class="${m === k ? 'on' : ''}" aria-selected="${m === k}">${IC(ic)}<span><b>${t}</b><small>${sub}</small></span></button>`;
-  return `<div class="hl-mode" role="tablist" aria-label="친구랑 · 온라인">${b('fr', 'friends', '친구랑', '방 만들기 · 친구 부르기')}${b('ai', 'cards', '온라인', '바로 앉기 · 내 칩')}</div>`;
+  return `<div class="hl-mode" role="tablist" aria-label="온라인 · 친구랑">${b('ai', 'cards', '온라인', '바로 앉기 · 내 칩')}${b('fr', 'friends', '친구랑', '방 만들기 · 친구 부르기')}</div>`;
 }
 function renderHoldemLobby() {
   // 탭 4개 (홈 · 테이블 · 순위 · 내 정보) + 위쪽 「친구랑 | 혼자 연습」 스위치 (12/09 밤) — 갈래마다 보이는 칸이 다르다 (data-only="fr" · "ai")
@@ -2006,7 +2007,7 @@ function renderHoldemLobby() {
   const setMode = (m) => {
     if (m !== 'ai') m = 'fr';
     if (m === hlMode()) return;
-    LS.set('chandem:hlMode', m);
+    LS.set('chandem:hlMode2', m);
     [$app.querySelector('main.hl-v2'), $app.querySelector('#hl-tabs')].forEach((x) => { if (x) { x.classList.toggle('mode-fr', m === 'fr'); x.classList.toggle('mode-ai', m === 'ai'); } });
     $app.querySelectorAll('.hl-mode [data-mode]').forEach((b) => { const on = b.dataset.mode === m; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     if (m === 'fr' && S.hlTab === 'tables') goTab('home'); else sound.play('tap');
@@ -2155,7 +2156,7 @@ function openHoldemTutorial(i = 0) {
         <li>상대가 많을수록 확률은 낮게 나와요. <b>숫자보다 색과 추천</b>을 먼저 보세요</li>
         <li>콜에 드는 돈이 클수록 더 센 패에만 초록이 떠요</li></ul>
       <p class="muted small"><b>친구랑</b> 칠 땐 안 떠요. 익숙해지면 메뉴 → <b>확률 끄기</b>나 <b>설정</b>에서 끄고 혼자 판단해 보세요.</p>`],
-    ['이제 한 판 해 봐요!', `<p>맨 위 스위치로 <b>「친구랑」</b>(방 만들기 · 친구들과)과 <b>「온라인」</b>(바로 앉기 · 내 칩)을 바꿔요. 순위 · 돈 · 실력 분석도 따로 보여요.</p><p><b>「온라인」 → 바로 한 판</b>을 누르면 귀여운 상주 플레이어들과 바로 연습할 수 있어요. 잃어도 칩은 매일 충전돼요.</p>
+    ['이제 한 판 해 봐요!', `<p>맨 위 스위치로 <b>「온라인」</b>(바로 앉기 · 내 칩)과 <b>「친구랑」</b>(방 만들기 · 친구들과)을 바꿔요. 순위 · 돈 · 실력 분석도 따로 보여요.</p><p><b>「온라인」 → 바로 한 판</b>을 누르면 귀여운 상주 플레이어들과 바로 연습할 수 있어요. 잃어도 칩은 매일 충전돼요.</p>
       <ul class="tut-list"><li>처음엔 <b>좋은 패만</b> 들어가 보세요 (A·K·Q 같은 높은 카드, 페어)</li><li>모르는 말은 내 정보 → <b>홀덤 용어집</b></li><li>이 설명은 내 정보 → <b>처음이에요</b>에서 다시 볼 수 있어요</li></ul>`],
   ];
   const [t, body] = steps[i];
@@ -5145,7 +5146,7 @@ function openSoundModal() {
       <label class="switch"><input type="checkbox" id="snd-music" ${p.music ? 'checked' : ''}><span>배경음악 듣기 <small class="muted">(친구 방에선 작게)</small></span></label>
       <label class="field"><span>배경음악 볼륨 <b id="mvol-val">${Math.round(p.musicVolume * 100)}%</b></span>
         <input type="range" id="snd-mvol" min="0" max="100" value="${Math.round(p.musicVolume * 100)}"></label>
-      ${sound.HOLDEM_SONGS.length > 1 ? `<label class="field"><span>홀덤 배경음악 <small class="muted">(돌려 듣기: 곡이 끝나면 무작위로 다른 곡)</small></span>
+      ${sound.HOLDEM_SONGS.length > 1 ? `<label class="field"><span>배경음악 곡 <small class="muted">(첫 화면 · 홀덤)</small></span>
         <select class="input" id="snd-song">${sound.songChoices().map(([k, t]) => `<option value="${k}" ${sound.songChoice() === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
       </section>
       <section class="set-group"><h3>게임 화면</h3>
