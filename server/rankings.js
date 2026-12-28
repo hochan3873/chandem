@@ -6,6 +6,7 @@
 // 실력 점수 = 판당 칩 득실 + 승률 + 판 수(많이 칠수록 조금 더). 10판 미만은 '배치 중'(데이터 부족).
 // 순위는 60초마다 새로 계산해 둔다. 마스터(운영자)는 순위에서 뺀다. 저장소는 accounts.js 의 것을 그대로 읽기만 한다.
 const { isMasterName } = require('./masters');
+const { noteKey } = require('./player-notes');
 
 const GAMES = ['holdem', 'seotda', 'omok'];
 const MIN_GAMES = 10;
@@ -71,7 +72,7 @@ function cardOf(game, u, pos) {
   const n = played(g, game);
   const master = isMasterName(u.username);
   const card = {
-    nickname: u.nickname, username: u.username, master, game,
+    nickname: u.nickname, username: u.username, master, game, nk: noteKey(u.id),
     played: n, wins: g.wins | 0, winRate: n ? Math.min(100, Math.round(((g.wins | 0) / n) * 1000) / 10) : null,
     enough: n >= MIN_GAMES, need: Math.max(0, MIN_GAMES - n),
     tier: tierFor(game, u.stats), rank: master || n < MIN_GAMES ? null : pos || null, // 배치 중(10판 미만)은 순위 '-'

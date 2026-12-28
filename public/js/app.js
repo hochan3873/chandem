@@ -30,11 +30,11 @@ const socket = io({ transports: ['websocket', 'polling'], auth: { dev: DEV_ID } 
 const AVATAR_COUNT = 10;
 // 특별 캐릭터 (12/28): 꾸미기 상점에서 산 사람만 · 번호 → 이름과 특수 표정 [키, 말풍선, 이름, 소리]
 const CHARS = {
-  11: { id: 'char-raccoon', name: '도박중독 너구리', emotes: [['c11a', '올인이다!!', '올인', 'e_laugh'], ['c11b', '또 잃었어…', '텅 빔', 'e_cry'], ['c11c', '한 판만 더!', '한 판만', 'hmm']] },
-  12: { id: 'char-gorilla', name: '고릴라 회장', emotes: [['c12a', '덤벼.', '덤벼', 'e_mock'], ['c12b', '내 판이다!', '포효', 'e_angry'], ['c12c', '가소롭군', '비웃음', 'hmm']] },
-  13: { id: 'char-duck', name: '멘붕 오리', emotes: [['c13a', '꽥!!!!', '꽥', 'e_angry'], ['c13b', '멘탈 나감', '멘붕', 'gulp'], ['c13c', '나 삐졌어', '삐짐', 'hmm']] },
-  14: { id: 'char-alpaca', name: '포커페이스 알파카', emotes: [['c14a', '퉤!', '퉤', 'e_mock'], ['c14b', '어쩌라고', '어쩌라고', 'hmm'], ['c14c', '훗, 하수들', '도도', 'ding']] },
-  15: { id: 'char-otter', name: '타짜 수달', emotes: [['c15a', '쉿, 블러핑', '쉿', 'hmm'], ['c15b', '돈 냄새~', '돈 냄새', 'e_happy'], ['c15c', '다 보인다~', '다 보여', 'e_laugh']] },
+  11: { id: 'char-raccoon', name: '도박중독 너구리', emotes: [['c11a', '올인이다!!', '올인', 'e_c11a'], ['c11b', '또 잃었어…', '텅 빔', 'e_c11b'], ['c11c', '한 판만 더!', '한 판만', 'e_c11c']] },
+  12: { id: 'char-gorilla', name: '고릴라 회장', emotes: [['c12a', '덤벼.', '덤벼', 'e_c12a'], ['c12b', '내 판이다!', '포효', 'e_c12b'], ['c12c', '가소롭군', '비웃음', 'e_c12c']] },
+  13: { id: 'char-duck', name: '멘붕 오리', emotes: [['c13a', '꽥!!!!', '꽥', 'e_c13a'], ['c13b', '멘탈 나감', '멘붕', 'e_c13b'], ['c13c', '나 삐졌어', '삐짐', 'e_c13c']] },
+  14: { id: 'char-alpaca', name: '포커페이스 알파카', emotes: [['c14a', '퉤!', '퉤', 'e_c14a'], ['c14b', '어쩌라고', '어쩌라고', 'e_c14b'], ['c14c', '훗, 하수들', '도도', 'e_c14c']] },
+  15: { id: 'char-otter', name: '타짜 수달', emotes: [['c15a', '쉿, 블러핑', '쉿', 'e_c15a'], ['c15b', '돈 냄새~', '돈 냄새', 'e_c15b'], ['c15c', '다 보인다~', '다 보여', 'e_c15c']] },
 };
 const isAvatar = (n) => (n >= 1 && n <= AVATAR_COUNT) || !!CHARS[n];
 const S = {
@@ -2710,6 +2710,7 @@ function openFriendInfo(rk, i, back) {
   let mode = sk && !sk.friend && sk.practice ? 'ai' : 'fr';
   openModal(r.me ? '내 정보' : '친구 정보', `<div class="ana fi">
     <div class="fi-head"><b class="fi-name">${esc(r.name)}</b>${r.me ? '<small class="muted">(나)</small>' : ''}${sk && sk.title ? `<span class="hl-title">${IC('crown', 'ic-in')}${esc(sk.title)}</span>` : ''}</div>
+    ${r.me ? '' : noteBox({ name: r.name, nk: r.nk })}
     ${frCardHTML(r, i + 1, rk.length)}
     <h3 class="sub-title">실력</h3>
     <div class="fi-skill">${fiSkillHTML(r, mode)}</div>
@@ -3008,12 +3009,18 @@ function ensureNotes() {
       for (const k of Object.keys(dirty)) if (!dirty[k].c && !String(dirty[k].m || '').trim()) delete S.notes[k];
     } else if (r && r.ok) local();
     else { S.notesFor = '\u0000'; S.notesRetryAt = Date.now() + 30000; return; } // 서버에 못 닿음 → 30초 뒤 다시 (그 사이 고친 것은 모아 둠)
+    syncNoteBox();
     if (S.view === 'room' && S.state) render();
   });
 }
 function noteOf(p) { ensureNotes(); return (S.notes && S.notes[noteKeyOf(p)]) || null; }
 function noteBoxHTML(p, st) {
   if (!p || gameOf(st) === 'omok' || (st.me && p.id === st.me.id)) return '';
+  return noteBox(p);
+}
+/** 메모 칸 (게임 자리 · 순위 · 친구 정보에서 같이 씀) p = { name, nk, isBot } */
+function noteBox(p) {
+  ensureNotes(); // 로비에서 처음 여는 것이면 지금 불러오고, 다 오면 syncNoteBox 가 채움
   const k = noteKeyOf(p); const n = noteOf(p) || {};
   return `<div class="pnote" data-pnote="${esc(k)}" data-pname="${esc(p.name)}">
     <div class="pnote-head"><b>내 메모</b><small>나만 보여요${S.notesMode === 'local' ? ' · 이 기기에만 저장' : ''}</small></div>
@@ -3082,7 +3089,7 @@ function roomStatsHTML(p, st) {
 // [키, 말풍선, 이름, 소리] — 그림은 /img/emotes/<키>.webp
 const EMOTES = [['goodfold', '굿폴드!', '굿폴드', 'ding'], ['nice', '나이스!', '나이스', 'e_happy'], ['laugh', 'ㅋㅋㅋ', '웃음', 'e_laugh'], ['clap', '짝짝짝', '박수', 'clap'], ['think', '흠…', '고민', 'hmm'],
   ['sweat', '쫄린다…', '쫄림', 'gulp'], ['angry', '화났어!', '화남', 'e_angry'], ['cry', '엉엉', '울음', 'e_cry'], ['mock', '메롱~', '메롱', 'e_mock'], ['gg', 'GG', 'GG', 'ding'],
-  ['shock', '헉!', '헉', 'gulp'], ['sorry', '미안~', '미안', 'hmm'], ['sleepy', '졸려…', '졸려', 'hmm'], ['cool', '훗~', '훗', 'ding']];
+  ['shock', '헉!', '헉', 'e_shock'], ['sorry', '미안~', '미안', 'e_sorry'], ['sleepy', '졸려…', '졸려', 'e_sleepy'], ['cool', '훗~', '훗', 'e_cool']];
 const CHAR_EMOTE_LIST = Object.values(CHARS).flatMap((c) => c.emotes);
 // 내 캐릭터가 특별 캐릭터면 특수 표정 3개가 맨 앞에 (사진으로 앉았으면 없음)
 const myEmotes = () => { const st = S.state; const me = st && st.me && st.players.find((p) => p.id === st.me.id); const c = me && !me.photo && CHARS[me.avatar]; return c ? [...c.emotes, ...EMOTES] : EMOTES; };
@@ -3219,6 +3226,8 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   e.preventDefault();
   const id = b.dataset.hush, on = !S.muted.has(id);
+  // 자리 위에 갑자기 뜨는 「끄기」는 스쳐 눌리기 쉬워 두 번 눌러야 꺼진다 (선수 카드 안 버튼은 일부러 연 것이라 한 번)
+  if (on && b.classList.contains('fx-radio') && !radio.confirmTap(`hush:${id}`, () => { const ask = !b.classList.contains('ask'); b.classList.toggle('ask', ask); const t = b.querySelector('b'); if (t) t.textContent = ask ? '한 번 더' : '끄기'; })) return;
   const p = S.state && S.state.players.find((x) => x.id === id);
   setMute(id, on); syncChatMini();
   toast(on ? `${p ? p.name : '그 사람'}님을 음소거했어요 · 그 사람 자리를 누르면 풀 수 있어요` : `${p ? p.name : '그 사람'}님 소리를 다시 들어요`, 'info');
@@ -7425,7 +7434,7 @@ function goHome() {
   if (S.view !== 'room' || !S.state) { toHome(); return; }
   openExitMenu();
 }
-RK.init({ S, esc, fmt, signed, openModal, closeModal, render: () => render(), openLogin: () => openLogin() });
+RK.init({ noteBox: (p, g) => (g === 'omok' ? '' : noteBox(p)), S, esc, fmt, signed, openModal, closeModal, render: () => render(), openLogin: () => openLogin() });
 P.init({
   S, openModal, closeModal, toast, esc, fmt, signed, render, loadMe, openLogin, setAuth, logout, sound, LS, app: $app,
   watchRoom: (code) => { S.wantSpectate = true; nav('/r/' + code); boot(); },

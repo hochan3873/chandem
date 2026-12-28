@@ -13,6 +13,9 @@
 const crypto = require('crypto');
 const { newDeck, bestHand, compareScore } = require('./engine/cards');
 const bot = require('./bot');
+const { isOwnerName } = require('./masters');
+/** 꾸미기 · 캐릭터를 전부 공짜로 쓰는 계정: 운영자 + 사장님 아이디 둘 다 (12/28 — 크롬 쪽 아이디는 빠져 있었음) */
+const freeAll = (u) => !!(u && (u.isMaster || isOwnerName(u.username)));
 
 const BASE = 10000;          // 기본금 (처음 지갑 · 하루 충전 금액)
 const REFILLS_PER_DAY = 3;   // 기본금 아래로 떨어졌을 때 하루 충전 횟수
@@ -450,7 +453,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     if (ident.user) p.name = ident.user.nickname;
     // 손님 이름은 이 기기에 적힌 이름 그대로 · 빈 이름이 오면 비운다 (로그아웃한 계정 닉네임이 손님 카드에 남지 않게)
     else if (typeof name === 'string') p.name = name.trim().slice(0, 11);
-    if (ident.user && ident.user.isMaster) p.master = true;
+    if (freeAll(ident.user)) p.master = true;
     return { key: k, p };
   }
   const refillsLeft = (p) => (p.refill.day === kstDay(now()) ? REFILLS_PER_DAY - p.refill.used : REFILLS_PER_DAY);
@@ -686,7 +689,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   /** 이 사람이 쓸 수 있는 특별 캐릭터 번호들 (방에 앉을 때 서버가 확인) */
   function charsOf(ident) {
     const k = keyOf(ident); const p = k && data.profiles[k];
-    if (ident.user && ident.user.isMaster) return SHOP.filter((x) => x.kind === 'char').map((x) => x.av);
+    if (freeAll(ident.user)) return SHOP.filter((x) => x.kind === 'char').map((x) => x.av);
     if (!p || !p.items) return [];
     return SHOP.filter((x) => x.kind === 'char' && (p.master || p.items.owned.includes(x.id))).map((x) => x.av);
   }

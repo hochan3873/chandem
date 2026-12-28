@@ -76,6 +76,21 @@ test('운영자(찬) 계정도 티어 순위 · 시즌 순위에 나온다 (12/1
   assert.equal(pro.me({ user: { id: 'M1', nickname: '찬', isMaster: true } }).rank.rank, 1);
 });
 
+test('사장님 아이디 둘 다 캐릭터 · 꾸미기를 칩 없이 전부 쓴다 · 다른 사람은 사야 한다 (12/28)', () => {
+  const pro = createHoldemPro({});
+  for (const username of ['gun8401', 'gun84011']) {
+    const ident = { user: { id: 'O-' + username, nickname: '찬', username } };
+    assert.deepEqual(pro.charsOf(ident).sort((a, b) => a - b), [11, 12, 13, 14, 15]);
+    const me = pro.me(ident);
+    assert.equal(me.items.owned.length, me.items.shop.length);
+    const before = me.wallet;
+    assert.equal(pro.buy(ident, 'char-gorilla').me.wallet, before);
+  }
+  const other = { user: { id: 'X1', nickname: '친구', username: 'friend1' } };
+  assert.deepEqual(pro.charsOf(other), []);
+  assert.ok(!pro.me(other).items.owned.includes('char-gorilla'));
+});
+
 test('지갑: 기본금으로 시작 · 바이인/캐시아웃 · 기본금 아래면 하루 3번 충전', () => {
   let T = Date.UTC(2026, 9, 15, 3);
   const pro = createHoldemPro({ now: () => T });

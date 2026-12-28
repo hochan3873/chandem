@@ -41,23 +41,43 @@ export const isRecording = () => !!rec;
 const SPK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
 const SPK_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
 const listening = () => sound.getPrefs().radio !== false;
-/** 무전 옆 음소거 버튼 HTML */
-export function muteHTML() {
-  const on = listening();
-  return `<button type="button" class="tool-btn radio-mute${on ? '' : ' off'}" id="radio-mute" aria-pressed="${on ? 'false' : 'true'}" aria-label="${on ? '무전 소리 끄기' : '무전 소리 켜기'}">${on ? SPK : SPK_OFF}<span>${on ? '듣기' : '음소거'}</span></button>`;
+// 12/28 스쳐서 꺼지지 않게: 끌 때는 두 번 눌러야 한다 (첫 번째 누르면 빨갛게 「끄기?」 → 3초 안에 한 번 더). 켤 때는 한 번.
+let armed = null; // { key, at, timer }
+const ARM_MS = 3000, ARM_MIN = 250; // 너무 빨리 두 번 닿은 것(떨림)은 한 번으로 본다
+export function confirmTap(key, redraw) {
+  const now = Date.now();
+  if (armed && armed.key === key && now - armed.at < ARM_MS) {
+    if (now - armed.at < ARM_MIN) return false;
+    clearTimeout(armed.timer); armed = null;
+    return true;
+  }
+  if (armed) { clearTimeout(armed.timer); const old = armed; armed = null; old.redraw(); }
+  armed = { key, at: now, redraw, timer: setTimeout(() => { armed = null; redraw(); }, ARM_MS) };
+  redraw();
+  return false;
 }
-/** 내 차례 줄의 작은 음소거 버튼 (내 차례엔 아래 도구 줄이 숨어서 누를 수 없던 것) */
-export function muteMiniHTML() {
-  const on = listening();
-  return `<button type="button" class="radio-mute-mini${on ? '' : ' off'}" aria-pressed="${on ? 'false' : 'true'}" aria-label="${on ? '무전 소리 끄기' : '무전 소리 켜기'}">${on ? SPK : SPK_OFF}</button>`;
-}
-function toggleListen() {
-  const on = !listening();
-  sound.setRadio(on);
-  if (!on) { queue.length = 0; document.querySelectorAll('.fx-radio').forEach((el) => el.remove()); }
+const isArmed = (key) => !!armed && armed.key === key;
+function redrawMute() {
   const b = document.getElementById('radio-mute');
   if (b) b.outerHTML = muteHTML();
   document.querySelectorAll('.radio-mute-mini').forEach((x) => { x.outerHTML = muteMiniHTML(); });
+}
+/** 무전 옆 음소거 버튼 HTML */
+export function muteHTML() {
+  const on = listening(), ask = on && isArmed('radio');
+  return `<button type="button" class="tool-btn radio-mute${on ? '' : ' off'}${ask ? ' ask' : ''}" id="radio-mute" aria-pressed="${on ? 'false' : 'true'}" aria-label="${ask ? '한 번 더 누르면 무전 소리 끄기' : on ? '무전 소리 끄기' : '무전 소리 켜기'}">${on && !ask ? SPK : SPK_OFF}<span>${ask ? '끄기?' : on ? '듣기' : '음소거'}</span></button>`;
+}
+/** 내 차례 줄의 작은 음소거 버튼 (내 차례엔 아래 도구 줄이 숨어서 누를 수 없던 것) */
+export function muteMiniHTML() {
+  const on = listening(), ask = on && isArmed('radio');
+  return `<button type="button" class="radio-mute-mini${on ? '' : ' off'}${ask ? ' ask' : ''}" aria-pressed="${on ? 'false' : 'true'}" aria-label="${ask ? '한 번 더 누르면 무전 소리 끄기' : on ? '무전 소리 끄기' : '무전 소리 켜기'}">${ask ? '<b>끄기?</b>' : on ? SPK : SPK_OFF}</button>`;
+}
+function toggleListen() {
+  const on = !listening();
+  if (!on && !confirmTap('radio', redrawMute)) return;
+  sound.setRadio(on);
+  if (!on) { queue.length = 0; document.querySelectorAll('.fx-radio').forEach((el) => el.remove()); }
+  redrawMute();
   D.toast(on ? '무전 소리를 다시 들어요' : '무전 소리를 껐어요 · 다시 누르면 들려요 (내 무전 보내기는 그대로 돼요)', 'info');
 }
 

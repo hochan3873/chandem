@@ -5,6 +5,7 @@
 // 사이트 저장소(kv)에 'cashHistory' 로 저장 — 저장할 때마다 저장소 것과 합침 (배포 때 두 서버가 서로 지우지 않게 · server/kv-list.js).
 
 const { createKvList } = require('./kv-list');
+const { noteKey } = require('./player-notes');
 
 const KEEP = 600; // 전체에서 최근 몇 개까지
 
@@ -106,6 +107,7 @@ function friendBoard(cash, tour, nick = new Map(), skillOf = null) {
       games: c.n + t.n,
       last: Math.max(c.last || 0, t.last || 0),
       member: k.startsWith('u:'),
+      nk: k.startsWith('u:') ? noteKey(k.slice(2)) : null, // 상대 메모 열쇠 (게임 자리에서 쓴 메모와 같은 것 · 계정 번호는 안 보냄)
       skill: k.startsWith('u:') && skillOf ? skillOf(k) || null : null,
     });
   }

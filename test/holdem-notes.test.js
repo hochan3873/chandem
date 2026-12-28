@@ -99,3 +99,13 @@ test('서버: 손님은 저장 안 됨 · 로그인하면 내 메모만 보임 �
     await srv.close();
   }
 });
+
+test('친구 순위 줄에도 게임 자리와 같은 메모 열쇠가 온다 (손님은 없음)', () => {
+  const { friendBoard } = require('../server/cash-history');
+  const { noteKey } = require('../server/player-notes');
+  const row = (name) => ({ n: 1, wins: 1, losses: 0, hp: 10, hw: 3, last: 1, name });
+  const rows = friendBoard(new Map([['u:42', row('민수')], ['n:손님', row('손님')]]), new Map());
+  assert.equal(rows.find((r) => r.name === '민수').nk, noteKey('42'));
+  assert.equal(rows.find((r) => r.name === '손님').nk, null);
+  assert.ok(!JSON.stringify(rows).includes('u:42'), '계정 번호는 안 보냄');
+});

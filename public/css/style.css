@@ -1743,7 +1743,8 @@ body.in-room[data-theme="holdem"] .seat-folded { opacity: .45; }
 .radio-btn.wait { opacity: .7; }
 .tool-btn.radio-mute { width: 50px; }
 .radio-mute-mini { position: relative; flex: none; display: grid; place-items: center; width: 38px; height: 28px; margin: -4px 0; padding: 0; border-radius: 9px; border: 1px solid rgba(255, 220, 150, .3); background: rgba(40, 18, 14, .9); color: #f3dcb0; cursor: pointer; }
-.radio-mute-mini::after { content: ''; position: absolute; inset: -8px -4px -3px; } /* 손가락으로 누르는 범위는 조금 넓게 */
+.radio-mute-mini.ask { width: 50px; background: #e5484d; border-color: #ffb3a8; color: #fff; font: 800 .74rem/1 var(--font); white-space: nowrap; }
+.tool-btn.radio-mute.ask { background: #e5484d; border-color: #ffb3a8; color: #fff; }
 .radio-mute-mini svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
 .radio-mute-mini.off { color: #ff9a8a; border-color: rgba(255, 120, 100, .6); }
 .tool-btn.radio-mute.off { color: #ff9a8a; border-color: rgba(255, 120, 100, .5); }
@@ -1751,7 +1752,7 @@ body.in-room[data-theme="holdem"] .seat-folded { opacity: .45; }
 @keyframes radioPulse { 50% { box-shadow: 0 0 0 6px rgba(255, 110, 90, .18), 0 0 22px rgba(255, 80, 60, .75); } }
 /* 받은 무전: 말하는 사람 자리 위 표시 */
 .fx-radio { position: fixed; transform: translate(-50%, -100%); display: flex; align-items: center; gap: 4px; padding: 4px 9px 4px 7px; border-radius: 99px; background: rgba(20, 8, 6, .9); border: 1px solid rgba(255, 140, 110, .7); color: #ffd9c8; font: 800 .72rem/1 var(--font); box-shadow: 0 4px 12px rgba(0, 0, 0, .5); z-index: 3; pointer-events: auto; cursor: pointer; min-height: 30px; }
-.fx-radio::after { content: ''; position: absolute; inset: -8px; } /* 손가락으로 누르기 쉽게 */
+.fx-radio.ask b { background: #fff; color: #c4262c; }
 .fx-radio b { margin-left: 3px; padding: 4px 7px; border-radius: 99px; background: #e5484d; color: #fff; font-size: .7rem; line-height: 1; white-space: nowrap; }
 .pc-hush { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px 10px; margin: 8px 0; }
 .pc-hush .btn { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -3138,11 +3139,11 @@ body.in-room[data-theme="holdem"] .game:not([data-orient="land"]) .act2-odds { p
 .xmas-snow, .xmas-lights { display: none; }
 body.winter .xmas-snow { display: block; position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 body.winter .xmas-snow::before, body.winter .xmas-snow::after { content: ''; position: absolute; left: 0; right: 0; will-change: transform; }
-body.winter .xmas-snow::before { top: -220px; bottom: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cdefs%3E%3CradialGradient id='g'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.55' stop-color='%23fff' stop-opacity='.85'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='52.4' cy='119.7' r='1.6' fill='url(%23g)' opacity='0.66'/%3E%3Ccircle cx='137.7' cy='14.4' r='1.2' fill='url(%23g)' opacity='0.74'/%3E%3Ccircle cx='57.1' cy='51.6' r='2.2' fill='url(%23g)' opacity='0.61'/%3E%3Ccircle cx='184.0' cy='104.8' r='1.8' fill='url(%23g)' opacity='0.50'/%3E%3Ccircle cx='139.7' cy='191.0' r='1.7' fill='url(%23g)' opacity='0.71'/%3E%3Ccircle cx='147.7' cy='14.1' r='2.0' fill='url(%23g)' opacity='0.66'/%3E%3Ccircle cx='66.3' cy='6.8' r='2.1' fill='url(%23g)' opacity='0.62'/%3E%3Ccircle cx='158.1' cy='193.3' r='1.9' fill='url(%23g)' opacity='0.77'/%3E%3Ccircle cx='86.9' cy='176.2' r='1.6' fill='url(%23g)' opacity='0.78'/%3E%3Ccircle cx='193.4' cy='21.4' r='1.3' fill='url(%23g)' opacity='0.53'/%3E%3Ccircle cx='212.4' cy='96.0' r='1.8' fill='url(%23g)' opacity='0.56'/%3E%3Ccircle cx='111.6' cy='84.9' r='1.6' fill='url(%23g)' opacity='0.65'/%3E%3Ccircle cx='128.5' cy='198.9' r='1.9' fill='url(%23g)' opacity='0.78'/%3E%3Ccircle cx='188.4' cy='218.0' r='1.9' fill='url(%23g)' opacity='0.51'/%3E%3Ccircle cx='189.3' cy='212.2' r='2.1' fill='url(%23g)' opacity='0.65'/%3E%3Ccircle cx='157.0' cy='46.4' r='2.0' fill='url(%23g)' opacity='0.65'/%3E%3C/svg%3E") 0 0 / 220px 220px repeat; animation: xmSnow1 11s linear infinite; }
-body.winter .xmas-snow::after { top: -340px; bottom: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='340'%3E%3Cdefs%3E%3CradialGradient id='g'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.55' stop-color='%23fff' stop-opacity='.85'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='157.4' cy='126.9' r='2.6' fill='url(%23g)' opacity='0.85'/%3E%3Ccircle cx='2.2' cy='170.9' r='3.5' fill='url(%23g)' opacity='0.58'/%3E%3Ccircle cx='188.5' cy='209.7' r='2.4' fill='url(%23g)' opacity='0.68'/%3E%3Ccircle cx='239.2' cy='153.7' r='3.3' fill='url(%23g)' opacity='0.61'/%3E%3Ccircle cx='80.9' cy='37.7' r='3.0' fill='url(%23g)' opacity='0.87'/%3E%3Ccircle cx='200.7' cy='263.2' r='2.9' fill='url(%23g)' opacity='0.81'/%3E%3Ccircle cx='34.6' cy='99.0' r='3.2' fill='url(%23g)' opacity='0.80'/%3E%3Ccircle cx='143.4' cy='29.8' r='2.7' fill='url(%23g)' opacity='0.62'/%3E%3Ccircle cx='95.6' cy='275.2' r='2.6' fill='url(%23g)' opacity='0.86'/%3E%3Ccircle cx='299.0' cy='18.6' r='2.9' fill='url(%23g)' opacity='0.72'/%3E%3C/svg%3E") 60px 0 / 340px 340px repeat; animation: xmSnow2 17s linear infinite; opacity: .8; }
+body.winter .xmas-snow::before { top: -520px; bottom: 0; background: url('/img/holdem/winter-snow.webp') 0 0 / 520px 520px; opacity: .34; animation: xmSnow1 30s linear infinite; }
+body.winter .xmas-snow::after { top: -300px; bottom: 0; background: url('/img/holdem/winter-snow.webp') 130px 90px / 300px 300px; opacity: .2; animation: xmSnow2 26s linear infinite; }
 body.winter.in-room .xmas-snow { opacity: .55; }
-@keyframes xmSnow1 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 220px, 0); } }
-@keyframes xmSnow2 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 340px, 0); } }
+@keyframes xmSnow1 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 520px, 0); } }
+@keyframes xmSnow2 { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 300px, 0); } }
 body.xmas .xmas-lights { display: block; position: absolute; left: 0; right: 0; top: calc(100% - 12px); height: 38px; z-index: 0; pointer-events: none; background: url('/img/holdem/xmas-lights.webp') 0 0 / auto 100% repeat-x; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .5)); }
 body.xmas .xmas-lights::before, body.xmas .xmas-lights::after { content: ''; position: absolute; inset: 0; background-position: 0 0; background-size: auto 100%; background-repeat: repeat-x; animation: xmBlink 1.8s steps(1, end) infinite; }
 body.xmas .xmas-lights::before { background-image: url('/img/holdem/xmas-glow0.webp'); }
@@ -3278,7 +3279,7 @@ body.in-room[data-theme="holdem"] .game[data-orient="land"] .table { bottom: max
 .seat-folded .seat-cards.lens .card { opacity: .45; }
 
 /* 겨울 장식 (12/28): 크리스마스가 지나면 전구 자리에 고드름 */
-body.winter:not(.xmas) .xmas-lights { display: block; position: absolute; left: 0; right: 0; top: calc(100% - 8px); height: 30px; z-index: 0; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='38'%3E%3Cdefs%3E%3ClinearGradient id='i' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ffffff'/%3E%3Cstop offset='.35' stop-color='%23cfeaff'/%3E%3Cstop offset='1' stop-color='%238cc8f5' stop-opacity='.55'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0 0H240V7L234 9 231 24 227 9 219 8 215 16 211 8 200 9 195 33 189 9 178 8 174 19 170 8 158 9 154 27 149 9 138 8 133 14 129 8 119 9 113 36 107 9 96 8 92 18 88 8 77 9 72 29 67 9 55 8 51 15 47 8 36 9 31 31 26 9 15 8 11 20 7 8 0 7Z' fill='url(%23i)'/%3E%3C/svg%3E") 0 0 / auto 100% repeat-x; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45)); opacity: .92; }
+body.winter:not(.xmas) .xmas-lights { display: block; position: absolute; left: 0; right: 0; top: calc(100% - 16px); height: 46px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, transparent, #000 14px calc(100% - 14px), transparent); z-index: 0; pointer-events: none; background: url('/img/holdem/winter-ice.webp') 0 0 / auto 100% repeat-x; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .45)); }
 
 /* 특별 캐릭터 (12/28): 고르는 칸 자물쇠 · 상점 · 특수 표정 */
 .av-char { position: relative; }
