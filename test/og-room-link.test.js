@@ -17,7 +17,7 @@ async function boot() {
     const get = (k) => ((html.match(new RegExp(`og:${k}" content="([^"]*)`)) || [])[1] || '').replace(/&amp;/g, '&');
     return { title: get('title'), desc: get('description'), img: get('image'), url: get('url') };
   };
-  const signup = async (u) => (await (await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: u, password: 'secret12', nickname: '지훈이' }) })).json());
+  const signup = async (u) => (await (await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ realName: '시험이름', username: u, password: 'secret12', nickname: '지훈이' }) })).json());
   const close = async () => { for (const r of srv.rooms.values()) { try { r.clearAllTimers(); } catch {} } socks.forEach((s) => s.close()); await srv.close(); };
   return { srv, base, mk, og, signup, close };
 }

@@ -19,14 +19,14 @@ const req = (method, url, body, token, ip) => fetch(base + url, {
 const until = async (fn, ms = 20000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await new Promise((r) => setTimeout(r, 30)); } throw new Error('시간 초과'); };
 
 test('이 기기로 계속하기: 닉네임만으로 계정 · 겹치면 숫자 · 복구 코드 · 로그인 가능 · IP당 제한', async () => {
-  const a = await req('POST', '/api/site/device-account', { nickname: '민수' });
+  const a = await req('POST', '/api/site/device-account', { realName: '시험이름', nickname: '민수' });
   assert.equal(a.ok, true, a.message);
   assert.match(a.username, /^dv[a-z0-9]{8}$/);
   assert.ok(a.password.length >= 20);
   assert.match(a.code, /^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
   assert.equal(a.user.nickname, '민수');
   assert.equal((await req('GET', '/api/auth/me', null, a.token)).ok, true);
-  const b = await req('POST', '/api/site/device-account', { nickname: '민수' });
+  const b = await req('POST', '/api/site/device-account', { realName: '시험이름', nickname: '민수' });
   assert.equal(b.user.nickname, '민수2', '닉네임이 겹치면 숫자를 붙임');
   assert.notEqual(a.username, b.username);
   // 저장된 아이디·비밀번호로 다시 로그인 (토큰이 만료돼도)
@@ -38,14 +38,14 @@ test('이 기기로 계속하기: 닉네임만으로 계정 · 겹치면 숫자 
   assert.equal(u.meta.device, true);
   assert.ok(!JSON.stringify(u).includes(a.password), '비밀번호 원문 저장 안 함');
   // 욕설 닉네임 거절 · IP당 한 시간 3개
-  assert.equal((await req('POST', '/api/site/device-account', { nickname: '시발' })).ok, false);
+  assert.equal((await req('POST', '/api/site/device-account', { realName: '시험이름', nickname: '시발' })).ok, false);
   const ip = '10.99.0.1';
-  for (let i = 0; i < 3; i++) assert.equal((await req('POST', '/api/site/device-account', { nickname: '손' + i }, null, ip)).ok, true);
-  assert.equal((await req('POST', '/api/site/device-account', { nickname: '손9' }, null, ip)).ok, false);
+  for (let i = 0; i < 3; i++) assert.equal((await req('POST', '/api/site/device-account', { realName: '시험이름', nickname: '손' + i }, null, ip)).ok, true);
+  assert.equal((await req('POST', '/api/site/device-account', { realName: '시험이름', nickname: '손9' }, null, ip)).ok, false);
 });
 
 test('방 안에서 로그인: 판 도중이면 다음 판부터, 손님으로 한 판은 소급하지 않음', async () => {
-  const acc = await req('POST', '/api/site/device-account', { nickname: '늦은로그인' });
+  const acc = await req('POST', '/api/site/device-account', { realName: '시험이름', nickname: '늦은로그인' });
   const s = connect(base, { transports: ['websocket'], forceNew: true });
   s.last = null;
   let auto = true;

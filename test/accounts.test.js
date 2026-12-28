@@ -31,13 +31,13 @@ async function until(fn, ms = 5000) {
 }
 
 test('가입 · 로그인 · 내 정보, 중복 아이디와 틀린 비밀번호는 거절', async () => {
-  const a = await post('/api/auth/signup', { username: 'chan', password: 'secret12', nickname: '찬' });
+  const a = await post('/api/auth/signup', { realName: '시험이름', username: 'chan', password: 'secret12', nickname: '찬' });
   assert.equal(a.ok, true, a.message);
   assert.ok(a.token);
   assert.equal(a.user.nickname, '찬');
   assert.equal(a.user.stats.omok.rating, 1000);
-  assert.equal((await post('/api/auth/signup', { username: 'CHAN', password: 'xxxxxx', nickname: '가짜' })).ok, false);
-  assert.equal((await post('/api/auth/signup', { username: 'a', password: 'secret12', nickname: 'x' })).ok, false);
+  assert.equal((await post('/api/auth/signup', { realName: '시험이름', username: 'CHAN', password: 'xxxxxx', nickname: '가짜' })).ok, false);
+  assert.equal((await post('/api/auth/signup', { realName: '시험이름', username: 'a', password: 'secret12', nickname: 'x' })).ok, false);
   assert.equal((await post('/api/auth/login', { username: 'chan', password: 'wrong!!' })).ok, false);
   const l = await post('/api/auth/login', { username: 'chan', password: 'secret12' });
   assert.equal(l.ok, true);
@@ -50,7 +50,7 @@ test('가입 · 로그인 · 내 정보, 중복 아이디와 틀린 비밀번호
 });
 
 test('로그인한 채로 방에 들어가면 계정 닉네임으로 참가하고, 홀덤 전적이 쌓인다', async () => {
-  const { token } = await post('/api/auth/signup', { username: 'holdem1', password: 'secret12', nickname: '홀덤왕' });
+  const { token } = await post('/api/auth/signup', { realName: '시험이름', username: 'holdem1', password: 'secret12', nickname: '홀덤왕' });
   const a = client();
   const r = await a.call('room:practice', { name: '아무거나', bots: 2, auth: token });
   assert.equal(r.ok, true, r.message);
@@ -69,7 +69,7 @@ test('로그인한 채로 방에 들어가면 계정 닉네임으로 참가하�
 });
 
 test('오목: AI 를 이기면 점수가 오르고 티어가 정해진다, 랭킹에 나온다', async () => {
-  const { token, user } = await post('/api/auth/signup', { username: 'omok1', password: 'secret12', nickname: '오목신' });
+  const { token, user } = await post('/api/auth/signup', { realName: '시험이름', username: 'omok1', password: 'secret12', nickname: '오목신' });
   const a = client();
   let rating = null;
   a.on('rating', (list) => { rating = list; });

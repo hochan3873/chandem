@@ -1,0 +1,55 @@
+'use strict';
+// 처음 닉네임 · 가입할 때 적는 이름 (12/29 — 닉네임을 자꾸 바꿔 누가 누군지 모르겠다)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createServer } = require('../server/index');
+
+let srv, base, ip = 0;
+test.before(async () => { srv = createServer({ port: 0 }); base = `http://127.0.0.1:${await srv.listen()}`; });
+test.after(async () => { await srv.close(); });
+const req = (method, url, body, token) => fetch(base + url, {
+  method, headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.77.0.${++ip}`, ...(token ? { authorization: 'Bearer ' + token } : {}) },
+  body: body ? JSON.stringify(body) : undefined,
+}).then((r) => r.json());
+const join = (username, nickname, realName) => req('POST', '/api/auth/signup', { username, password: 'secret12', nickname, realName });
+const card = async (u, token) => (await req('GET', `/api/rank/card/holdem?user=${u}`, null, token)).card;
+
+test('가입할 때 이름을 꼭 적어야 함 (아이디 가입 · 이 기기로 시작)', async () => {
+  for (const bad of [undefined, '', '김', '1234', 'ㅋㅋ', '<b>홍</b>']) {
+    assert.equal((await join('noname1', '무명', bad)).ok, false, String(bad));
+    assert.equal((await req('POST', '/api/site/device-account', { nickname: '무명', realName: bad })).ok, false, String(bad));
+  }
+  const d = await req('POST', '/api/site/device-account', { nickname: '기기', realName: ' 홍 길동 ' });
+  assert.equal(d.ok, true, d.message);
+  assert.equal((await srv.accounts.store.byId(d.user.id)).meta.real, '홍 길동');
+});
+
+test('처음 닉네임은 누구나 · 이름은 같이 게임한 친구에게만', async () => {
+  const a = await join('org_a', '처음이', '김하나'), b = await join('org_b', '친구', '이두리'), c = await join('org_c', '남남', '박세모');
+  assert.ok(a.ok && b.ok && c.ok);
+  assert.equal(a.user.real, undefined); assert.equal(a.user.meta, undefined);
+  assert.equal((await card('org_a')).first, null, '안 바꿨으면 안 보임');
+  assert.equal((await req('POST', '/api/site/account/nickname', { nickname: '바뀐이' }, a.token)).ok, true);
+  assert.deepEqual([(await card('org_a')).first, (await card('org_a')).real], ['처음이', null], '로그인 안 한 사람');
+  assert.equal((await card('org_a', c.token)).real, null, '같이 안 친 사람');
+  srv.cashHistory.record({ code: 'AAAA', at: Date.now(), by: b.user.id, hands: 5, rows: [{ name: '처음이', uid: a.user.id, in: 100, out: 200 }, { name: '친구', uid: b.user.id, in: 100, out: 0 }] });
+  assert.deepEqual([(await card('org_a', b.token)).first, (await card('org_a', b.token)).real], ['처음이', '김하나']);
+  assert.equal((await card('org_a', c.token)).real, null);
+  const f = await req('GET', '/api/holdem/friends', null, b.token);
+  const r = f.ranking.find((x) => x.name === '바뀐이'); assert.deepEqual([r.first, r.real], ['처음이', '김하나'], '친구 순위에서 누른 창');
+  // 또 바꿔도(하루 지난 셈) 처음 닉네임은 그대로
+  const u = await srv.accounts.store.byId(a.user.id); u.meta.nickAt = 0;
+  assert.equal((await req('POST', '/api/site/account/nickname', { nickname: '또바꿈' }, a.token)).ok, true);
+  assert.equal((await card('org_a')).first, '처음이');
+});
+
+test('예전에 바꾼 사람: 지난 게임 기록에 남은 가장 오래된 이름이 처음 닉네임', async () => {
+  const a = await join('old_a', '지금이름', '최옛날'), b = await join('old_b', '옆사람', '정옆집');
+  const u = await srv.accounts.store.byId(a.user.id); u.meta = {}; // 12/29 전 계정
+  const rows = (n) => [{ name: n, uid: a.user.id, in: 1, out: 2 }, { name: '옆사람', uid: b.user.id, in: 2, out: 1 }];
+  srv.cashHistory.record({ code: 'BBBB', at: 1000, rows: rows('옛이름 (2)') });
+  srv.cashHistory.record({ code: 'CCCC', at: 2000, rows: rows('중간이름') });
+  assert.deepEqual([(await card('old_a')).first, (await card('old_a', b.token)).real], ['옛이름', null]);
+  await req('POST', '/api/site/account/nickname', { nickname: '새이름' }, a.token);
+  assert.equal((await srv.accounts.store.byId(a.user.id)).meta.nick0, '옛이름');
+});

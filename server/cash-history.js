@@ -74,6 +74,13 @@ function createCashHistory({ now = Date.now, kv = null } = {}) {
         })).sort((a, b) => b.net - a.net),
       }));
     },
+    /** 이 계정이 기록에 남긴 가장 오래된 이름 → { name, at } | null */
+    firstName(uid) {
+      for (let i = store.list.length - 1; i >= 0; i--) { const r = store.list[i].rows.find((x) => x.uid === uid); if (r) return { name: r.name, at: store.list[i].at }; }
+      return null;
+    },
+    /** 두 계정이 같이 한 게임이 있나 */
+    together: (a, b) => store.list.some((e) => e.rows.some((r) => r.uid === a) && e.rows.some((r) => r.uid === b)),
     /** 사장님: 없는 판으로 / 되돌리기 (순위 · 승률 · 목록에서 빠지고 사장님에게만 흐리게 보임) */
     has: (id) => store.has(id),
     setVoid: (id, on) => store.setVoid(id, on, now()),
@@ -91,7 +98,7 @@ function createCashHistory({ now = Date.now, kv = null } = {}) {
  * 정렬: 우승 · 딴 채로 끝낸 게임이 많은 순 → 게임 승률 → 잃은 게임이 적은 순 → 게임 수
  * @param skillOf  'u:계정아이디' → 홀덤 실력 (친구를 누르면 보임 · 12/10) · 손님은 실력 기록이 없어 null · 키는 안 내보냄
  */
-function friendBoard(cash, tour, nick = new Map(), skillOf = null) {
+function friendBoard(cash, tour, nick = new Map(), skillOf = null, originOf = null) {
   const keys = new Set([...cash.keys(), ...tour.keys()]);
   const out = [];
   for (const k of keys) {
@@ -109,6 +116,7 @@ function friendBoard(cash, tour, nick = new Map(), skillOf = null) {
       member: k.startsWith('u:'),
       nk: k.startsWith('u:') ? noteKey(k.slice(2)) : null, // 상대 메모 열쇠 (게임 자리에서 쓴 메모와 같은 것 · 계정 번호는 안 보냄)
       skill: k.startsWith('u:') && skillOf ? skillOf(k) || null : null,
+      ...(k.startsWith('u:') && originOf ? originOf(k.slice(2), name) : null), // first: 처음 닉네임 · real: 가입 때 적은 이름
     });
   }
   const gr = (x) => (x.cash.gameRate == null ? -1 : x.cash.gameRate);

@@ -3,7 +3,7 @@
 // 관리(마스터) 화면용 API 는 server/admin.js
 const crypto = require('crypto');
 const { createSiteStore } = require('./site-store');
-const { AuthError, hashPassword, checkPassword } = require('./accounts');
+const { AuthError, hashPassword, checkPassword, checkRealName } = require('./accounts');
 const { isMasterName } = require('./masters');
 
 // 출석 보상 (7일 주기, 랑방 코인). 7일째는 큰 보상
@@ -91,6 +91,7 @@ function createSite({ acct, file = null, now = Date.now } = {}) {
     acct.noteMeta(u.id, meta);
   }
   const metaOf = (u) => ({ ...(u.meta || {}) });
+  let firstNick = () => null; // 계정 아이디 → 지난 게임 기록에 남은 가장 오래된 이름 (index.js 가 붙임 · 12/29 전에 바꾼 사람용)
 
   // ── 점검 모드 ──
   const getMaintenance = () => ({ ...maintenance });
@@ -175,8 +176,9 @@ function createSite({ acct, file = null, now = Date.now } = {}) {
         throw new AuthError(`닉네임은 하루에 한 번 바꿀 수 있어요 (${h}시간 뒤에 다시)`);
       }
       if (await store.nicknameTaken(nick, u.id)) throw new AuthError('이미 누가 쓰고 있는 닉네임이에요');
+      const nick0 = meta.nick0 || firstNick(u.id) || u.nickname; // 맨 처음 닉네임은 한 번 정해지면 안 바뀐다
       await store.setNickname(u.id, nick);
-      if (!byMaster) await saveMeta(u, { ...meta, nickAt: now() });
+      await saveMeta(u, { ...meta, nick0, ...(byMaster ? null : { nickAt: now() }) });
       u.nickname = nick;
       return { user: acct.publicUser(u) };
     });
@@ -319,8 +321,9 @@ function createSite({ acct, file = null, now = Date.now } = {}) {
 
   // ── 이 기기로 계속하기: 닉네임만으로 바로 계정 (아이디·비밀번호는 서버가 만들어 이 기기에 저장) ──
   const deviceHits = new Map();
-  async function createDeviceAccount({ nickname, ip }) {
+  async function createDeviceAccount({ nickname, realName, ip }) {
     await ready;
+    const real = checkRealName(realName);
     if (hitLimit(deviceHits, ip || '?', 3, HOUR, now())) throw new AuthError('이 기기 계정은 한 시간에 3개까지 만들 수 있어요');
     let nick = cleanNickname(nickname).slice(0, 11);
     if (!nick) throw new AuthError('닉네임을 입력해 주세요');
@@ -338,7 +341,7 @@ function createSite({ acct, file = null, now = Date.now } = {}) {
     let out = null;
     for (let k = 0; k < 5 && !out; k++) {
       const username = 'dv' + Array.from(crypto.randomBytes(8), (b) => abc[b % abc.length]).join('');
-      try { out = await acct.signup({ username, password, nickname: nick }); } catch (e) { if (!(e instanceof AuthError) || !/이미 있는/.test(e.message)) throw e; }
+      try { out = await acct.signup({ username, password, nickname: nick, real }); } catch (e) { if (!(e instanceof AuthError) || !/이미 있는/.test(e.message)) throw e; }
     }
     if (!out) throw new AuthError('잠시 후 다시 해 주세요');
     const u = await acct.store.byId(out.user.id);
@@ -378,7 +381,7 @@ function createSite({ acct, file = null, now = Date.now } = {}) {
     r.post('/find-id', wrap((req) => findUsername({ ip: ipOf(req), nickname: (req.body || {}).nickname })));
     r.post('/reset-password', wrap((req) => resetWithRecovery({ ...(req.body || {}), ip: ipOf(req) })));
     r.post('/reset-request', wrap((req) => requestReset({ ...(req.body || {}), ip: ipOf(req) })));
-    r.post('/device-account', wrap((req) => createDeviceAccount({ nickname: (req.body || {}).nickname, ip: ipOf(req) })));
+    r.post('/device-account', wrap((req) => createDeviceAccount({ nickname: (req.body || {}).nickname, realName: (req.body || {}).realName, ip: ipOf(req) })));
     return r;
   }
 
@@ -416,7 +419,7 @@ function createSite({ acct, file = null, now = Date.now } = {}) {
   }
 
   return {
-    bootstrapMasterRecovery,
+    bootstrapMasterRecovery, setFirstNick: (fn) => { firstNick = fn; },
     ready, store, router, decorateRanking, log, userOf, saveMeta, metaOf,
     maintenance: getMaintenance, setMaintenance,
     listNotices, createNotice, updateNotice, deleteNotice,

@@ -150,7 +150,7 @@ test('서버: 구독 · tick 열쇠 · 마스터 시험 알림', async () => {
     const tk = await (await post('/api/push/tick', {}, { 'x-push-key': 'tick-secret' })).json();
     assert.equal(tk.ok, true); assert.equal(typeof tk.checked, 'number');
     assert.equal((await post('/api/push/test', {})).status, 403, '로그인 안 함');
-    const su = await (await post('/api/auth/signup', { username: 'pushmaster', password: 'pass1234', nickname: '푸시마스터' })).json();
+    const su = await (await post('/api/auth/signup', { realName: '시험이름', username: 'pushmaster', password: 'pass1234', nickname: '푸시마스터' })).json();
     assert.equal(su.ok, true, su.message);
     const auth = { authorization: 'Bearer ' + su.token };
     const m = await (await post('/api/push/subscribe', { subscription: { endpoint: 'https://push.example/master', keys: { p256dh: 'p', auth: 'a' } }, kinds: ['stamina', 'nope'] }, auth)).json();

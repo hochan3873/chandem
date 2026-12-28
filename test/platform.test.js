@@ -26,7 +26,7 @@ const req = (method, url, body, token) => fetch(base + url, {
 const post = (url, body, token) => req('POST', url, body || {}, token);
 const get = (url, token) => req('GET', url, null, token);
 const signup = async (username, nickname = username) => {
-  const r = await post('/api/auth/signup', { username, password: 'secret12', nickname });
+  const r = await post('/api/auth/signup', { realName: '시험이름', username, password: 'secret12', nickname });
   assert.equal(r.ok, true, r.message);
   return r;
 };
@@ -193,7 +193,7 @@ test('회원 탈퇴: 비밀번호 확인 후 계정과 전적 삭제', async () 
   assert.equal((await post('/api/auth/login', { username: 'byebye', password: 'secret12' })).ok, false);
   assert.equal(await srv.accounts.store.byName('byebye'), null);
   // 같은 아이디로 새로 가입 가능
-  assert.equal((await post('/api/auth/signup', { username: 'byebye', password: 'secret12', nickname: '다시' })).ok, true);
+  assert.equal((await post('/api/auth/signup', { realName: '시험이름', username: 'byebye', password: 'secret12', nickname: '다시' })).ok, true);
 });
 
 test('공지: 마스터가 쓰고·고치고·지우면 모두에게 보인다', async () => {

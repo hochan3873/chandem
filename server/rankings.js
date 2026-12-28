@@ -84,7 +84,7 @@ function cardOf(game, u, pos) {
   return card;
 }
 
-function createRankings({ acct, rooms, now = Date.now }) {
+function createRankings({ acct, rooms, now = Date.now, originOf = null }) {
   const store = acct.store;
   const cache = new Map(); // game → { at, list: [{id, username, nickname, stats, key}], pos: Map(id → 순위) }
 
@@ -146,7 +146,7 @@ function createRankings({ acct, rooms, now = Date.now }) {
     }
     return { game: g, total: b.list.length, ranks: out };
   }
-  async function playerCard(game, { code, pid, username }) {
+  async function playerCard(game, { code, pid, username, viewer = null }) {
     let u = null;
     if (username) u = await store.byName(String(username).toLowerCase());
     else if (code && pid) {
@@ -157,7 +157,7 @@ function createRankings({ acct, rooms, now = Date.now }) {
     }
     if (!u) return null;
     const b = await board(game);
-    return cardOf(game, u, b.pos.get(u.id));
+    return { ...cardOf(game, u, b.pos.get(u.id)), ...(originOf ? await originOf(u, viewer) : null) }; // first: 처음 닉네임 · real: 이름 (같이 한 친구에게만)
   }
 
   /** 기록 현황 (이름 없이 숫자만): 게임별로 기록 있는 사람 · 10판 넘은 사람 · 연습만 한 사람 · 마스터 */
@@ -194,7 +194,7 @@ function createRankings({ acct, rooms, now = Date.now }) {
     r.get('/card/:game', wrap(async (req) => {
       const g = gameOf(req);
       if (!g) return { card: null };
-      return { card: await playerCard(g, { code: req.query.code, pid: req.query.pid, username: req.query.user }) };
+      return { card: await playerCard(g, { code: req.query.code, pid: req.query.pid, username: req.query.user, viewer: meOf(req) }) };
     }));
     r.get('/:game', wrap(async (req) => {
       const g = gameOf(req);

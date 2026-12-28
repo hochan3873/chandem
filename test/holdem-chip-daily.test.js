@@ -13,7 +13,7 @@ async function boot() {
   const socks = [];
   const mk = () => { const s = connect(base, { transports: ['websocket'], forceNew: true }); s.call = (e, d) => new Promise((r) => s.emit(e, d, r)); socks.push(s); return s; };
   const J = { 'content-type': 'application/json' };
-  const signup = async (u) => (await fetch(base + '/api/auth/signup', { method: 'POST', headers: J, body: JSON.stringify({ username: u, password: 'secret12', nickname: u.slice(1) }) })).json();
+  const signup = async (u) => (await fetch(base + '/api/auth/signup', { method: 'POST', headers: J, body: JSON.stringify({ realName: '시험이름', username: u, password: 'secret12', nickname: u.slice(1) }) })).json();
   const api = async (path, token, body) => (await fetch(base + path, { method: body ? 'POST' : 'GET', headers: { ...J, ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined })).json();
   const close = async () => { for (const r of srv.rooms.values()) { try { r.clearAllTimers(); } catch {} } socks.forEach((s) => s.close()); await srv.close(); };
   const room = async (us, settings) => {

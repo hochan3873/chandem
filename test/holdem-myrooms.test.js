@@ -11,7 +11,7 @@ test('하던 방 이어서 하기: 같은 아이디로 들어가 있는 방이 �
   const { io: connect } = require('socket.io-client');
   const socks = [];
   const mk = () => { const s = connect(base, { transports: ['websocket'], forceNew: true }); s.call = (e, d) => new Promise((r) => s.emit(e, d, r)); socks.push(s); return s; };
-  const signup = async (u) => (await (await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: u, password: 'secret12', nickname: u.slice(-6) }) })).json());
+  const signup = async (u) => (await (await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ realName: '시험이름', username: u, password: 'secret12', nickname: u.slice(-6) }) })).json());
   const mine = async (token) => (await fetch(base + '/api/holdem/my-rooms', { headers: token ? { authorization: 'Bearer ' + token } : {} })).json();
   try {
     assert.deepEqual(await mine(), { ok: true, login: false, rooms: [] }, '손님은 없음');

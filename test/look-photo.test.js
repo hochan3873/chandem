@@ -15,7 +15,7 @@ test.after(async () => { for (const r of srv.rooms.values()) { try { r.clearAllT
 const post = (url, body, token) => fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) }).then((r) => r.json());
 
 test('10KB 쯤 되는 내 사진도 계정에 저장되고 다른 기기 로그인(/me)에서 그대로 받음', async () => {
-  const a = await post('/api/auth/signup', { username: 'lookpc01', password: 'secret12', nickname: '사진' });
+  const a = await post('/api/auth/signup', { realName: '시험이름', username: 'lookpc01', password: 'secret12', nickname: '사진' });
   assert.equal(a.ok, true, a.message);
   const photo = 'data:image/jpeg;base64,' + 'A'.repeat(12000);
   const r = await post('/api/auth/look', { av: 'photo', photo }, a.token);

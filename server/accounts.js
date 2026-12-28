@@ -145,6 +145,14 @@ function checkPassword(pw, stored) {
 }
 
 // ── 저장소 ──────────────────────────────────────────────
+/** 가입할 때 꼭 적는 이름 (닉네임을 바꿔도 친구들이 누군지 알아보게 · 12/29) → 다듬은 이름, 이상하면 오류 */
+function checkRealName(raw) {
+  const v = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!v) throw new AuthError('이름을 입력해 주세요');
+  if (!/^[가-힣a-zA-Z][가-힣a-zA-Z ]{1,11}$/.test(v)) throw new AuthError('이름은 한글이나 영어로 2~12자예요');
+  return v;
+}
+
 class FileStore {
   constructor(file) {
     this.file = file;
@@ -164,6 +172,12 @@ class FileStore {
   async nicknames(ids) {
     const m = new Map();
     for (const id of ids || []) { const u = this.data.users[id]; if (u && u.nickname) m.set(id, u.nickname); }
+    return m;
+  }
+  /** 여러 계정의 처음 닉네임 · 가입 때 적은 이름 → Map(아이디 → { nick0, real }) */
+  async origins(ids) {
+    const m = new Map();
+    for (const id of ids || []) { const u = this.data.users[id]; if (u) m.set(id, { nick0: (u.meta && u.meta.nick0) || null, real: (u.meta && u.meta.real) || null }); }
     return m;
   }
   async create(u) {
@@ -284,10 +298,19 @@ class PgStore {
     for (const x of r.rows) if (x.nickname) m.set(x.id, x.nickname);
     return m;
   }
+  /** 여러 계정의 처음 닉네임 · 가입 때 적은 이름 → Map(아이디 → { nick0, real }) */
+  async origins(ids) {
+    const m = new Map();
+    const list = [...new Set((ids || []).filter(Boolean).map(String))];
+    if (!list.length) return m;
+    const r = await this.pool.query("SELECT id, meta->>'nick0' AS nick0, meta->>'real' AS real FROM users WHERE id = ANY($1::text[])", [list]);
+    for (const x of r.rows) m.set(x.id, { nick0: x.nick0 || null, real: x.real || null });
+    return m;
+  }
   async create(u) {
     const r = await this.pool.query(
-      'INSERT INTO users (id, username, pass, nickname, created_at, stats) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (username) DO NOTHING RETURNING *',
-      [u.id, u.username, u.pass, u.nickname, u.createdAt, u.stats]);
+      'INSERT INTO users (id, username, pass, nickname, created_at, stats, meta) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (username) DO NOTHING RETURNING *',
+      [u.id, u.username, u.pass, u.nickname, u.createdAt, u.stats, u.meta || {}]);
     return this.row(r.rows[0]);
   }
   // 빼고 읽은 것(강성구 묶음 · 내 사진)은 새 값에 없으면 DB 에 있던 것을 그대로 둔다
@@ -467,14 +490,14 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     }, true));
     return kept ? { stale: true, save: { data: kept.data, at: Number(kept.at) } } : { at: t };
   }
-  async function signup({ username, password, nickname }) {
+  async function signup({ username, password, nickname, real = null }) {
     await ready;
     const name = String(username || '').trim().toLowerCase();
     if (!/^[a-z0-9_]{3,16}$/.test(name)) throw new AuthError('아이디는 영어 소문자·숫자·_ 로 3~16자예요');
     if (String(password || '').length < 6 || String(password).length > 64) throw new AuthError('비밀번호는 6~64자로 정해 주세요');
     const nick = String(nickname || '').replace(/\s+/g, ' ').trim().slice(0, 11);
     if (!nick) throw new AuthError('닉네임을 입력해 주세요');
-    const u = await store.create({ id: crypto.randomBytes(9).toString('base64url'), username: name, pass: hashPassword(String(password)), nickname: nick, createdAt: Date.now(), stats: emptyStats() });
+    const u = await store.create({ id: crypto.randomBytes(9).toString('base64url'), username: name, pass: hashPassword(String(password)), nickname: nick, createdAt: Date.now(), stats: emptyStats(), meta: { nick0: nick, ...(real ? { real } : null) } }); // nick0: 맨 처음 닉네임 (바꿔도 남음)
     if (!u) throw new AuthError('이미 있는 아이디예요');
     return { token: makeToken(u.id), user: publicUser(u) };
   }
@@ -1454,7 +1477,7 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     // 내 사진(128px JPEG · 보통 5~10KB)은 4KB 를 넘어서 따로 받는다 — 12/10 i: 4KB 에 막혀 사진이 계정에 안 올라가 PC · 다른 앱에서 기본 그림이 보였음
     r.post('/look', express.json({ limit: '96kb' }), wrap(async (req) => setLook(String(req.headers.authorization || '').replace(/^Bearer /, ''), req.body)));
     r.use(express.json({ limit: '4kb' }));
-    r.post('/signup', wrap(async (req) => { if (limited(ipOf(req))) throw new AuthError('잠시 후 다시 해 주세요'); return signup(req.body || {}); }));
+    r.post('/signup', wrap(async (req) => { if (limited(ipOf(req))) throw new AuthError('잠시 후 다시 해 주세요'); const b = req.body || {}; return signup({ username: b.username, password: b.password, nickname: b.nickname, real: checkRealName(b.realName) }); }));
     r.post('/login', wrap(async (req) => { if (limited(ipOf(req))) throw new AuthError('시도가 너무 많아요. 1분 뒤에 다시 해 주세요'); return login(req.body || {}); }));
     r.get('/me', wrap(async (req) => {
       const u = await me(String(req.headers.authorization || '').replace(/^Bearer /, ''));
@@ -1473,4 +1496,4 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     bonkae: BKS, bonkaeRun: BKS.afterRun, raid2: R2S, srank: SRS }; // 본캐 출연료 (1:1 대전 승리에서 부름)
 }
 
-module.exports = { createAccounts, tierOf, eloDelta, TIERS, AI_RATING, START_RATING, AuthError, normLb, lbCompare, hashPassword, checkPassword, emptyStats };
+module.exports = { createAccounts, checkRealName, tierOf, eloDelta, TIERS, AI_RATING, START_RATING, AuthError, normLb, lbCompare, hashPassword, checkPassword, emptyStats };
