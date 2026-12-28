@@ -73,7 +73,7 @@ export async function openPlayerCard({ game, code, pid, username, name, extra = 
   if (g === 'omok') rows.push(['점수', `${C.fmt(c.rating)} <small class="muted">최고 ${C.fmt(c.peak)}</small>`], ['승 / 패 / 무', `${c.wins} / ${c.losses} / ${c.draws}`], ['최다 연승', c.bestStreak ? `${c.bestStreak}연승` : '-']);
   else rows.push(['누적 칩', `<span class="${c.net > 0 ? 'plus' : c.net < 0 ? 'minus' : ''}">${C.signed(c.net)}</span>`], ['가장 큰 팟', c.bestPot ? C.fmt(c.bestPot) : '-'], ['최고 족보', c.bestHand ? C.esc(c.bestHand) : '-']);
   body.innerHTML = `<div class="pc">
-    <div class="pc-head"><b class="pc-name">${C.esc(c.nickname)}</b>${c.master ? '<span class="mbadge mbadge-sm"></span>' : ''}<span class="muted small">${GAME_NAME[g]}</span></div>${extra}
+    <div class="pc-head"><b class="pc-name">${C.esc(c.nickname)}</b>${c.master ? '<span class="mbadge mbadge-sm"></span>' : ''}<span class="muted small">${GAME_NAME[g]}</span></div>${extra || (username && C.noteBox && !(C.S.user && C.S.user.username === c.username) ? C.noteBox({ name: c.nickname, nk: c.nk }, g) : '')}
     <div class="pc-tier" style="--tc:${t ? t.color : '#9aa1a8'}">
       <span class="pc-ticon">${t ? ico(t.icon, 'hic-lg') : ico('trophy', 'hic-lg')}</span>
       <div><b>${t ? C.esc(t.name) : '배치 중'}</b><small>${c.master ? '운영자는 순위에서 빠져요' : t ? (c.rank ? `전체 ${c.rank}위` : '') : `데이터 부족 · ${c.need}판 더 하면 등급이 정해져요`}</small></div>
