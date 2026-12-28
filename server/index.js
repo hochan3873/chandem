@@ -572,7 +572,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     r.get('/rank', wrap(async () => ({ ...pro.top(30), season: pro.seasonTop(20) })));
     r.post('/checkin', wrap(async (req) => pro.checkin(await who(req))));
     r.post('/mission', wrap(async (req) => pro.claimMission(await who(req), String((req.body || {}).id || ''))));
-    r.post('/shop', wrap(async (req) => pro.buy(await who(req), String((req.body || {}).item || ''))));
+    r.post('/shop', wrap(async (req) => { const b = req.body || {}; return pro[b.trial === true ? 'tryOn' : 'buy'](await who(req), String(b.item || '')); })); // trial: 하루 한 번 무료 체험
     r.get('/replay/:id', wrap(async (req) => ({ replay: pro.replay(req.params.id) })));
     r.get('/daily', wrap(async () => dailyInfo()));
     // 친구 토너먼트 기록 (누적 순위표 · 지난 토너먼트 순위 · 리바인 횟수 · 상품) — 같이 한 사람 · 방 만든 사람만 봄

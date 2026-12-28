@@ -24,3 +24,51 @@ test('안 산 캐릭터는 게임 중에도 못 낀다', () => {
   r.setLook(a.id, { avatar: 12, look: { chars: [], emoSet: 0, back: 'back-red', set: null } });
   assert.notEqual(a.avatar, 12);
 });
+
+// ── 하루 한 번 무료 체험 (12/29) ──
+const G = { guest: { id: 'trialguest1', key: 'k'.repeat(24) } };
+const H = 3600 * 1000;
+test('무료 체험: 칩 안 나가고 1시간 쓰고 원래대로 · 하루 한 번 · 다음 날 다시', () => {
+  const clock = { t: Date.UTC(2026, 11, 29, 3) }; // 한국 낮 12시
+  const pro = createHoldemPro({ now: () => clock.t });
+  const id = { ...G, name: '가' };
+  const p = pro.profile(id, '가').p; p.wallet = 20000;
+  pro.buy(id, 'back-navy'); const wal = p.wallet;
+  const r = pro.tryOn(id, 'set-duck');
+  assert.equal(r.tried, '오리 농장'); assert.equal(p.wallet, wal); assert.equal(r.me.items.trial.id, 'set-duck'); assert.equal(r.me.items.trialLeft, false);
+  assert.ok(!p.items.owned.includes('set-duck'));
+  const l = pro.looksOf(id);
+  assert.deepEqual([l.chars, l.emoSet, l.back, l.set, l.trialAv], [[13], 13, 'set-duck', 'set-duck', 13]);
+  assert.deepEqual(l.after, { back: 'back-navy', set: null, emoSet: 0 });
+  assert.throws(() => pro.tryOn(id, 'char-otter'), /오늘 무료 체험|없는 물건/);
+  pro.buy(id, 'set-none'); assert.equal(p.items.back, 'back-navy');
+  pro.tryOn(id, 'set-duck'); assert.equal(p.items.set, 'set-duck'); // 체험 중엔 다시 끼울 수 있음
+  clock.t += H;
+  const e = pro.looksOf(id);
+  assert.deepEqual([e.chars, e.emoSet, e.back, e.set, e.until], [[], 0, 'back-navy', null, undefined]);
+  assert.equal(p.items.felt, 'felt-red');
+  assert.throws(() => pro.tryOn(id, 'char-duck'), /이미 썼어요/);
+  clock.t += 12 * H; // 밤 12시 지남
+  assert.equal(pro.tryOn(id, 'char-duck').tried, '멘붕 오리');
+});
+test('무료 체험 중에 사면 시간이 지나도 그대로 · 산 것과 기본은 체험 못 함', () => {
+  const clock = { t: Date.UTC(2026, 11, 29, 3) };
+  const pro = createHoldemPro({ now: () => clock.t });
+  const id = { ...G, name: '가' }; const p = pro.profile(id, '가').p; p.wallet = 20000;
+  assert.throws(() => pro.tryOn(id, 'back-red'), /이미 쓸 수/);
+  pro.tryOn(id, 'back-navy'); const r = pro.buy(id, 'back-navy');
+  assert.equal(p.wallet, 5000); assert.equal(r.me.items.trial, null);
+  clock.t += 2 * H;
+  assert.equal(pro.looksOf(id).back, 'back-navy');
+  assert.throws(() => pro.tryOn(id, 'back-navy'), /이미 쓸 수/);
+});
+test('방에서도 체험 시간이 지나면 저절로 원래 모습', () => {
+  const { r, tick } = mk();
+  const a = r.join({ name: '가', avatar: 2 }).player; const b = r.join({ name: '나', avatar: 3 }).player;
+  tick(1000);
+  r.setLook(a.id, { avatar: 13, look: { chars: [13], emoSet: 13, back: 'set-duck', set: 'set-duck', until: 1e12 + 5000, trialAv: 13, after: { back: 'back-navy', set: null, emoSet: 0 } } });
+  const see = () => r.viewFor(b.id).players.find((p) => p.id === a.id);
+  assert.equal(see().avatar, 13); assert.equal(see().set, 'set-duck');
+  tick(5000);
+  assert.equal(see().avatar, 2); assert.equal(see().set, undefined); assert.equal(see().back, 'back-navy'); assert.equal(a.emoSet, 0);
+});

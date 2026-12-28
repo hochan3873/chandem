@@ -370,6 +370,18 @@ class Room {
     p.emoSet = look.emoSet || 0;
     p.back = look.back && look.back !== 'back-red' ? look.back : null;
     p.setId = look.set || null;
+    p.lookEnd = look.until ? { at: look.until, look: look.after || {}, trialAv: look.trialAv || 0, avatar: (p.lookEnd && p.lookEnd.avatar) || 0 } : null;
+  }
+  /** 무료 체험 시간이 지나면 원래 모습으로 (12/29) */
+  lookDue() {
+    const t = this.now();
+    for (const p of [...this.players, ...this.pending]) {
+      const e = p.lookEnd;
+      if (!e || t < e.at) continue;
+      p.lookEnd = null;
+      this.wearLook(p, e.look);
+      if (e.trialAv && p.avatar === e.trialAv) p.avatar = this.pickAvatar(e.avatar);
+    }
   }
 
   /** 게임 중에 바로 바꾸기 (12/29) — 캐릭터 · 사진 · 카드 뒷면 · 풀세트. 패나 칩에는 영향 없음 */
@@ -379,7 +391,9 @@ class Room {
     const t = this.now();
     if (p.lookAt && t - p.lookAt < 400) throw new RoomError('조금만 천천히 바꿔 주세요');
     p.lookAt = t;
+    const was = p.avatar;
     this.wearLook(p, look);
+    if (p.lookEnd && was !== p.lookEnd.trialAv) p.lookEnd.avatar = was;
     if (photo) { if (photo !== p.photo) this.setPhoto(p, photo); } else if (avatar !== undefined) p.photo = null;
     const n = Math.floor(Number(avatar));
     if (n && !photo) p.avatar = this.pickAvatar(n, look && look.chars);
@@ -495,6 +509,7 @@ class Room {
     const p = this.get(id);
     if (!p || p.leaving) throw new RoomError('참가자를 찾을 수 없어요');
     if (kind === 'hurry') return this.hurry(p);
+    this.lookDue();
     const own = !p.photo && CHAR_EMOTES[p.avatar];
     if (!EMOTES.includes(kind) && !(own && own.includes(kind))) throw new RoomError('알 수 없는 표현이에요');
     const t = this.now();
@@ -2269,6 +2284,7 @@ setAiPeek(pid, on) {
 
 // ── 화면 데이터: 각자 볼 수 있는 정보만 ───────────────
 viewFor(viewerId) {
+    this.lookDue(); // 무료 체험이 끝난 꾸미기 되돌리기
   const me = this.get(viewerId) || null;
   const h = this.hand;
   const showdown = h && h.finished && h.result && h.result.type === 'showdown';

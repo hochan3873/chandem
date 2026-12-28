@@ -1012,10 +1012,11 @@ function applyLook() {
   const lk = S.user.stats && S.user.stats.look;
   if (!lk || !lk.at) { pushLook(); return; }
   if (lk.photo) LS.set('chandem:photo', lk.photo);
+  if (trialAv()) return; // 무료 체험 중이면 그대로
   LS.set('chandem:avatar', lk.av === 'photo' && lk.photo ? 'photo' : Number(lk.av) || 0);
 }
 function pushLook() {
-  if (!S.auth || !S.user) return;
+  if (!S.auth || !S.user || trialAv()) return; // 체험 중인 캐릭터는 계정에 안 올림
   const av = LS.get('chandem:avatar', 0); const photo = LS.get('chandem:photo', '') || '';
   const lk = (S.user.stats && S.user.stats.look) || null;
   if (lk && lk.av === av && (lk.photo || '') === photo) return; // 그대로면 안 보냄
@@ -1029,7 +1030,7 @@ function logout() {
   if (nick && ln && String(ln).replace(/ \(\d+\)$/, '') === nick) LS.del('chandem:name');
   // 12/10 h: 캐릭터 · 사진은 계정 것(stats.look) — 로그아웃하면 손님 때 그림으로 되돌린다 (사장님 "사진은 그대로네 로그아웃을 해도")
   if (S.user) {
-    const g = LS.get('chandem:guestLook', null); LS.del('chandem:guestLook');
+    const g = LS.get('chandem:guestLook', null); LS.del('chandem:guestLook'); LS.del('chandem:trial');
     if (g && g.photo) LS.set('chandem:photo', g.photo); else LS.del('chandem:photo');
     LS.set('chandem:avatar', g && g.av === 'photo' && g.photo ? 'photo' : Number(g && g.av) || 0);
   }
@@ -1304,9 +1305,41 @@ async function subscribeDaily(btn) {
   } catch (e) { toast('알림을 켜지 못했어요', 'error'); }
 }
 // ── 꾸미기: 카드 뒷면 · 테이블 색 (게임 화면에도) ──
-function saveCosmetic(items) { if (!items) return; LS.set('chandem:chars', (items.shop || []).filter((x) => x.kind === 'char' && (items.owned || []).includes(x.id)).map((x) => x.av)); LS.set('chandem:cos', { back: items.back, felt: items.felt, set: items.set || '' }); applyCosmetic(); }
+// 하루 한 번 무료 체험 (12/29): 이 폰엔 체험 전 캐릭터를 적어 뒀다가 끝나면 되돌린다 · 계정 그림은 체험으로 바꾸지 않음
+const trialOf = (items) => (items && items.trial && items.trial.until > Date.now() ? items.shop.find((x) => x.id === items.trial.id) || null : null);
+const trialAv = () => { const t = LS.get('chandem:trial', null); return t && t.av && t.av === LS.get('chandem:avatar', 0) ? t : null; };
+const trialMin = (items) => Math.max(1, Math.ceil((items.trial.until - Date.now()) / 60000));
+let trialTimer = 0;
+function trialArm() {
+  clearTimeout(trialTimer);
+  const t = LS.get('chandem:trial', null); if (!t) return;
+  trialTimer = setTimeout(async () => {
+    const r = await hApi('/me', { name: S.user ? S.user.nickname : LS.get('chandem:name', '') });
+    if (!r.ok) { trialTimer = setTimeout(trialArm, 30000); return; }
+    if (S.hl) S.hl.me = r.me;
+    saveCosmetic(r.me.items);
+    if (S.look && document.getElementById('look-sheet')) { tryLook(); drawLook(); }
+  }, Math.max(1500, t.until - Date.now() + 1500));
+}
+function trialSync(items) {
+  const old = LS.get('chandem:trial', null); const x = trialOf(items);
+  if (x) {
+    const have = x.av && items.shop.some((y) => y.kind === 'char' && y.av === x.av && items.owned.includes(y.id)); // 캐릭터는 이미 있고 세트만 체험
+    const av = LS.get('chandem:avatar', 0);
+    LS.set('chandem:trial', { id: x.id, until: items.trial.until, av: have ? 0 : x.av || 0, prev: old && old.id === x.id ? old.prev : av });
+    trialArm(); return;
+  }
+  if (!old) return;
+  LS.del('chandem:trial'); clearTimeout(trialTimer);
+  const got = items.owned.includes(old.id); const has = items.shop.some((y) => y.kind === 'char' && y.av === old.av && items.owned.includes(y.id));
+  if (old.av && !has && LS.get('chandem:avatar', 0) === old.av) LS.set('chandem:avatar', old.prev || 0);
+  pushLook();
+  if (!got) { toast('무료 체험이 끝나서 원래 꾸미기로 돌아왔어요', 'info'); sendLook(); }
+}
+function saveCosmetic(items) { if (!items) return; trialSync(items); const tx = trialOf(items); LS.set('chandem:chars', (items.shop || []).filter((x) => x.kind === 'char' && ((items.owned || []).includes(x.id) || (tx && tx.av === x.av))).map((x) => x.av)); LS.set('chandem:cos', { back: items.back, felt: items.felt, set: items.set || '' }); applyCosmetic(); }
 function applyCosmetic() { const c = LS.get('chandem:cos', {}) || {}; document.body.dataset.back = c.back || 'back-red'; document.body.dataset.felt = c.felt || 'felt-red'; document.body.dataset.set = c.set || ''; }
 applyCosmetic();
+trialArm();
 // 겨울 장식 (눈 · 고드름, 12~2월) + 크리스마스 장식 (전구 · 로고 산타 모자, 12월 25일까지) — 소리 설정에서 끌 수 있음 (12/10 · 12/28 겨울로 나눔)
 function applyXmas() {
   const on = sound.isWinter() && !LS.get('chandem:xmasOff', false);
@@ -1375,10 +1408,11 @@ function openLife(kind, keep = false) {
     // 미리 끼워 보기 (12/11 e): 상품을 누르면 위 작은 테이블에 바로 끼워 보고, 마음에 들면 「사기」 — 창을 다시 그려도 보던 것은 그대로
     if (!keep) S.shopTry = null; // 다른 곳에서 새로 열면 처음부터 (산 뒤 다시 그릴 때만 보던 것 유지)
     const pv = S.shopTry || (S.shopTry = { back: it.back || 'back-red', felt: it.felt || 'felt-red', pick: null });
-    const inUse = (x) => (x.kind === 'char' ? LS.get('chandem:avatar', 0) === x.av && it.owned.includes(x.id) : it[x.kind] === x.id);
+    const inUse = (x) => (x.kind === 'char' ? LS.get('chandem:avatar', 0) === x.av && lookMine(it, x) : it[x.kind] === x.id);
+    const tx = trialOf(it);
     const card = (x) => `<button class="shop-it ${it.owned.includes(x.id) ? 'owned' : ''} ${inUse(x) ? 'on' : ''} ${pv.pick === x.id ? 'trying' : ''} ${x.lux ? 'lux' : ''} ${x.season === 'xmas' ? 'xmas' : ''}" data-buy="${x.id}" type="button">
       <span class="shop-prev k-${x.kind}" data-v="${x.id}">${x.kind === 'set' ? `<img src="/img/holdem/set/${x.av}-bg-s.webp" alt="" loading="lazy"><img class="sp-emo" src="/img/emotes/s${x.av}/nice.webp" alt="" loading="lazy">` : x.kind === 'char' ? `<img src="/img/avatars/a${x.av}.webp?v=2" alt="" loading="lazy">` : x.kind === 'back' ? '<i class="card card-md card-back"><span class="card-back-mark">찬</span></i>' : '<i></i>'}</span>
-      ${inUse(x) ? '<em class="shop-on" aria-hidden="true"></em>' : ''}${x.lux ? '<em class="shop-lux">고급</em>' : ''}${x.season === 'xmas' ? '<em class="shop-xmas">🎄</em>' : ''}<b>${esc(x.name)}</b><small>${inUse(x) ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
+      ${inUse(x) ? '<em class="shop-on" aria-hidden="true"></em>' : ''}${x.lux ? '<em class="shop-lux">고급</em>' : ''}${x.season === 'xmas' ? '<em class="shop-xmas">🎄</em>' : ''}<b>${esc(x.name)}</b><small>${tx === x ? '체험 중' : inUse(x) ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
     const back = '<i class="card card-sm card-back"><span class="card-back-mark">찬</span></i>';
     const stage = () => {
       const ch = pv.pick && it.shop.find((y) => y.id === pv.pick && y.kind === 'char');
@@ -1394,14 +1428,19 @@ function openLife(kind, keep = false) {
       const x = pv.pick && it.shop.find((y) => y.id === pv.pick);
       if (!x) return '<b>미리 보기</b><small class="muted">상품을 누르면 이 테이블에 끼워 볼 수 있어요</small>';
       const head = `<b>${esc(x.name)}</b>`;
+      const free = it.trialLeft && !lookOwn(it, x) ? '<button class="btn btn-sm btn-gold" data-try-free type="button">1시간 무료 체험</button>' : '';
+      if (tx === x) {
+        const no = x.needs && !it.owned.includes(x.needs); const less = x.price > (me.wallet || 0);
+        return `${head}<small class="muted">무료 체험 중 · ${trialMin(it)}분 남음</small>${no || less ? '' : `<button class="btn btn-sm btn-gold" data-try-buy type="button">${fmt(x.price)}칩에 사기</button>`}${inUse(x) ? '' : '<button class="btn btn-sm btn-ghost" data-try-free type="button">다시 끼우기</button>'}`;
+      }
       if (inUse(x)) return `${head}<small class="muted">지금 쓰는 중이에요</small>${x.kind === 'set' ? '<button class="btn btn-sm btn-ghost" data-set-off type="button">세트 벗기</button>' : ''}`;
-      if (x.needs && !it.owned.includes(x.needs)) return `${head}<small class="st-short">${esc((it.shop.find((y) => y.id === x.needs) || {}).name)} 캐릭터를 먼저 사야 해요</small><button class="btn btn-sm btn-ghost" data-try-reset type="button">원래대로</button>`;
+      if (x.needs && !it.owned.includes(x.needs)) return `${head}<small class="st-short">${esc((it.shop.find((y) => y.id === x.needs) || {}).name)} 캐릭터를 먼저 사야 해요</small>${free}<button class="btn btn-sm btn-ghost" data-try-reset type="button">원래대로</button>`;
       const short = Math.max(0, (x.price || 0) - (me.wallet || 0));
-      return `${head}<button class="btn btn-sm btn-gold" data-try-buy type="button" ${short ? 'disabled' : ''}>${fmt(x.price)}칩에 사기</button>${short ? `<small class="st-short">칩이 ${fmt(short)} 모자라요</small>` : ''}<button class="btn btn-sm btn-ghost" data-try-reset type="button">원래대로</button>`;
+      return `${head}${free}<button class="btn btn-sm btn-gold" data-try-buy type="button" ${short ? 'disabled' : ''}>${fmt(x.price)}칩에 사기</button>${short ? `<small class="st-short">칩이 ${fmt(short)} 모자라요</small>` : ''}<button class="btn btn-sm btn-ghost" data-try-reset type="button">원래대로</button>`;
     };
     // 운영자(찬) 계정: 전부 무료 (서버가 정함 — it.free)
     openModal('꾸미기 상점', `<div class="shop-try-wrap"><div class="shop-try" aria-hidden="true">${stage()}</div><div class="shop-try-bar">${bar()}</div></div>
-      <p class="muted small">${it.free ? '운영자 계정이라 꾸미기 전부 무료예요 · 누르면 바로 끼워져요' : `누르면 위 테이블에 미리 끼워 봐요 · 내 칩 <b>${fmt(me.wallet)}</b>`}</p>
+      <p class="muted small">${it.free ? '운영자 계정이라 꾸미기 전부 무료예요 · 누르면 바로 끼워져요' : `누르면 위 테이블에 미리 끼워 봐요 · 내 칩 <b>${fmt(me.wallet)}</b>${it.trialLeft ? '<br>오늘 하나는 <b>1시간 무료</b>로 써 볼 수 있어요' : ''}`}</p>
       ${it.shop.some((x) => x.kind === 'char') ? `<h3 class="sub-title">특별 캐릭터 <small class="muted">특수 표정 3개 포함</small></h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'char').map(card).join('')}</div>` : ''}
       ${it.shop.some((x) => x.kind === 'set') ? `<h3 class="sub-title">캐릭터 풀세트 <small class="muted">맵 · 테이블 · 카드 · 표정 14개까지</small></h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'set').map(card).join('')}</div>` : ''}
       ${((xs) => (xs.length ? `<h3 class="sub-title">${sound.isXmas() ? '🎄 크리스마스' : '크리스마스 (12월 25일까지 판매)'}</h3><div class="shop-grid">${xs.map(card).join('')}</div>` : ''))(it.shop.filter((x) => x.season === 'xmas' && (sound.isXmas() || it.owned.includes(x.id))))}
@@ -1409,14 +1448,15 @@ function openLife(kind, keep = false) {
       <h3 class="sub-title">고급 테이블</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'felt' && x.lux).map(card).join('')}</div>
       <h3 class="sub-title">카드 뒷면</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'back' && !x.lux && !x.season).map(card).join('')}</div>
       <h3 class="sub-title">테이블 색</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'felt' && !x.lux && !x.season).map(card).join('')}</div>`, (b) => {
-      const send = async (item) => {
+      const send = async (item, trial) => {
         const top = b.scrollTop;
-        const r = await hApi('/shop', { item: item.id });
+        const r = await hApi('/shop', { item: item.id, ...(trial ? { trial: true } : null) });
         if (r.ok) {
           if (r.bought) { toast(`${r.bought} 샀어요!`, 'ok'); sound.play('collect'); }
           S.hl.me = r.me; saveCosmetic(r.me.items);
-          if (item.kind === 'set' && item.av) { LS.set('chandem:avatar', item.av); pushLook(); toast('풀세트를 끼웠어요!', 'ok'); }
-          if (item.kind === 'char') { LS.set('chandem:avatar', item.av); pushLook(); toast(`이제 내 캐릭터는 ${item.name}!`, 'ok'); }
+          if (r.tried) toast(`${r.tried} 1시간 무료 체험 시작!`, 'ok');
+          if (item.kind === 'set' && item.av) { LS.set('chandem:avatar', item.av); pushLook(); if (!r.tried) toast('풀세트를 끼웠어요!', 'ok'); }
+          if (item.kind === 'char') { LS.set('chandem:avatar', item.av); pushLook(); if (!r.tried) toast(`이제 내 캐릭터는 ${item.name}!`, 'ok'); }
           if (r.me.items) { pv.back = r.me.items.back || pv.back; pv.felt = r.me.items.felt || pv.felt; }
           openLife('shop', true); loadHoldemLobby();
           const nb = document.querySelector('#modal-root .modal-body'); if (nb) nb.scrollTop = top;
@@ -1428,6 +1468,8 @@ function openLife(kind, keep = false) {
         b.querySelectorAll('.shop-it').forEach((y) => y.classList.toggle('trying', y.dataset.buy === pv.pick));
         const buy = b.querySelector('[data-try-buy]');
         if (buy) buy.onclick = () => { const x = it.shop.find((y) => y.id === pv.pick); if (x) { buy.disabled = true; send(x); } };
+        const tf = b.querySelector('[data-try-free]');
+        if (tf) tf.onclick = () => { const x = it.shop.find((y) => y.id === pv.pick); if (x) { tf.disabled = true; send(x, true); } };
         const off = b.querySelector('[data-set-off]');
         if (off) off.onclick = () => { off.disabled = true; pv.pick = null; send({ id: 'set-none', kind: 'set' }); };
         const reset = b.querySelector('[data-try-reset]');
@@ -1490,7 +1532,8 @@ async function openLook({ tab, pick } = {}) {
   if (pick) { S.look.pick = pick; tryLook(); }
   drawLook();
 }
-const lookMine = (it, x) => it.free || !x.price || it.owned.includes(x.id);
+const lookOwn = (it, x) => it.free || !x.price || it.owned.includes(x.id);
+const lookMine = (it, x) => lookOwn(it, x) || trialOf(it) === x;
 const lookOn = (it, x) => (x.kind === 'char' ? LS.get('chandem:avatar', 0) === x.av : it[x.kind] === x.id);
 /** 안 산 것을 내 화면에서만 끼워 보기 */
 function tryLook() {
@@ -1523,33 +1566,38 @@ function drawLook() {
   const mine = (x) => x.none || x.basic || lookMine(it, x);
   const on = (x) => (x.none ? !it.set : lookOn(it, x));
   if (L.tab !== 'char') list.sort((a, b) => (b.none ? 1 : 0) - (a.none ? 1 : 0) || (mine(b) ? 1 : 0) - (mine(a) ? 1 : 0));
-  const x = L.pick && it.shop.find((y) => y.id === L.pick);
+  const x = L.pick && it.shop.find((y) => y.id === L.pick); const tx = trialOf(it);
   let bar = `<span class="lk-tip">가진 것은 누르면 바로 바뀌어요 · 안 산 것도 끼워 볼 수 있어요</span>`;
   if (x) {
     const need = x.needs && !lookMine(it, it.shop.find((y) => y.id === x.needs)) && it.shop.find((y) => y.id === x.needs);
     const short = Math.max(0, (x.price || 0) - (me.wallet || 0));
+    const free = it.trialLeft ? '<button class="btn btn-sm btn-ghost lk-try" data-lk-try type="button">1시간 무료</button>' : '';
     bar = `<span class="lk-pv shop-prev k-${x.kind}" data-v="${x.id}">${lookPrev(x)}</span><span class="lk-nm"><b>${esc(x.name)}</b><small>${need ? `${esc(need.name)} 먼저 필요해요` : short ? `칩이 ${fmt(short)} 모자라요` : '지금 끼워 보는 중'}</small></span>
-      ${need ? `<button class="btn btn-sm btn-gold" data-lk-need="${need.id}" type="button">캐릭터 보기</button>` : `<button class="btn btn-sm btn-gold" data-lk-buy type="button" ${short ? 'disabled' : ''}>${fmt(x.price)}칩에 사기</button>`}`;
-  }
+      ${free}${need ? `<button class="btn btn-sm btn-gold" data-lk-need="${need.id}" type="button">캐릭터 보기</button>` : `<button class="btn btn-sm btn-gold" data-lk-buy type="button" ${short ? 'disabled' : ''}>${fmt(x.price)}칩에 사기</button>`}`;
+  } else if (tx) {
+    const need = tx.needs && !lookOwn(it, it.shop.find((y) => y.id === tx.needs)); const short = Math.max(0, tx.price - (me.wallet || 0));
+    bar = `<span class="lk-nm"><b>${esc(tx.name)} 체험 중</b><small>${trialMin(it)}분 남음 · 끝나면 원래대로 돌아와요</small></span>${need || short ? '' : `<button class="btn btn-sm btn-gold" data-lk-keep type="button">${fmt(tx.price)}칩에 사기</button>`}`;
+  } else if (it.trialLeft) bar = '<span class="lk-tip">안 산 것도 <b>하루 한 번 1시간 무료</b>로 쓸 수 있어요 · 골라 보세요</span>';
   const row = el.querySelector('.lk-row'); const left = row && el.dataset.tab === L.tab ? row.scrollLeft : 0;
   el.dataset.tab = L.tab;
   el.innerHTML = `<div class="lk-head"><b>꾸미기</b><span class="lk-wal"><span class="chip-icon sm"></span>${fmt(me.wallet)}</span><button class="btn btn-sm btn-ghost" data-lk-card type="button">내 기록</button><button class="icon-btn" data-lk-x type="button" aria-label="닫기">✕</button></div>
     <div class="lk-tabs" role="tablist">${LOOK_TABS.map(([k, t]) => `<button type="button" role="tab" data-lk-tab="${k}" aria-selected="${k === L.tab}" class="${k === L.tab ? 'on' : ''}">${t}</button>`).join('')}</div>
-    <div class="lk-row">${list.map((y) => `<button type="button" class="lk-it ${on(y) ? 'on' : ''} ${mine(y) ? '' : 'locked'} ${L.pick === y.id ? 'trying' : ''}" data-lk="${y.id}"><span class="shop-prev k-${y.kind}" data-v="${y.id}">${y.none ? '<em class="lk-none">없음</em>' : lookPrev(y)}</span><b>${esc(y.name)}</b><small>${on(y) ? '사용 중' : mine(y) ? '바꾸기' : `${fmt(y.price)}칩`}</small></button>`).join('')}</div>
+    <div class="lk-row">${list.map((y) => `<button type="button" class="lk-it ${on(y) ? 'on' : ''} ${mine(y) ? '' : 'locked'} ${L.pick === y.id ? 'trying' : ''}" data-lk="${y.id}"><span class="shop-prev k-${y.kind}" data-v="${y.id}">${y.none ? '<em class="lk-none">없음</em>' : lookPrev(y)}</span><b>${esc(y.name)}</b><small>${tx && tx === y ? '체험 중' : on(y) ? '사용 중' : mine(y) ? '바꾸기' : `${fmt(y.price)}칩`}</small></button>`).join('')}</div>
     <div class="lk-bar">${bar}</div>`;
   const nr = el.querySelector('.lk-row'); nr.scrollLeft = left;
   if (!left && L.pick) { const t = nr.querySelector('.trying'); if (t) nr.scrollLeft = Math.max(0, t.offsetLeft - 40); }
   el.querySelector('[data-lk-x]').onclick = closeLook;
   el.querySelector('[data-lk-card]').onclick = () => { closeLook(); openSeatCard(S.state.me.id); };
   el.querySelectorAll('[data-lk-tab]').forEach((b) => { b.onclick = () => { L.tab = b.dataset.lkTab; LS.set('chandem:lookTab', L.tab); L.pick = null; tryLook(); drawLook(); }; });
-  const wear = async (y) => {
+  const wear = async (y, how) => {
     if (L.busy) return; L.busy = true;
     try {
       let bought = null;
       if (!y.basic) {
-        const r = await hApi('/shop', { item: y.id });
+        const r = await hApi('/shop', { item: y.id, ...(how === 'try' || (how !== 'buy' && tx === y) ? { trial: true } : null) });
         if (!r.ok) { toast(r.message, 'error'); return; }
         bought = r.bought; S.hl.me = r.me; saveCosmetic(r.me.items);
+        if (r.tried) toast(`${r.tried} 1시간 무료 체험 시작!`, 'ok');
       }
       if (y.av) { LS.set('chandem:avatar', y.av); pushLook(); }
       L.pick = null; L.av = 0;
@@ -1563,7 +1611,9 @@ function drawLook() {
     if (mine(y)) { if (!on(y)) wear(y); else if (L.pick) { L.pick = null; tryLook(); drawLook(); } return; }
     L.pick = L.pick === y.id ? null : y.id; sound.play('tap'); tryLook(); drawLook();
   }; });
-  const buy = el.querySelector('[data-lk-buy]'); if (buy) buy.onclick = () => { buy.disabled = true; wear(x); };
+  const buy = el.querySelector('[data-lk-buy]'); if (buy) buy.onclick = () => { buy.disabled = true; wear(x, 'buy'); };
+  const tr = el.querySelector('[data-lk-try]'); if (tr) tr.onclick = () => { tr.disabled = true; wear(x, 'try'); };
+  const kp = el.querySelector('[data-lk-keep]'); if (kp) kp.onclick = () => { kp.disabled = true; wear(tx, 'buy'); };
   const nd = el.querySelector('[data-lk-need]'); if (nd) nd.onclick = () => { L.tab = 'char'; L.pick = nd.dataset.lkNeed; tryLook(); drawLook(); };
 }
 /** 친구가 끼운 세트 · 특별 캐릭터 → 선수 카드의 「구경하기」 */
@@ -1732,6 +1782,7 @@ async function loadHoldemLobby() {
   if (rb) rb.innerHTML = hlRankHTML(rk);
   const pd = document.getElementById('hl-podium'); if (pd) pd.innerHTML = hlPodiumHTML(rk, r.me);
   const pds = document.getElementById('pd-sub'); if (pds && rk && rk.ok && rk.season && rk.season.top && rk.season.top.length) { const [, mo] = rk.season.id.split('-'); pds.innerHTML = `${seasonDday(rk.season.endsAt)}${Number(mo)}월 시즌 · ${left(rk.season.endsAt - Date.now())} 남음`; }
+  saveCosmetic(r.me.items); // 그림보다 먼저 — 무료 체험이 끝났으면 캐릭터부터 되돌리고 그림
   const mb = document.getElementById('hl-mebar'); if (mb) mb.innerHTML = hlMeBarHTML(r.me);
   const myr = document.getElementById('hl-myrank'); if (myr) myr.innerHTML = r.me.rank ? `<p class="pd-me">내 전체 순위 <b>${fmt(r.me.rank.rank)}위</b> · ${r.me.score}점</p>` : r.me.placement ? `<p class="pd-me">나는 <b>${r.me.placement}판</b> 더 치면 순위에 올라요</p>` : '';
   const cid = document.getElementById('ci-dot'); const ciTodo = !!(r.me.checkin && !r.me.checkin.done); if (cid) cid.hidden = !ciTodo;
@@ -1741,7 +1792,6 @@ async function loadHoldemLobby() {
   }
   renderCheckin(r.me);
   renderDaily();
-  saveCosmetic(r.me.items);
   const md = document.getElementById('mis-dot');
   if (md) { const n = (r.me.missions || []).filter((m) => m.prog >= m.goal && !m.claimed).length; md.hidden = !n; md.textContent = n; }
   renderCosCard(r.me);
