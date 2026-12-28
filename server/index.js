@@ -897,7 +897,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         room.creatorUserId = (user && user.id) || null; // 토너먼트 기록: 방 만든 사람도 볼 수 있게
         wire(room);
         rooms.set(code, room);
-        const { player } = room.join({ name: payload.name, password: settings.password, avatar: payload.avatar, chars: pro.charsOf({ user, guest: payload.guest }), emoSet: pro.setOf({ user, guest: payload.guest }), photo: payload.photo, user, ip, dev: clientDev(socket) });
+        const { player } = room.join({ name: payload.name, password: settings.password, avatar: payload.avatar, look: pro.looksOf({ user, guest: payload.guest }), photo: payload.photo, user, ip, dev: clientDev(socket) });
         bind(room, player.id);
         broadcast(room);
         reply(ack, { ok: true, code, playerId: player.id, token: player.token });
@@ -913,7 +913,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       try {
         const room = rooms.get(String(payload.code || '').toUpperCase());
         if (!room) throw new RoomError('방을 찾을 수 없어요. 코드를 확인해 주세요');
-        const joined = room.join({ name: payload.name, password: payload.password, spectator: payload.spectator, avatar: payload.avatar, chars: pro.charsOf({ user, guest: payload.guest }), emoSet: pro.setOf({ user, guest: payload.guest }), photo: payload.photo, user, seat: payload.seat, ip: clientIp(socket), dev: clientDev(socket) });
+        const joined = room.join({ name: payload.name, password: payload.password, spectator: payload.spectator, avatar: payload.avatar, look: pro.looksOf({ user, guest: payload.guest }), photo: payload.photo, user, seat: payload.seat, ip: clientIp(socket), dev: clientDev(socket) });
         const { player, pending } = joined;
         if (room.isDaily) { const pr = pro.profile({ user, guest: payload.guest }, payload.name); if (pr) player.proKey = pr.key; }
         if (player.movedTo && rooms.get(player.movedTo)) {
@@ -984,6 +984,19 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     socket.on('lobby:start', handler(() => { const { room, pid } = ctx(); room.start(pid); }));
     socket.on('host:approve', handler((d) => { const { room, pid } = ctx(); room.approve(pid, d.id, !!d.ok); }));
     socket.on('game:emote', handler((d) => { const { room, pid } = ctx(); room.emote(pid, String(d.kind || '')); }));
+    // 게임 중에 바로 꾸미기 (12/29) — 가진 것인지는 서버가 다시 확인
+    socket.on('game:look', async (payload, ack) => {
+      payload = payload || {};
+      const user = await userOf(payload);
+      try {
+        const { room, pid } = ctx();
+        const p = room.get(pid);
+        if (p.userId && (!user || user.id !== p.userId)) throw new RoomError('다시 로그인한 뒤에 바꿔 주세요');
+        room.setLook(pid, { avatar: payload.avatar, photo: payload.photo, look: pro.looksOf({ user, guest: payload.guest }) });
+        broadcast(room);
+        reply(ack, { ok: true });
+      } catch (e) { fail(ack, e); }
+    });
     socket.on('host:bot', handler(() => { const { room, pid } = ctx(); room.addBot(pid); }));
     // 혼자 연습: 방 + 봇 N명 + 바로 시작
     socket.on('room:practice', async (payload, ack) => {
@@ -1009,7 +1022,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         room.creatorIp = ip;
         wire(room);
         rooms.set(code, room);
-        const { player } = room.join({ name: payload.name, avatar: payload.avatar, chars: pro.charsOf({ user, guest: payload.guest }), emoSet: pro.setOf({ user, guest: payload.guest }), photo: payload.photo, user });
+        const { player } = room.join({ name: payload.name, avatar: payload.avatar, look: pro.looksOf({ user, guest: payload.guest }), photo: payload.photo, user });
         bind(room, player.id);
         const n = Math.max(1, Math.min(settings.maxPlayers - 1, Number(payload.bots) || 3));
         for (let i = 0; i < n; i++) room.addBot(player.id);

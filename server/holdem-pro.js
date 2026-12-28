@@ -717,6 +717,14 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     if (!p || !p.items) return [];
     return SHOP.filter((x) => x.kind === 'char' && (p.master || p.items.owned.includes(x.id))).map((x) => x.av);
   }
+  /** 방에서 남에게도 보이는 꾸미기 — 정말 가진 것만 (12/29) */
+  function looksOf(ident) {
+    const k = keyOf(ident); const p = k && data.profiles[k];
+    const it = p && p.items; const has = (id) => !!it && (p.master || freeAll(ident.user) || it.owned.includes(id) || SHOP.some((x) => x.id === id && !x.price));
+    const back = it && it.back && has(it.back) ? it.back : 'back-red';
+    const set = it && it.set && has(it.set) ? it.set : null;
+    return { chars: charsOf(ident), emoSet: setOf(ident), back, set };
+  }
   // ── 초대 코드 (짧은 6자) ──
   function codeOf(k) {
     data.codes = data.codes || {};
@@ -825,7 +833,7 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
   function me(ident, name) { const r = profile(ident, name); return r ? summary(r.key, r.p) : null; }
 
   return { ready, flush, sync, loadOk: () => loadOk, TABLES, BASE, REFILLS_PER_DAY, DAILY, me, refill, buyIn, rebuy, cashOut, recordHand, recordUserHand, merge, top, keyOf, profileOf: (k) => data.profiles[k], _data: () => data,
-    checkin, claimMission, buy, charsOf, setOf, seasonTop, replay, payPrize, codeOf, profile, skillOf };
+    checkin, claimMission, buy, charsOf, setOf, looksOf, seasonTop, replay, payPrize, codeOf, profile, skillOf };
 }
 
 module.exports = { createHoldemPro, handFeatures, evaluate, emptyStats, addHand, TABLES, TIERS, BASE, MISSIONS, ACHIEVEMENTS, SHOP, CHECKIN, DAILY };

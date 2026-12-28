@@ -1311,6 +1311,25 @@ function applyXmas() {
 }
 applyXmas();
 // 12월 크리스마스 꾸미기 — 홈 화면 광고 띠 + 하루 한 번 알림 창 (12/11 · 둘 다 사면 안 보임)
+/** 홈의 큰 꾸미기 카드 (12/29): 지금 내 모습 · 다음 목표까지 모은 칩 */
+function renderCosCard(me) {
+  const box = document.getElementById('hl-cos'); if (!box) return;
+  const it = me && me.items; if (!it) { box.innerHTML = ''; return; }
+  const own = (x) => it.free || it.owned.includes(x.id);
+  const special = it.shop.filter((x) => x.kind === 'char' || x.kind === 'set').sort((a, b) => a.price - b.price);
+  const next = special.find((x) => !own(x) && (!x.needs || own(it.shop.find((y) => y.id === x.needs) || {}))); // 다음 목표 = 아직 없는 것 중 가장 싼 것
+  const set = it.set && it.shop.find((x) => x.id === it.set);
+  const av = LS.get('chandem:avatar', 0); const ph = LS.get('chandem:photo', '');
+  const face = av === 'photo' && ph ? ph : `/img/avatars/a${Number(av) || (next && next.av) || 13}.webp?v=2`;
+  const nowCh = CHARS[av];
+  const have = me.wallet || 0; const pct = next ? Math.min(100, Math.floor((have / next.price) * 100)) : 0;
+  const bg = set ? set.av : next ? next.av : 13;
+  box.innerHTML = `<button class="hl-cos" data-hl="shop" type="button" style="--cos:url('/img/holdem/set/${bg}-bg-s.webp')">
+    <img class="hc-face" src="${face}" alt="">
+    <span class="hc-txt"><b>${set ? esc(set.name) : nowCh ? esc(nowCh.name) : '내 캐릭터 꾸미기'}</b>
+      ${next ? `<small>${have >= next.price ? `「${esc(next.name)}」 지금 살 수 있어요` : `다음 목표 「${esc(next.name)}」`}</small><i class="hc-bar"><u style="width:${pct}%"></u></i><small class="hc-num">${fmt(next.price)}칩 중 ${fmt(Math.min(have, next.price))}칩 모음</small>` : '<small>캐릭터 · 세트 · 카드 · 테이블</small>'}</span>
+    <em>꾸미기</em></button>`;
+}
 function renderXmasShop(me) {
   const box = document.getElementById('hl-xshop'); if (!box) return;
   const it = me && me.items;
@@ -1391,8 +1410,8 @@ function openLife(kind, keep = false) {
         if (r.ok) {
           if (r.bought) { toast(`${r.bought} 샀어요!`, 'ok'); sound.play('collect'); }
           S.hl.me = r.me; saveCosmetic(r.me.items);
-          if (item.kind === 'set' && item.av) { LS.set('chandem:avatar', item.av); pushLook(); toast('풀세트를 끼웠어요! 표정은 다음에 앉을 때부터 바뀌어요', 'ok'); }
-          if (item.kind === 'char') { LS.set('chandem:avatar', item.av); pushLook(); toast(`이제 내 캐릭터는 ${item.name}! 다음에 앉을 때부터 나와요`, 'ok'); }
+          if (item.kind === 'set' && item.av) { LS.set('chandem:avatar', item.av); pushLook(); toast('풀세트를 끼웠어요!', 'ok'); }
+          if (item.kind === 'char') { LS.set('chandem:avatar', item.av); pushLook(); toast(`이제 내 캐릭터는 ${item.name}!`, 'ok'); }
           if (r.me.items) { pv.back = r.me.items.back || pv.back; pv.felt = r.me.items.felt || pv.felt; }
           openLife('shop', true); loadHoldemLobby();
           const nb = document.querySelector('#modal-root .modal-body'); if (nb) nb.scrollTop = top;
@@ -1434,6 +1453,123 @@ function openLife(kind, keep = false) {
     });
   }
 }
+// ── 게임 안에서 바로 꾸미기 (12/29) — 내 캐릭터를 누르면 아래에서 올라오는 창. 테이블이 보이는 채로 바로 바뀐다 ──
+// 가진 것: 누르면 바로 끼움 · 안 산 것: 내 화면에서만 끼워 보고 아래 「사기」 · 내 차례가 오면 저절로 닫힘
+const LOOK_TABS = [['set', '세트'], ['char', '캐릭터'], ['back', '카드'], ['felt', '테이블']];
+const isMyTurn = () => { const h = S.state && S.state.hand; return !!(h && !h.finished && S.state.me && h.toActId === S.state.me.id); };
+/** 앉아 있는 방에 지금 꾸민 것을 바로 알린다 (서버가 가진 것인지 다시 확인) */
+function sendLook() {
+  if (S.view !== 'room' || !S.state || !S.state.me) return null;
+  const av = LS.get('chandem:avatar', 0);
+  return emit('game:look', { auth: S.auth, guest: guestCred(), avatar: av === 'photo' ? undefined : Number(av) || undefined, photo: av === 'photo' ? LS.get('chandem:photo', '') || undefined : undefined });
+}
+function closeLook() {
+  const el = document.getElementById('look-sheet'); if (!el) return;
+  el.remove(); S.look = null; applyCosmetic();
+  if (S.view === 'room' && S.state) render();
+}
+async function openLook({ tab, pick } = {}) {
+  if (S.view !== 'room' || !S.state) return;
+  if (isMyTurn()) { toast('내 차례가 끝나면 바꿀 수 있어요', 'info'); return; }
+  closeModal(); closeLook();
+  S.look = { tab: tab || LS.get('chandem:lookTab', 'set'), pick: null };
+  const el = document.createElement('section');
+  el.id = 'look-sheet'; el.className = 'look-sheet'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '꾸미기');
+  el.innerHTML = '<p class="muted small lk-wait">불러오는 중…</p>';
+  document.body.appendChild(el);
+  sound.play('tap');
+  const r = await hApi('/me', { name: S.user ? S.user.nickname : LS.get('chandem:name', '') });
+  if (!document.body.contains(el)) return;
+  if (!r.ok) { closeLook(); toast(r.message || '불러오지 못했어요', 'error'); return; }
+  S.hl = { ...(S.hl || {}), ...r }; saveCosmetic(r.me.items);
+  if (pick) { S.look.pick = pick; tryLook(); }
+  drawLook();
+}
+const lookMine = (it, x) => it.free || !x.price || it.owned.includes(x.id);
+const lookOn = (it, x) => (x.kind === 'char' ? LS.get('chandem:avatar', 0) === x.av : it[x.kind] === x.id);
+/** 안 산 것을 내 화면에서만 끼워 보기 */
+function tryLook() {
+  applyCosmetic();
+  const it = S.hl.me.items; const x = S.look.pick && it.shop.find((y) => y.id === S.look.pick);
+  S.look.av = 0;
+  if (x) {
+    if (x.kind === 'back' || x.kind === 'set') document.body.dataset.back = x.id;
+    if (x.kind === 'felt' || x.kind === 'set') document.body.dataset.felt = x.id;
+    if (x.kind === 'set') document.body.dataset.set = x.id;
+    if (x.av) S.look.av = x.av;
+  }
+  if (S.view === 'room' && S.state) render();
+}
+function lookPrev(x) {
+  if (x.photo) return `<img src="${x.photo}" alt="">`;
+  if (x.kind === 'set') return `<img src="/img/holdem/set/${x.av}-bg-s.webp" alt=""><img class="sp-emo" src="/img/emotes/s${x.av}/nice.webp" alt="">`;
+  if (x.kind === 'char') return `<img src="/img/avatars/a${x.av}.webp?v=2" alt="">`;
+  return x.kind === 'back' ? '<i class="card card-md card-back"><span class="card-back-mark">찬</span></i>' : '<i></i>';
+}
+function drawLook() {
+  const el = document.getElementById('look-sheet'); if (!el || !S.look) return;
+  const me = S.hl.me; const it = me.items; const L = S.look;
+  let list = it.shop.filter((x) => x.kind === L.tab && (x.season !== 'xmas' || sound.isXmas() || lookMine(it, x)));
+  if (L.tab === 'set') list = [{ id: 'set-none', kind: 'set', name: '세트 없음', none: true }, ...list];
+  if (L.tab === 'char') {
+    const ph = LS.get('chandem:photo', '');
+    list = [...list, ...(ph ? [{ id: 'av-photo', kind: 'char', name: '내 사진', av: 'photo', photo: ph, basic: true }] : []), ...Array.from({ length: AVATAR_COUNT }, (_, i) => ({ id: 'av-' + (i + 1), kind: 'char', name: '기본', av: i + 1, basic: true }))];
+  }
+  const mine = (x) => x.none || x.basic || lookMine(it, x);
+  const on = (x) => (x.none ? !it.set : lookOn(it, x));
+  if (L.tab !== 'char') list.sort((a, b) => (b.none ? 1 : 0) - (a.none ? 1 : 0) || (mine(b) ? 1 : 0) - (mine(a) ? 1 : 0));
+  const x = L.pick && it.shop.find((y) => y.id === L.pick);
+  let bar = `<span class="lk-tip">가진 것은 누르면 바로 바뀌어요 · 안 산 것도 끼워 볼 수 있어요</span>`;
+  if (x) {
+    const need = x.needs && !lookMine(it, it.shop.find((y) => y.id === x.needs)) && it.shop.find((y) => y.id === x.needs);
+    const short = Math.max(0, (x.price || 0) - (me.wallet || 0));
+    bar = `<span class="lk-pv shop-prev k-${x.kind}" data-v="${x.id}">${lookPrev(x)}</span><span class="lk-nm"><b>${esc(x.name)}</b><small>${need ? `${esc(need.name)} 먼저 필요해요` : short ? `칩이 ${fmt(short)} 모자라요` : '지금 끼워 보는 중'}</small></span>
+      ${need ? `<button class="btn btn-sm btn-gold" data-lk-need="${need.id}" type="button">캐릭터 보기</button>` : `<button class="btn btn-sm btn-gold" data-lk-buy type="button" ${short ? 'disabled' : ''}>${fmt(x.price)}칩에 사기</button>`}`;
+  }
+  const row = el.querySelector('.lk-row'); const left = row && el.dataset.tab === L.tab ? row.scrollLeft : 0;
+  el.dataset.tab = L.tab;
+  el.innerHTML = `<div class="lk-head"><b>꾸미기</b><span class="lk-wal"><span class="chip-icon sm"></span>${fmt(me.wallet)}</span><button class="btn btn-sm btn-ghost" data-lk-card type="button">내 기록</button><button class="icon-btn" data-lk-x type="button" aria-label="닫기">✕</button></div>
+    <div class="lk-tabs" role="tablist">${LOOK_TABS.map(([k, t]) => `<button type="button" role="tab" data-lk-tab="${k}" aria-selected="${k === L.tab}" class="${k === L.tab ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="lk-row">${list.map((y) => `<button type="button" class="lk-it ${on(y) ? 'on' : ''} ${mine(y) ? '' : 'locked'} ${L.pick === y.id ? 'trying' : ''}" data-lk="${y.id}"><span class="shop-prev k-${y.kind}" data-v="${y.id}">${y.none ? '<em class="lk-none">없음</em>' : lookPrev(y)}</span><b>${esc(y.name)}</b><small>${on(y) ? '사용 중' : mine(y) ? '바꾸기' : `${fmt(y.price)}칩`}</small></button>`).join('')}</div>
+    <div class="lk-bar">${bar}</div>`;
+  const nr = el.querySelector('.lk-row'); nr.scrollLeft = left;
+  if (!left && L.pick) { const t = nr.querySelector('.trying'); if (t) nr.scrollLeft = Math.max(0, t.offsetLeft - 40); }
+  el.querySelector('[data-lk-x]').onclick = closeLook;
+  el.querySelector('[data-lk-card]').onclick = () => { closeLook(); openSeatCard(S.state.me.id); };
+  el.querySelectorAll('[data-lk-tab]').forEach((b) => { b.onclick = () => { L.tab = b.dataset.lkTab; LS.set('chandem:lookTab', L.tab); L.pick = null; tryLook(); drawLook(); }; });
+  const wear = async (y) => {
+    if (L.busy) return; L.busy = true;
+    try {
+      let bought = null;
+      if (!y.basic) {
+        const r = await hApi('/shop', { item: y.id });
+        if (!r.ok) { toast(r.message, 'error'); return; }
+        bought = r.bought; S.hl.me = r.me; saveCosmetic(r.me.items);
+      }
+      if (y.av) { LS.set('chandem:avatar', y.av); pushLook(); }
+      L.pick = null; L.av = 0;
+      if (bought) { toast(`${bought} 샀어요!`, 'ok'); sound.play('collect'); } else sound.play('tap');
+      await sendLook();
+      if (S.look === L) { tryLook(); drawLook(); }
+    } finally { L.busy = false; }
+  };
+  el.querySelectorAll('[data-lk]').forEach((b) => { b.onclick = () => {
+    const y = list.find((z) => z.id === b.dataset.lk); if (!y) return;
+    if (mine(y)) { if (!on(y)) wear(y); else if (L.pick) { L.pick = null; tryLook(); drawLook(); } return; }
+    L.pick = L.pick === y.id ? null : y.id; sound.play('tap'); tryLook(); drawLook();
+  }; });
+  const buy = el.querySelector('[data-lk-buy]'); if (buy) buy.onclick = () => { buy.disabled = true; wear(x); };
+  const nd = el.querySelector('[data-lk-need]'); if (nd) nd.onclick = () => { L.tab = 'char'; L.pick = nd.dataset.lkNeed; tryLook(); drawLook(); };
+}
+/** 친구가 끼운 세트 · 특별 캐릭터 → 선수 카드의 「구경하기」 */
+function seeLookHTML(p, st) {
+  if (!p || p.isBot || gameOf(st) !== 'holdem' || (st.me && p.id === st.me.id)) return '';
+  const ch = !p.photo && CHARS[p.avatar];
+  const id = p.set || (ch && ch.id); if (!id) return '';
+  return `<div class="pc-look"><button class="btn btn-sm btn-gold" type="button" data-see-look="${id}">${p.set ? '이 세트 구경하기' : '이 캐릭터 구경하기'}</button></div>`;
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-see-look]'); if (b) openLook({ tab: b.dataset.seeLook.startsWith('set-') ? 'set' : 'char', pick: b.dataset.seeLook }); });
+
 // ── 다시보기 화면: 한 수씩 재생 ──
 async function openReplay(id) {
   let r;
@@ -1599,6 +1735,7 @@ async function loadHoldemLobby() {
   saveCosmetic(r.me.items);
   const md = document.getElementById('mis-dot');
   if (md) { const n = (r.me.missions || []).filter((m) => m.prog >= m.goal && !m.claimed).length; md.hidden = !n; md.textContent = n; }
+  renderCosCard(r.me);
   renderXmasShop(r.me);
   document.querySelectorAll('[data-hl]').forEach((b) => { b.onclick = () => openLife(b.dataset.hl); });
   bindRankTabs(rk);
@@ -1743,6 +1880,7 @@ function renderHoldemLobby() {
           <button class="hf-btn hf-solo" data-records="friends" type="button"><span>${IC('medal')}</span><b>지난 게임</b><small>칩 결과표 · 순위</small></button>
         </div>
       </div>
+      <div id="hl-cos"></div>
       <div id="hl-chip-home" class="chip-today" data-only="fr"></div>
       <div class="hl-play" data-only="ai">
         <button class="hl-quick" id="hl-quick" type="button"><span>${IC('cards')}</span><b>바로 한 판</b><small>AI 상대 · 내 칩 · 알맞은 테이블로 바로</small></button>
@@ -3005,11 +3143,15 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('.seat[data-id], .omok-player[data-id], .list-row[data-pid]');
   if (!el) return;
   const pid = el.dataset.id || el.dataset.pid;
+  if (el.classList.contains('seat') && gameOf(S.state) === 'holdem' && S.state.me && pid === S.state.me.id && !isMyTurn()) { openLook(); return; } // 내 캐릭터 → 꾸미기 (내 기록은 그 창 위 버튼)
+  openSeatCard(pid);
+});
+function openSeatCard(pid) {
   const p = S.state.players.find((x) => x.id === pid);
   const canKick = p && S.state.me && S.state.room.hostId === S.state.me.id && p.id !== S.state.me.id;
   const canPass = canKick && hostHeirs(S.state).some((x) => x.id === p.id); // 12/14 c 선수 카드에서 바로 방장 넘기기 (봇 · 연습 방 빼고)
-  RK.openPlayerCard({ game: gameOf(S.state), code: S.state.room.code, pid, name: p && p.name, extra: (hostCrown(p, S.state) ? `<div class="pc-host">${hostCrown(p, S.state, 'in')}이 방의 방장이에요</div>` : '') + hushHTML(p, S.state) + noteBoxHTML(p, S.state) + (p ? roomStatsHTML(p, S.state) : '') + (canKick ? `<div class="pc-kick">${canPass ? `<button class="btn btn-sm btn-gold" type="button" data-pass="${esc(p.id)}">👑 방장 넘기기</button>` : ''}<button class="btn btn-sm btn-outline danger" type="button" data-kick="${esc(p.id)}">방에서 내보내기${p.isBot || p.connected ? '' : ' · 연결 끊김'}</button></div>` : '')  }).then(syncNoteBox);
-});
+  RK.openPlayerCard({ game: gameOf(S.state), code: S.state.room.code, pid, name: p && p.name, extra: (hostCrown(p, S.state) ? `<div class="pc-host">${hostCrown(p, S.state, 'in')}이 방의 방장이에요</div>` : '') + seeLookHTML(p, S.state) + hushHTML(p, S.state) + noteBoxHTML(p, S.state) + (p ? roomStatsHTML(p, S.state) : '') + (canKick ? `<div class="pc-kick">${canPass ? `<button class="btn btn-sm btn-gold" type="button" data-pass="${esc(p.id)}">👑 방장 넘기기</button>` : ''}<button class="btn btn-sm btn-outline danger" type="button" data-kick="${esc(p.id)}">방에서 내보내기${p.isBot || p.connected ? '' : ' · 연결 끊김'}</button></div>` : '')  }).then(syncNoteBox);
+}
 
 // ── 상대 메모 · 색깔 표시 (12/11 e — 「상대 누르고 메모하는 거랑 색깔 표시하는 거」, 포커 사이트의 플레이어 노트처럼) ──
 // 나만 본다 · 로그인하면 계정에 저장(폰 · PC 같음, server/player-notes.js) · 로그인 안 했으면 이 기기에만
@@ -5777,7 +5919,11 @@ function oddsFor(st, la) {
   const toCall = la && !la.canCheck ? Math.min(la.toCall, la.callAmount || la.toCall) : 0;
   try { return OD.advise({ hole: me.cards, board: h.board || [], nOpp, toCall, pot: h.totalPot || 0, bb, canRaise: !!(la && (la.canBet || la.canRaise)) }); } catch { return null; }
 }
+/** 자리에 붙는 꾸미기 표시: 산 카드 뒷면(내 것은 화면 전체 설정이 맡음) · 끼운 세트 */
+const seatLook = (p, isMe) => `${p.back && !isMe ? ` data-back="${esc(p.back)}"` : ''}${p.set ? ` data-set="${esc(p.set)}"` : ''}`;
 function renderTableInner(st, el) {
+  const g0 = gameOf(st);
+  if (S.look && isMyTurn()) setTimeout(closeLook, 0); // 내 차례가 오면 꾸미기 창은 저절로 닫힘
   const h = st.hand;
   const compact = el.clientHeight > 0 && el.clientHeight < 470;
   const land = orientOf() === 'land';
@@ -5847,11 +5993,11 @@ function renderTableInner(st, el) {
       return `<div class="bet" data-id="${p.id}" data-amt="${p.bet}" style="left:${bx2}%;top:${by}%" title="${esc(p.name)} 이번 라운드 베팅"><span class="chip-icon sm"></span><small>${(p.lastAction && p.lastAction !== 'check' && p.lastAction !== 'fold' && ACTION_TEXT[p.lastAction]) || (p.isBB ? 'BB' : p.isSB ? 'SB' : '베팅')}</small><b>${amtOf(st, p.bet)}</b></div>`;
     })() : '';
     return `
-      <div class="${cls.join(' ')}${S.muted.has(p.id) ? ' seat-hush' : ''}${talk.seatClass(p.id)}" data-id="${p.id}" style="left:${x}%;top:${y}%${nt && nt.c ? `;--nc:${noteHex(nt.c)}` : ''}">
+      <div class="${cls.join(' ')}${S.muted.has(p.id) ? ' seat-hush' : ''}${talk.seatClass(p.id)}" data-id="${p.id}"${seatLook(p, isMe)} style="left:${x}%;top:${y}%${nt && nt.c ? `;--nc:${noteHex(nt.c)}` : ''}">
         ${cards}
         ${p.isDealer && h && h.game !== 'seotda' ? '<div class="dealer-chip" title="딜러 버튼 (이번 판의 선)"><b><i>D</i></b></div>' : ''}
         <div class="seat-body"${nt && nt.m ? ` title="${esc('내 메모: ' + nt.m)}"` : ''}>
-          <div class="seat-av">${avatarHTML(p)}${hostCrown(p, st)}<div class="seat-pos">${pos2.join('')}</div>
+          <div class="seat-av">${avatarHTML(isMe && S.look && S.look.av ? { ...p, photo: 0, avatar: S.look.av } : p)}${isMe && g0 === 'holdem' ? `<i class="look-dot" aria-hidden="true">${IC('bag')}</i>` : ''}${hostCrown(p, st)}<div class="seat-pos">${pos2.join('')}</div>
             ${p.isTurn ? '<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" data-ring></circle></svg>' : ''}</div>
           <div class="seat-name">${nt && nt.m ? `<i class="pnote-mark" style="--nc:${noteHex(nt.c) || '#64748b'}">${NOTE_PEN}</i>` : ''}${P.masterBadge(p.master, true)}${esc(p.name)}</div>
           <div class="seat-stack"><span class="chip-icon sm"></span>${amtOf(st, p.stack)}</div>
@@ -6737,7 +6883,7 @@ function openMenuModal() {
   }
   if (me.role === 'player') mine.push(tile(me.sittingOut ? 'sitin' : 'sitout', me.sittingOut ? 'play' : 'pause', me.sittingOut ? '자리로 돌아가기' : '자리 비우기'));
   if (!inHand && !me.masterPeek) mine.push(tile('role', 'eye', me.role === 'player' ? '관전으로' : '참가자로 앉기'));
-  const game = [tile('chart', 'cards', '족보표'), tile('hist', 'list', '기록 · 장부'), g === 'holdem' ? `<button type="button" class="mtile" data-learn="gloss">${TI.book}<b>용어집</b></button>` : '', tile('share', 'link', '친구 초대')];
+  const game = [g === 'holdem' ? `<button type="button" class="mtile gold" data-m="look">${IC('bag')}<b>꾸미기</b></button>` : '', tile('chart', 'cards', '족보표'), tile('hist', 'list', '기록 · 장부'), g === 'holdem' ? `<button type="button" class="mtile" data-learn="gloss">${TI.book}<b>용어집</b></button>` : '', tile('share', 'link', '친구 초대')];
   const host = [];
   if (isHost) {
     if (!st.room.tournament && g !== 'omok') host.push(tile('settings', 'gear', playing ? '설정 바꾸기' : '방 설정', playing ? '리바인·칩 추가·시간' : ''));
@@ -6789,6 +6935,7 @@ function openMenuModal() {
     body.querySelectorAll('[data-m]').forEach((b) => {
       b.onclick = async () => {
         const m = b.dataset.m;
+        if (m === 'look') { closeModal(); openLook(); return; }
         if (m === 'chart') { closeModal(); document.getElementById('chart-btn') ? document.getElementById('chart-btn').click() : openModal('족보표', handChartHTML(), null, { wide: true }); return; }
         if (m === 'hist') { openHistory(); return; }
         if (m === 'settings') { openSettingsModal(); return; }

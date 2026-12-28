@@ -363,6 +363,28 @@ class Room {
     p.photoV = (p.photoV || 0) + 1;
   }
 
+  /** 꾸미기: 카드 뒷면 · 풀세트 (서버가 가진 것인지 확인한 값만 온다 — holdem-pro looksOf) · 기본이면 비워 둠 */
+  wearLook(p, look) {
+    if (!look) return;
+    p.emoSet = look.emoSet || 0;
+    p.back = look.back && look.back !== 'back-red' ? look.back : null;
+    p.setId = look.set || null;
+  }
+
+  /** 게임 중에 바로 바꾸기 (12/29) — 캐릭터 · 사진 · 카드 뒷면 · 풀세트. 패나 칩에는 영향 없음 */
+  setLook(id, { avatar, photo, look } = {}) {
+    const p = this.get(id);
+    if (!p || p.isBot) throw new RoomError('이 방의 참가자가 아니에요');
+    const t = this.now();
+    if (p.lookAt && t - p.lookAt < 400) throw new RoomError('조금만 천천히 바꿔 주세요');
+    p.lookAt = t;
+    this.wearLook(p, look);
+    if (photo) { if (photo !== p.photo) this.setPhoto(p, photo); } else if (avatar !== undefined) p.photo = null;
+    const n = Math.floor(Number(avatar));
+    if (n && !photo) p.avatar = this.pickAvatar(n, look && look.chars);
+    this.touch();
+  }
+
   /** 연습용 봇을 자리에 앉힌다 */
   addBot(hostId) {
     this.requireHost(hostId);
@@ -476,7 +498,7 @@ class Room {
   }
 
   /** 참가 요청. 반환: { player, pending } */
-  join({ name, password, spectator, avatar, chars, emoSet, photo, user, seat, ip, dev }) {
+  join({ name, password, spectator, avatar, look, photo, user, seat, ip, dev }) {
     // 마스터(운영자)는 비밀번호를 몰라도 관전으로는 들어올 수 있다 ('운영자 관전' · 이렇게 들어오면 자리에 앉을 수 없음)
     // '참가 승인' 방은 누구나 관전은 승인 없이 들어오고 앉을 때만 방장이 받아 준다 → 마스터도 보통 사람과 같게
     // (예전엔 승인 방에서도 마스터를 '운영자 관전'으로 넣어, 관전을 끄고 들어와도 앉을 수 없던 문제)
@@ -491,14 +513,14 @@ class Room {
       if (ex) {
         if (ex.masterPeek && pwOk) delete ex.masterPeek; // 운영자 관전 중이던 마스터가 비밀번호를 맞게 넣고 다시 들어옴 → 보통 관전자 ('자리 요청하기'로 앉을 수 있음)
         if (dev) ex.dev = String(dev).slice(0, 64); // 다른 기기로 다시 들어오면 그 기기로
-        if (emoSet !== undefined) ex.emoSet = emoSet;
+        if (look) this.wearLook(ex, look);
         this.touch(); return { player: ex, pending: false, resumed: true };
       }
     }
     const back = this.departedOf(user, name, ip);
     const uname = this.uniqueName(name, !!back); // 나갔다 온 사람: 판이 끝나기 전이라 예전 자리가 아직 남아 있어도 같은 이름 그대로 ('지훈 (2)' 안 되게)
-    const p = this.createPlayer(uname, true, avatar, chars);
-    if (emoSet) p.emoSet = emoSet; // 끼운 캐릭터 풀세트 번호
+    const p = this.createPlayer(uname, true, avatar, look && look.chars);
+    this.wearLook(p, look); // 끼운 풀세트 · 카드 뒷면
     if (ip) p.ip = ip;
     if (dev) p.dev = String(dev).slice(0, 64); // 기기 표시
     if (back) p.backFrom = back.id;
@@ -2255,6 +2277,8 @@ viewFor(viewerId) {
       ready: p.ready,
       connected: p.connected,
       isBot: !!p.isBot,
+      ...(p.back ? { back: p.back } : null), // 산 카드 뒷면 · 끼운 풀세트 (친구 화면에도 보임 · 12/29)
+      ...(p.setId ? { set: p.setId } : null),
       photo: p.photo ? p.photoV : 0,
       since: p.isBot ? null : p.joinedAt || null, // 방에 들어온 때 (얼마나 하고 있는지 · 12/21)
       member: !!p.userId,
