@@ -131,10 +131,19 @@ function equityVs(hole, board, ranges, iters = 300) {
 // 상대가 아무 패나 들고 있다고 볼 때의 승률
 function equity(hole, board, opponents, iters = 250) { return equityVs(hole, board, new Array(opponents).fill(1), iters); }
 
+/** 성격은 남기되 정석 쪽으로 당긴다 (거는 크기는 그대로라 누군지는 티가 남) */
+function sharpen(style, k = 0.35) {
+  const ref = { ...BASE, ...STYLES[0] }, o = { ...style };
+  for (const x of ['open', 'loose', 'aggro', 'bluff', 'shift', 'push', 'limp', 'limpTo', 'flat', 'steal', 're', 'reBluff', 'cbet', 'trap', 'barrel', 'jam', 'jamBB']) o[x] = ref[x] + (style[x] - ref[x]) * k;
+  o.shift = Math.round(o.shift); // 시작 패 표는 자리 단위(정수)로 찾는다
+  return o;
+}
+
 /** hand: 엔진 Hand, id: 봇 id, style: STYLES 중 하나, stats: 방의 상대 성향, level: easy(보통 · 입문 테이블) 말고는 모두 고수 두뇌 → { type, amount? } */
 function decide(hand, id, style = STYLES[0], stats = {}, level = 'hard') {
-  const pro = level !== 'easy';
-  style = { ...BASE, ...style };
+  // 판돈이 클수록 세게 (사장님 12/29): easy 예전 두뇌 → mid 반반 → hard 고수 → master 고수 + 성격 때문에 새는 칩을 줄임
+  const pro = level === 'easy' ? false : level === 'mid' ? Math.random() < 0.5 : true;
+  style = level === 'master' ? sharpen({ ...BASE, ...style }) : { ...BASE, ...style };
   const la = hand.legalActions(id);
   const me = hand.seatOf(id);
   const others = hand.seats.filter((s) => !s.folded && s.id !== id);

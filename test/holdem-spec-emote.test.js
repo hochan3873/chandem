@@ -85,13 +85,13 @@ test('겨울 장식은 12~2월, 크리스마스(캐럴 · 전구)는 12월 25일
 test('캐릭터 풀세트: 그 캐릭터로 앉았을 때만 일반 표정에 세트 번호가 붙는다', () => {
   const { room, tick } = make();
   const got = []; room.onEmote = (e) => got.push(e.set || 0);
-  const { player: D } = room.join({ name: '오리', avatar: 13, look: { chars: [13], emoSet: 13 } });
+  const { player: D } = room.join({ name: '오리', avatar: 13, look: { chars: [13], emoSets: [13] } });
   assert.equal(D.avatar, 13);
   const say = (k) => { tick(60_000); room.emote(D.id, k); };
   say('cool'); say('c13a');
   D.avatar = 3; say('cool');
   D.avatar = 13; D.photo = 'x'; say('cool'); D.photo = null;
-  const { player: N } = room.join({ name: '세트없음', avatar: 13, look: { chars: [13], emoSet: 0 } });
+  const { player: N } = room.join({ name: '세트없음', avatar: 13, look: { chars: [13], emoSets: [] } });
   tick(60_000); room.emote(N.id, 'cool');
   assert.deepEqual(got, [13, 0, 0, 0, 0]);
   room.clearAllTimers();

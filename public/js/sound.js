@@ -563,6 +563,8 @@ const SYNTH = {
   hmm: () => { tone(220, 0.25, { type: 'triangle', gain: 0.14 }); tone(196, 0.3, { type: 'triangle', gain: 0.12, at: 0.22 }); },
   gulp: () => { const o = ctx.createOscillator(); const g = ctx.createGain(); const t = ctx.currentTime; o.frequency.setValueAtTime(500, t); o.frequency.exponentialRampToValueAtTime(160, t + 0.18); g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22); o.connect(g).connect(master); o.start(t); o.stop(t + 0.25); },
   allin: () => { for (let i = 0; i < 10; i++) tone(1800 + Math.random() * 1600, 0.06, { type: 'triangle', gain: 0.12, at: i * 0.03 }); tone(110, 0.5, { type: 'sawtooth', gain: 0.08 }); },
+  // 12/29 내 차례 「띠링」: 작은 종 두 번, 끝을 길게 울림 (채팅 소리 msg 보다 낮고 길어서 구별됨)
+  myturn: () => { for (const [f, at, d, g] of [[1047, 0, 0.3, 0.26], [1568, 0.13, 0.85, 0.28]]) { tone(f, d, { gain: g, at }); tone(f * 2, d * 0.55, { gain: g * 0.28, at }); tone(f * 3, d * 0.25, { gain: g * 0.1, at }); } },
   turn: () => { tone(880, 0.18, { gain: 0.18 }); tone(1320, 0.25, { gain: 0.14, at: 0.1 }); },
   win: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.35, { type: 'triangle', gain: 0.16, at: i * 0.09 })); },
   lose: () => { tone(330, 0.2, { gain: 0.1 }); tone(262, 0.3, { gain: 0.1, at: 0.15 }); },
@@ -691,7 +693,8 @@ const lastAt = {};
 let holdUntil = 0;
 export function hold(ms) { holdUntil = Math.max(holdUntil, performance.now() + ms); }
 export const held = () => performance.now() < holdUntil;
-const hushed = (name) => (held() && name !== 'turn') || (document.hidden && ((name !== 'turn' && name !== 'tick') || !ctx || ctx.state !== 'running'));
+const TURN_SND = new Set(['turn', 'myturn']);
+const hushed = (name) => (held() && !TURN_SND.has(name)) || (document.hidden && ((!TURN_SND.has(name) && name !== 'tick') || !ctx || ctx.state !== 'running'));
 document.addEventListener('visibilitychange', () => { if (document.hidden) { try { speechSynthesis.cancel(); } catch { /* 없음 */ } } });
 export async function play(name, gain = 1) {
   if (!unlocked || prefs.muted || !ctx || hushed(name)) return;

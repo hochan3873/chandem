@@ -1530,7 +1530,10 @@ function openLife(kind, keep = false) {
 const LOOK_TABS = [['set', '세트'], ['char', '캐릭터'], ['back', '카드'], ['felt', '테이블']];
 const isMyTurn = () => { const h = S.state && S.state.hand; return !!(h && !h.finished && S.state.me && h.toActId === S.state.me.id); };
 /** 앉아 있는 방에 지금 꾸민 것을 바로 알린다 (서버가 가진 것인지 다시 확인) */
-function sendLook() {
+let lookSent = 0;
+async function sendLook() {
+  const gap = lookSent + 500 - Date.now(); lookSent = Date.now() + Math.max(0, gap); // 빨리 연달아 바꿔도 서버가 거절하지 않게
+  if (gap > 0) await new Promise((r) => setTimeout(r, gap));
   if (S.view !== 'room' || !S.state || !S.state.me) return null;
   const av = LS.get('chandem:avatar', 0);
   return emit('game:look', { auth: S.auth, guest: guestCred(), avatar: av === 'photo' ? undefined : Number(av) || undefined, photo: av === 'photo' ? LS.get('chandem:photo', '') || undefined : undefined });
@@ -3391,8 +3394,16 @@ const CHAR_EMOTE_LIST = Object.values(CHARS).flatMap((c) => c.emotes);
 const myEmotes = () => { const st = S.state; const me = st && st.me && st.players.find((p) => p.id === st.me.id); const c = me && !me.photo && CHARS[me.avatar]; return c ? [...c.emotes, ...EMOTES] : EMOTES; };
 const EMOTE_ALIAS = { happy: 'nice' }; // 예전 이름
 const SET_AV = { 'set-raccoon': 11, 'set-gorilla': 12, 'set-duck': 13, 'set-alpaca': 14, 'set-otter': 15 }; // 풀세트 → 캐릭터 번호
-// 내가 풀세트를 끼우고 그 캐릭터로 앉았으면 그 번호 (표정 창에 그 동물 그림)
-const mySet = () => { const st = S.state; const me = st && st.me && st.players.find((p) => p.id === st.me.id); const n = SET_AV[(LS.get('chandem:cos', {}) || {}).set]; return n && me && !me.photo && me.avatar === n ? n : 0; };
+// 표정 창에 그 동물 그림을 쓸지: 서버가 알려 준 값 그대로 (보낸 표정과 늘 같게)
+const mySet = () => { const st = S.state; const me = st && st.me && st.players.find((p) => p.id === st.me.id); return (me && me.emo) || 0; };
+/** 표정 창: 캐릭터 · 사진 · 세트가 바뀌면 다시 그린다 */
+function syncTray() {
+  const tray = document.getElementById('emote-tray'); if (!tray) return;
+  const list = myEmotes(); const set = mySet(); const sig = `${list[0][0]}|${set}`;
+  if (tray.dataset.sig === sig) return;
+  tray.dataset.sig = sig;
+  tray.innerHTML = list.map(([k, , t]) => `<button data-emote="${k}" class="emote-${k}${/^c\d/.test(k) ? ' emote-sp' : ''}" aria-label="${t}">${emoteImg(k, set)}<small>${t}</small></button>`).join('');
+}
 const emoteImg = (k, set = 0) => `<img class="emo-img" src="/img/emotes/${set && !/^c\d/.test(k) ? `s${set}/` : ''}${k}.webp" alt="" draggable="false" onerror="this.remove()">`;
 document.addEventListener('click', (e) => {
   const tray = document.getElementById('emote-tray');
@@ -3541,8 +3552,8 @@ function chatListHTML(st) {
   const meId = st.me && st.me.id;
   const list = (st.chat || []).filter((m) => !S.muted.has(m.id));
   if (!list.length) return '<li class="muted small chat-empty">아직 대화가 없어요. 먼저 한마디 해 보세요!</li>';
-  return list.map((m) => `<li class="${m.id === meId ? 'mine' : ''}"><span class="cs-name" style="--h:${nameHue(m.name)}">${esc(m.name)}</span><span class="cs-time">${hhmm(m.at)}</span>
-    ${m.id !== meId ? `<button type="button" class="cs-mute" data-mute="${esc(m.id)}" aria-label="${esc(m.name)} 음소거">음소거</button>` : ''}<p>${esc(m.text)}</p></li>`).join('');
+  return list.map((m) => `<li class="${m.id === meId ? 'mine' : ''}"><span class="cs-name" style="--h:${nameHue(m.name)}"${m.id !== meId ? ` data-who="${esc(m.id)}"` : ''}>${esc(m.name)}</span><span class="cs-time">${hhmm(m.at)}</span>
+    <p>${esc(m.text)}</p></li>`).join('');
 }
 // 게임 화면 아래 왼쪽: 최근 채팅 두 줄 (누르면 채팅 창)
 function chatMiniHTML(st) {
@@ -3589,12 +3600,10 @@ function openChat() {
   sh.querySelector('#cs-x').onclick = closeChat;
   sh.querySelector('#cs-off').onclick = () => { setChatOff(!S.chatOff); toast(S.chatOff ? '채팅을 껐어요 · 말풍선과 알림 소리가 안 나와요' : '채팅을 다시 켰어요', 'info'); };
   list.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-mute]');
-    if (!b) return;
-    const m = (S.state.chat || []).find((x) => x.id === b.dataset.mute);
-    setMute(b.dataset.mute, true);
-    list.innerHTML = chatListHTML(S.state); syncChatMini();
-    toast(`${m ? m.name : '그 사람'}님의 채팅·표정·목소리를 가렸어요 (메뉴 → 참가자에서 다시 보기)`, 'info');
+    // 12/29 줄마다 있던 음소거 버튼은 자꾸 잘못 눌려서 뺌 → 이름을 누르면 선수 카드(거기에 음소거)
+    const b = e.target.closest('[data-who]');
+    if (!b || !S.state.players.some((x) => x.id === b.dataset.who)) return;
+    closeChat(); openSeatCard(b.dataset.who);
   });
   // 12/14 c 키보드 (사장님 「채팅칠때도 자꾸위로올라가서 불편하데」)
   //  폰은 키보드가 올라오면 '보이는 화면'만 줄이고, 글자 칸이 보이게 화면 전체를 위로 민다
@@ -3802,7 +3811,7 @@ function processEvents(st, first) {
   }
   const turnId = st.hand && st.hand.toActId;
   if (turnId && turnId === meId && S.lastTurnId !== meId) {
-    sound.play('turn');
+    setTimeout(() => { if (S.state && S.state.hand && S.state.hand.toActId === meId) sound.play('myturn'); }, 200); // 앞사람 칩 소리 바로 뒤에 · 미리 눌러 둔 행동으로 벌써 넘어갔으면 안 울림
     if (sound.isUnlocked()) gws.vibrate(60);
   }
   S.lastTurnId = turnId;
@@ -5339,7 +5348,7 @@ function mountGame() {
     <div class="g-banner" id="g-banner"></div>
     <div class="g-main">
       <div class="table-wrap"><div class="table" id="g-table"></div>
-        <div class="emote-tray" id="emote-tray" hidden>${myEmotes().map(([k, e, t]) => `<button data-emote="${k}" class="emote-${k}${/^c\d/.test(k) ? ' emote-sp' : ''}" aria-label="${t}">${emoteImg(k, mySet())}<small>${t}</small></button>`).join('')}</div>
+        <div class="emote-tray" id="emote-tray" hidden></div>
       </div>
       <div class="g-side">
         <section class="g-me" id="g-me"></section>
@@ -5355,8 +5364,10 @@ function mountGame() {
   document.getElementById('g-me').addEventListener('click', (e) => {
     if (e.target.closest('#emote-btn')) { e.stopPropagation(); tray.hidden = !tray.hidden; }
   });
-  tray.querySelectorAll('[data-emote]').forEach((b) => {
-    b.onclick = () => { tray.hidden = true; emit('game:emote', { kind: b.dataset.emote }); };
+  syncTray();
+  tray.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-emote]'); if (!b) return;
+    tray.hidden = true; emit('game:emote', { kind: b.dataset.emote });
   });
 }
 
@@ -5416,6 +5427,7 @@ function renderGame() {
   if (gameOf(S.state) === 'omok') {
     if (!S.gameMounted || !document.getElementById('g-table')) mountGame();
     const st = S.state;
+    syncTray();
     renderTop(st);
     renderBanner(st);
     renderOmok(st);
@@ -5425,6 +5437,7 @@ function renderGame() {
   }
   if (!S.gameMounted || !document.getElementById('g-table')) mountGame();
   const st = S.state;
+  syncTray();
   renderTop(st);
   renderBanner(st);
   renderTable(st);

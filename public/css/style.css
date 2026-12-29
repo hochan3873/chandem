@@ -1785,8 +1785,8 @@ body:has(.game[data-orient="land"]) .chat-sheet { left: auto; right: 0; width: m
 .chat-sheet .cs-list { flex: 1; overflow-y: auto; margin: 0; padding: 0 12px; list-style: none; max-height: none; }
 .chat-sheet .cs-list li { display: grid; grid-template-columns: auto 1fr auto; column-gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid rgba(255, 255, 255, .05); background: none; }
 .chat-sheet .cs-name { font-weight: 800; font-size: .82rem; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: hsl(var(--h) 80% 70%); }
+.chat-sheet .cs-name[data-who] { cursor: pointer; }
 .chat-sheet .cs-time { font-size: .68rem; color: rgba(255, 255, 255, .4); }
-.chat-sheet .cs-mute { grid-column: 3; grid-row: 1; border: 1px solid rgba(255, 255, 255, .15); background: none; color: rgba(255, 255, 255, .5); border-radius: 8px; font-size: .66rem; padding: 2px 7px; cursor: pointer; }
 .chat-sheet .cs-list p { grid-column: 1 / -1; margin: 2px 0 0; font-size: .95rem; color: #fff; word-break: break-all; }
 .chat-sheet .cs-list li.mine .cs-name { color: #ffe08a; }
 .cs-quick { display: flex; gap: 6px; overflow-x: auto; padding: 6px 12px; scrollbar-width: none; }
