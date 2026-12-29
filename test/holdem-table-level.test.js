@@ -15,6 +15,10 @@ test('블라인드가 큰 테이블일수록 AI 단계가 낮아지지 않는다
   assert.strictEqual(lv[lv.length - 1], 3);
 });
 
+test('입문만 쉽고 나머지는 모두 최고 난이도 (사장님 12/30)', () => {
+  for (const t of TABLES) assert.strictEqual(t.style, t.id === 'starter' ? 'easy' : 'master');
+});
+
 test('테이블 단계가 방 설정까지 그대로 간다', () => {
   for (const t of TABLES) assert.strictEqual(sanitizeSettings({ game: 'holdem', aiLevel: t.style }).aiLevel, t.style);
 });
