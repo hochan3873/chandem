@@ -22,7 +22,7 @@ const DEFAULT_SETTINGS = {
   password: '',
   approval: false,
   game: 'holdem',        // holdem | seotda | omok
-  aiLevel: 'normal',     // 오목 AI: easy | normal | hard
+  aiLevel: 'normal',     // AI 실력: easy | normal | hard (홀덤은 easy 만 보통, 나머지는 고수 두뇌)
   mode: 'cash',          // cash | tournament
   levelMinutes: 7,       // 토너먼트 블라인드가 오르는 간격(분) — 6명 기준 약 1시간 10분
   blindLevels: [],       // 토너먼트 블라인드 표 직접 지정 [[sb, bb], ...] (비우면 자동)
@@ -481,7 +481,7 @@ class Room {
         const mv = omokAI.bestMove(h.cells, h.seatOf(p.id).color, this.settings.aiLevel);
         action = { type: 'place', x: mv.x, y: mv.y };
       } else if (h.kind === 'seotda') action = bot.decideSeotda(h, p.id, bot.STYLES[p.style || 0], this.stats, this.settings.aiLevel);
-      else action = bot.decide(h, p.id, bot.STYLES[p.style || 0], this.stats);
+      else action = bot.decide(h, p.id, bot.STYLES[p.style || 0], this.stats, this.settings.aiLevel);
     } catch (e) { console.error('[bot]', e); }
     try { this.act(p.id, action || { type: 'fold' }); }
     catch { this.act(p.id, { type: h.legalActions(p.id).canCheck ? 'check' : 'fold' }); }

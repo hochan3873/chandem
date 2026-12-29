@@ -5,7 +5,8 @@
 // 3) 그 범위를 상대로 몬테카를로 승률을 계산해 팟 오즈와 비교한다.
 const fs = require('fs');
 const path = require('path');
-const { newDeck, bestHand, compareScore, rankValue } = require('./engine/cards');
+const brain = require('./bot-brain'); // 고수 두뇌
+const { newDeck, rankValue } = require('./engine/cards');
 // 자리 · 남은 칩(BB)별 시작 패 기준은 화면 코치와 같은 파일을 쓴다 (화면용 모듈이라 export 만 떼고 읽음)
 const PF = (() => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'preflop.js'), 'utf8').replace(/^export /gm, '');
@@ -93,29 +94,34 @@ function rangeOf(stats, id, kind) {
 }
 
 // ── 승률: 상대마다 범위 안에서 패를 뽑아 끝까지 깔아 본다 ─────────
+const DECK_N = newDeck().map(brain.num);
+const PCT_N = new Float32Array(52 * 52);
+for (const x of newDeck()) for (const y of newDeck()) if (x !== y) PCT_N[brain.num(x) * 52 + brain.num(y)] = handPct([x, y]);
 function equityVs(hole, board, ranges, iters = 300) {
-  const used = new Set([...hole, ...board]);
-  const rest = newDeck().filter((c) => !used.has(c));
+  const me = hole.map(brain.num), bd = board.map(brain.num), used = new Set([...me, ...bd]);
+  const d = DECK_N.filter((c) => !used.has(c));
+  const seven = new Array(7);
   let win = 0;
   for (let it = 0; it < iters; it++) {
-    const d = rest.slice();
     let top = 0;
-    const take = () => { const j = top + Math.floor(Math.random() * (d.length - top)); [d[top], d[j]] = [d[j], d[top]]; return d[top++]; };
+    const take = () => { const j = top + Math.floor(Math.random() * (d.length - top)); const x = d[j]; d[j] = d[top]; d[top] = x; return d[top++]; };
     const opp = [];
     for (const r of ranges) {
       // 범위 밖의 패면 다시 뽑는다(너무 좁으면 몇 번 뒤 그냥 받아들임)
       const mark = top;
       let a, b, tries = 0;
-      do { top = mark; a = take(); b = take(); } while (r < 1 && handPct([a, b]) > r && ++tries < 40);
-      opp.push([a, b]);
+      do { top = mark; a = take(); b = take(); } while (r < 1 && PCT_N[a * 52 + b] > r && ++tries < 40);
+      opp.push(a, b);
     }
-    const full = board.concat(Array.from({ length: 5 - board.length }, take));
-    const mine = bestHand(hole.concat(full)).score;
+    for (let k = 0; k < 5; k++) seven[k + 2] = k < bd.length ? bd[k] : take();
+    seven[0] = me[0]; seven[1] = me[1];
+    const mine = brain.score(seven);
     let lost = false, ties = 1;
-    for (const o of opp) {
-      const c = compareScore(mine, bestHand(o.concat(full)).score);
-      if (c < 0) { lost = true; break; }
-      if (c === 0) ties++;
+    for (let k = 0; k < opp.length; k += 2) {
+      seven[0] = opp[k]; seven[1] = opp[k + 1];
+      const o = brain.score(seven);
+      if (o > mine) { lost = true; break; }
+      if (o === mine) ties++;
     }
     if (!lost) win += 1 / ties;
   }
@@ -125,8 +131,9 @@ function equityVs(hole, board, ranges, iters = 300) {
 // 상대가 아무 패나 들고 있다고 볼 때의 승률
 function equity(hole, board, opponents, iters = 250) { return equityVs(hole, board, new Array(opponents).fill(1), iters); }
 
-/** hand: 엔진 Hand, id: 봇 id, style: STYLES 중 하나, stats: 방의 상대 성향 → { type, amount? } */
-function decide(hand, id, style = STYLES[0], stats = {}) {
+/** hand: 엔진 Hand, id: 봇 id, style: STYLES 중 하나, stats: 방의 상대 성향, level: easy(보통 · 입문 테이블) 말고는 모두 고수 두뇌 → { type, amount? } */
+function decide(hand, id, style = STYLES[0], stats = {}, level = 'hard') {
+  const pro = level !== 'easy';
   style = { ...BASE, ...style };
   const la = hand.legalActions(id);
   const me = hand.seatOf(id);
@@ -161,6 +168,10 @@ function decide(hand, id, style = STYLES[0], stats = {}) {
   const callIfPriced = (margin) => (eqNow() > odds + margin - style.loose ? { type: 'call' } : { type: 'fold' });
 
   if (preflop) return decidePreflop();
+  if (pro) {
+    const a = brain.decideAfter({ hand, id, la, style, stats, handPct });
+    if (a) return a;
+  }
   return decidePostflop();
 
   function decidePreflop() {

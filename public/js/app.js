@@ -4608,9 +4608,11 @@ function renderPractice() {
           </div>
         </div>
       </fieldset>
-      <fieldset class="fieldset ai-only"><legend>AI 실력</legend>
+      ${hd ? `<fieldset class="fieldset"><legend>AI 실력</legend>
+        <div class="seg">${[['easy', '보통', '편하게'], ['hard', '고수', '제대로 쳐요']].map(([k, t, d]) => `<label class="seg-opt"><input type="radio" name="ailevel" value="${k}" ${LS.get('chandem:ailevelH', 'hard') === k ? 'checked' : ''}><span>${t}<small>${d}</small></span></label>`).join('')}</div>
+      </fieldset>` : `<fieldset class="fieldset ai-only"><legend>AI 실력</legend>
         <div class="seg">${[['easy', '쉬움'], ['normal', '보통'], ['hard', '어려움']].map(([k, t]) => `<label class="seg-opt"><input type="radio" name="ailevel" value="${k}" ${LS.get('chandem:ailevel', 'normal') === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
-      </fieldset>
+      </fieldset>`}
       <fieldset class="fieldset chips-only"><legend>상대 봇 수</legend>
         <div class="seg">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<label class="seg-opt"><input type="radio" name="bots" value="${n}" ${cnt === n ? 'checked' : ''}><span>${n}명</span></label>`).join('')}</div>
       </fieldset>
@@ -4647,7 +4649,7 @@ function renderPractice() {
     LS.set('chandem:pgame', game);
     LS.set(modeKey, tourney ? 'tournament' : 'cash');
     const settings = { ...DEFAULTS, startChips, sb, bb, rebuyAmount: startChips, rebuyMax: 99, mode: tourney && game !== 'omok' ? 'tournament' : 'cash', levelMinutes: 3, game, ...(game === 'seotda' ? { sb: bb } : {}), aiLevel: fd.get('ailevel') || 'normal' };
-    if (game !== 'holdem') LS.set('chandem:ailevel', settings.aiLevel);
+    LS.set(hd ? 'chandem:ailevelH' : 'chandem:ailevel', settings.aiLevel);
     if (game === 'seotda') { settings.cards = Number(fd.get('pcards')) === 3 ? 3 : 2; LS.set('chandem:pcards', settings.cards); settings.sdOpen = fd.get('psdOpen') === 'none' ? 'none' : 'one'; LS.set('chandem:psdOpen', settings.sdOpen); }
     const res = await emit('room:practice', { guest: guestCred(), name, bots, settings, avatar: readAvatar(form), photo: readPhoto(form), auth: S.auth });
     if (!res.ok) return;
