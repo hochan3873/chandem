@@ -960,7 +960,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
           player.stack = bought.amount; player.totalBuyIn = bought.amount;
           player.wal = { key: bought.key, done: false };
         } else {
-          const settings = sanitizeSettings({ game: 'holdem', mode: 'cash', sb: def.sb, bb: def.bb, startChips: bought.amount, rebuyEnabled: true, rebuyAmount: def.buy[0], rebuyMax: 99, maxPlayers: def.seats, turnSeconds: 25, approval: false, password: '' });
+          const settings = sanitizeSettings({ game: 'holdem', mode: 'cash', sb: def.sb, bb: def.bb, startChips: bought.amount, rebuyEnabled: true, rebuyAmount: def.buy[0], rebuyMax: 99, maxPlayers: def.seats, aiLevel: def.style || 'hard', turnSeconds: 25, approval: false, password: '' });
           let code; do { code = makeCode(); } while (rooms.has(code));
           room = new Room({ code, settings, pace }); made = true;
           room.online = def.id;
@@ -1117,7 +1117,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         if (payload.table) {
           try { bought = pro.buyIn({ user, guest: payload.guest }, payload.name, String(payload.table), payload.buyIn); } catch (e) { throw new RoomError(e.message); }
           const t = bought.table;
-          settings = sanitizeSettings({ game: 'holdem', mode: 'cash', sb: t.sb, bb: t.bb, startChips: bought.amount, rebuyEnabled: true, rebuyAmount: bought.amount, rebuyMax: 99, maxPlayers: t.seats, turnSeconds: 25, approval: false, password: '' });
+          settings = sanitizeSettings({ game: 'holdem', mode: 'cash', sb: t.sb, bb: t.bb, startChips: bought.amount, rebuyEnabled: true, rebuyAmount: bought.amount, rebuyMax: 99, maxPlayers: t.seats, aiLevel: t.style || 'hard', turnSeconds: 25, approval: false, password: '' });
           payload.bots = t.seats >= 6 ? t.seats - 2 : t.seats - 1; // 실제 테이블처럼 빈자리 하나 (상주 플레이어가 들고 나감)
         }
         let code;
