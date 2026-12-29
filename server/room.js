@@ -125,6 +125,7 @@ function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
   // 세 장 섯다 공개 방식: 'one' 한 장 공개(새 방 기본) · 'none' 공개 없음 (예전 방은 값이 없어서 공개 없음 그대로)
   s.sdOpen = src.sdOpen === 'none' ? 'none' : src.sdOpen === 'one' ? 'one' : (base.sdOpen || 'one');
   s.aiLevel = ['easy', 'normal', 'hard'].includes(src.aiLevel) ? src.aiLevel : (base.aiLevel || 'normal');
+  if (s.game === 'holdem' && ['mid', 'master'].includes(src.aiLevel)) s.aiLevel = src.aiLevel; // 홀덤 테이블 난이도 (판돈이 클수록 셈)
   if (s.game === 'omok') {
     // 오목: 두 사람만 두고 나머지는 관전, 칩·토너먼트 없음
     s.maxPlayers = 2; s.minPlayers = 2; s.mode = 'cash'; s.rebuyEnabled = false; s.ante = 'none';
@@ -367,7 +368,7 @@ class Room {
   /** 꾸미기: 카드 뒷면 · 풀세트 (서버가 가진 것인지 확인한 값만 온다 — holdem-pro looksOf) · 기본이면 비워 둠 */
   wearLook(p, look) {
     if (!look) return;
-    p.emoSet = look.emoSet || 0;
+    p.emoSets = look.emoSets || [];
     p.back = look.back && look.back !== 'back-red' ? look.back : null;
     p.setId = look.set || null;
     p.lookEnd = look.until ? { at: look.until, look: look.after || {}, trialAv: look.trialAv || 0, avatar: (p.lookEnd && p.lookEnd.avatar) || 0 } : null;
@@ -504,6 +505,9 @@ class Room {
     this.onEmote({ id: target.id, kind: 'hurry', name: target.name, fromId: p.id, from: p.name });
   }
 
+  /** 지금 앉은 캐릭터의 동물 표정을 쓰나 — 화면(표정 창)과 보낼 때가 같은 값을 쓴다 (12/29) */
+  emoSetOf(p) { return !p.photo && CHAR_EMOTES[p.avatar] && (p.emoSets || []).includes(p.avatar) ? p.avatar : 0; }
+
   /** 감정 표현(이모티콘 + 소리). 너무 자주 못 보내게 막는다 */
   emote(id, kind) {
     const p = this.get(id);
@@ -521,8 +525,8 @@ class Room {
     const log = (this.emoteAt['log:' + id] || []).filter((x) => t - x < EMOTE_BURST_MS);
     log.push(t);
     if (log.length >= EMOTE_BURST) { this.emoteAt['rest:' + id] = t + EMOTE_REST_MS; this.emoteAt['log:' + id] = []; } else this.emoteAt['log:' + id] = log;
-    // 풀세트를 끼우고 그 캐릭터로 앉았으면 일반 표정도 그 동물 그림으로 (모두에게 보임)
-    const set = own && p.emoSet === p.avatar && !own.includes(kind) ? p.avatar : 0;
+    // 그 캐릭터의 풀세트를 가졌으면 일반 표정도 그 동물 그림으로 (모두에게 보임)
+    const set = own && own.includes(kind) ? 0 : this.emoSetOf(p);
     this.onEmote(set ? { id, kind, name: p.name, set } : { id, kind, name: p.name });
   }
 
@@ -2335,6 +2339,7 @@ viewFor(viewerId) {
       isBot: !!p.isBot,
       ...(p.back ? { back: p.back } : null), // 산 카드 뒷면 · 끼운 풀세트 (친구 화면에도 보임 · 12/29)
       ...(p.setId ? { set: p.setId } : null),
+      ...(this.emoSetOf(p) ? { emo: p.avatar } : null), // 일반 표정도 그 동물 그림
       photo: p.photo ? p.photoV : 0,
       since: p.isBot ? null : p.joinedAt || null, // 방에 들어온 때 (얼마나 하고 있는지 · 12/21)
       member: !!p.userId,

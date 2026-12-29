@@ -29,10 +29,10 @@ const SAVE_MS = 30000; // 묶음이 1MB 넘음 — 한 판마다 통째로 저�
 const PAIR_DAY_MAX = 40000; // 온라인 테이블: 하루에 한 사람에게서 다른 사람에게 넘어갈 수 있는 칩 (칩 몰아주기 막기 · 12/29)
 const TABLES = [
   { id: 'starter', name: '입문 테이블', desc: '처음이라면 여기서', online: true, coach: true, sb: 10, bb: 20, buy: [1000, 4000], seats: 6, style: 'easy' },
-  { id: 'town', name: '동네 고수', desc: '6명 · 블라인드 50/100', online: true, sb: 50, bb: 100, buy: [5000, 20000], seats: 6 },
-  { id: 'heads', name: '1:1 맞대결', desc: '상대 한 명과 정면 승부', sb: 25, bb: 50, buy: [2500, 10000], seats: 2 },
-  { id: 'lounge', name: '라운지', desc: '9명 큰 테이블 · 200/400', sb: 200, bb: 400, buy: [20000, 80000], seats: 9 },
-  { id: 'high', name: '하이롤러', desc: '큰손들만 · 1000/2000', sb: 1000, bb: 2000, buy: [100000, 400000], seats: 6 },
+  { id: 'town', name: '동네 고수', desc: '6명 · 블라인드 50/100', online: true, sb: 50, bb: 100, buy: [5000, 20000], seats: 6, style: 'mid' },
+  { id: 'heads', name: '1:1 맞대결', desc: '상대 한 명과 정면 승부', sb: 25, bb: 50, buy: [2500, 10000], seats: 2, style: 'mid' },
+  { id: 'lounge', name: '라운지', desc: '9명 큰 테이블 · 200/400', sb: 200, bb: 400, buy: [20000, 80000], seats: 9, style: 'hard' },
+  { id: 'high', name: '하이롤러', desc: '큰손들만 · 1000/2000', sb: 1000, bb: 2000, buy: [100000, 400000], seats: 6, style: 'master' },
 ];
 
 // 티어 (점수 0~100, 위 티어는 판 수가 모자라면 한 칸 아래)
@@ -734,6 +734,12 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     const it = p && p.items && SHOP.find((x) => x.kind === 'set' && x.id === p.items.set);
     return it && (p.master || p.items.owned.includes(it.id) || trialItem(p) === it) ? it.av : 0;
   }
+  /** 표정까지 그 동물로 바뀌는 캐릭터 번호들 — 가진(체험 중인) 풀세트 전부. 캐릭터를 바꾸면 표정도 따라간다 (12/29) */
+  function emoSetsOf(ident) {
+    const k = keyOf(ident); const p = k && data.profiles[k]; const all = freeAll(ident.user) || !!(p && p.master);
+    const t = p && p.items ? trialItem(p) : null;
+    return SHOP.filter((x) => x.kind === 'set' && (all || (p && p.items && p.items.owned.includes(x.id)) || t === x)).map((x) => x.av);
+  }
   function buy(ident, itemId) {
     const r = profile(ident); if (!r) throw new Error('다시 들어와 주세요');
     const p = up(r.p); lapse(p); const it = SHOP.find((x) => x.id === itemId);
@@ -763,12 +769,12 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     const it = p && p.items; const has = (id) => !!it && ((t && t.id === id) || p.master || freeAll(ident.user) || it.owned.includes(id) || SHOP.some((x) => x.id === id && !x.price));
     const back = it && it.back && has(it.back) ? it.back : 'back-red';
     const set = it && it.set && has(it.set) ? it.set : null;
-    const look = { chars: charsOf(ident), emoSet: setOf(ident), back, set };
+    const look = { chars: charsOf(ident), emoSets: emoSetsOf(ident), back, set };
     if (!t) return look;
     // 체험 중: 끝나는 시각과 그 뒤 모습을 같이 줘서, 앱을 닫아 둬도 방이 스스로 되돌린다
     const w = worn(p); const ws = SHOP.find((x) => x.id === w.set);
     return { ...look, until: p.trial.until, trialAv: (t.av && !SHOP.some((x) => x.kind === 'char' && x.av === t.av && it.owned.includes(x.id)) && t.av) || 0,
-      after: { back: has(w.back) ? w.back : 'back-red', set: ws && has(ws.id) ? ws.id : null, emoSet: ws && has(ws.id) ? ws.av : 0 } };
+      after: { back: has(w.back) ? w.back : 'back-red', set: ws && has(ws.id) ? ws.id : null, emoSets: emoSetsOf(ident).filter((a) => a !== t.av || SHOP.some((x) => x.kind === 'set' && x.av === a && it.owned.includes(x.id))) } };
   }
   // ── 온라인 테이블 (12/29) ──
   /** 앉을 수 있는 사람: 로그인 + 초대로 왔거나 · 초대한 적 있거나 · 친구 방에서 한 판이라도 친 사람 (모르는 사람에겐 안 열어 둠) */
