@@ -4,6 +4,7 @@ import * as sound from './sound.js';
 import { handChartHTML } from './handchart.js';
 import { bestHand } from './evaluator.js';
 import * as OD from './odds.js';
+import * as PF from './preflop.js';
 import * as P from './platform.js';
 import * as gws from './settings.js';
 import * as RK from './ranks.js';
@@ -1142,9 +1143,9 @@ function myAvatarSrc() {
 }
 // 연습 테이블 상주 플레이어 (서버 bot.js 의 BOTS 와 같은 순서·그림)
 const RESIDENTS = [
-  ['냥프로', 1, '신중', '좋은 패가 올 때까지 기다리는 고양이 프로'], ['시바사장', 2, '공격', '레이즈부터 하고 보는 시바 사장님'], ['판다형님', 3, '콜 많음', '웬만하면 따라오는 느긋한 판다'],
-  ['토순이', 4, '신중', '조용하지만 쇼다운에선 무서운 토끼'], ['여우신', 5, '공격', '블러핑의 신, 여우'], ['코알라', 6, '콜 많음', '끝까지 따라가 보는 코알라'],
-  ['펭펭', 7, '신중', '선글라스 뒤로 패를 숨기는 펭귄'], ['호돌이', 8, '공격', '칩을 걸면 물러서지 않는 호랑이'], ['햄찌', 9, '콜 많음', '작은 팟도 놓치지 않는 햄스터'], ['곰돌이', 10, '신중', '묵직하게 기다리는 곰'],
+  ['냥프로', 1, '정석파', '자리와 칩을 따져 표대로 치는 고양이 프로', 't'], ['시바사장', 2, '공격파', '넓게 올리고 또 올리는 시바 사장님', 'a'], ['판다형님', 3, '콜 좋아함', '웬만하면 끝까지 따라오는 판다', 'l'],
+  ['토순이', 4, '아주 신중', '거의 접어요. 토순이가 올리면 진짜예요', 't'], ['여우신', 5, '블러프', '빈손으로도 끝까지 거는 여우', 'a'], ['코알라', 6, '느긋함', '조용히 들어와 잘 안 거는 코알라', 'l'],
+  ['펭펭', 7, '올인파', '걸핏하면 전부 밀어 넣는 펭귄', 'a'], ['호돌이', 8, '큰 베팅', '한 번 걸면 팟보다 크게 거는 호랑이', 'a'], ['햄찌', 9, '잔 베팅', '조금씩 쉬지 않고 거는 햄스터', 'l'], ['곰돌이', 10, '함정파', '센 패일수록 조용한 곰. 체크를 조심해요', 't'],
 ];
 // 오늘의 홀덤 팁 (날마다 바뀜)
 const HOLDEM_TIPS = [
@@ -1191,7 +1192,7 @@ function rotateTip() {
   const el = document.querySelector('.hl-tip1'); if (el) el.onclick = show; // 누르면 바로 다음 팁
 }
 function residentsHTML() {
-  return `<div class="hl-res">${RESIDENTS.map(([n, a, st, d]) => `<div class="hr-card"><img src="/img/avatars/a${a}.webp?v=2" alt="" loading="lazy"><b>${n}</b><span class="hr-style hr-${st === '신중' ? 'tight' : st === '공격' ? 'aggro' : 'loose'}">${st}</span><small>${d}</small></div>`).join('')}</div>`;
+  return `<div class="hl-res">${RESIDENTS.map(([n, a, st, d, k]) => `<div class="hr-card"><img src="/img/avatars/a${a}.webp?v=2" alt="" loading="lazy"><b>${n}</b><span class="hr-style hr-${k === 't' ? 'tight' : k === 'a' ? 'aggro' : 'loose'}">${st}</span><small>${d}</small></div>`).join('')}</div>`;
 }
 const recentDots = (s) => (s ? `<span class="hl-recent" title="최근 10판">${[...s].map((c) => `<i class="${c === 'W' ? 'w' : 'l'}"></i>`).join('')}</span>` : '');
 const hlMyName = (me) => esc((S.user ? S.user.nickname || me.name : LS.get('chandem:name', '') || me.name) || (S.user ? '' : '손님'));
@@ -1957,6 +1958,7 @@ function renderHoldemLobby() {
         <button class="hl-mebar" id="hl-mebar" type="button" data-go-tab="me"><span class="muted small">불러오는 중…</span></button></div>
       ${hlModeSwHTML()}
       <div id="hl-myrooms"></div>
+      ${coachAdHTML()}
       <div class="hl-play" data-only="fr">
         <button class="hl-quick hl-create" id="go-create" type="button"><span>${IC('chip')}</span><b>방 만들기</b><small>친구 부르기 · 일반 / 토너먼트</small></button>
         <div class="hl-play2">
@@ -2041,7 +2043,8 @@ function renderHoldemLobby() {
   $app.querySelectorAll('#hl-tabs [data-tab]').forEach((b) => { b.onclick = () => goTab(b.dataset.tab); });
   $app.querySelectorAll('[data-go-tab]').forEach((b) => { b.onclick = (e) => { if (e.target.closest('[data-av-edit],[data-hl-login],[data-records]')) return; goTab(b.dataset.goTab); }; });
   $app.querySelectorAll('[data-hlx]').forEach((b) => { b.onclick = () => (b.dataset.hlx === 'checkin' ? openCheckin() : openDaily()); });
-  $app.querySelectorAll('[data-practice]').forEach((b) => { b.onclick = () => { nav('/'); S.view = 'practice'; render(); }; });
+  $app.querySelectorAll('[data-practice]').forEach((b) => { b.onclick = () => { if (b.closest('#coach-ad')) LS.set('chandem:coachAd', 1); nav('/'); S.view = 'practice'; render(); }; });
+  const adx = $app.querySelector('#coach-ad-x'); if (adx) adx.onclick = () => { LS.set('chandem:coachAd', 1); $app.querySelector('#coach-ad').remove(); };
   startRoomList('holdem');
   loadHoldemLobby();
   const fc = frCache(); if (fc) renderFriendBits(fc); // 지난번에 불러온 친구 순위를 먼저 보여 주고 새로 불러옴
@@ -3412,7 +3415,7 @@ document.addEventListener('click', async (e) => {
 // 표정 끄기 (이 기기에서만): 다른 사람 표정 그림·소리를 안 보여 준다 · 내가 보낸 표정과 나한테 온 「빨리빨리」는 그대로
 S.emoteOff = !!LS.get('chandem:emoteOff', false);
 function setEmoteOff(on) { S.emoteOff = !!on; LS.set('chandem:emoteOff', S.emoteOff); if (S.emoteOff) document.querySelectorAll('.fx-emote').forEach((x) => x.remove()); }
-// 연습 테이블 「이길 확률 · 추천」 끄기 (이 기기에서만 · 12/10)
+// AI하고만 칠 때 「이길 확률 · 추천 · 시작 패 표」 켜고 끄기 (이 기기에서만 · 12/10) · 초보 테이블은 늘 보임 (12/29 사장님)
 S.oddsOff = !!LS.get('chandem:oddsOff', false);
 function setOddsOff(on) {
   S.oddsOff = !!on; LS.set('chandem:oddsOff', S.oddsOff);
@@ -4542,14 +4545,53 @@ function renderCreate() {
   };
 }
 
+// 시작 패 표: 자리 · 남은 칩(BB)을 고르면 어떤 두 장으로 들어갈지 색으로 (12/29) — 공부용. 친구 방 메뉴에는 안 나옴
+const SC_SEATS = [[8, '맨 앞'], [6, '앞자리'], [5, '중간'], [3, '컷오프'], [2, '버튼'], [1, '스몰']];
+const SC_BB = [5, 8, 10, 12, 20, 40];
+function openStartChart(o = {}) {
+  const near = (list, v) => list.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
+  const cur = { after: o.after > 0 ? near(SC_SEATS.map((x) => x[0]), o.after) : 2, S: o.S ? (o.S > 12 ? near([20, 40], o.S) : near([5, 8, 10, 12], o.S)) : 10 };
+  const mine = o.hole && o.hole.length === 2 && o.hole[0] !== '??' ? PF.cellOf(o.hole) : -1;
+  openModal('시작 패 표', '<div class="sc" id="sc"></div>', (body) => {
+    const el = body.querySelector('#sc');
+    const draw = () => {
+      const c = PF.openChart({ S: cur.S, after: cur.after, heads: false, ante: !!o.ante });
+      el.innerHTML = `<p class="sc-lead">앞에서 아무도 안 들어왔을 때, 어떤 두 장으로 들어갈지 보는 표예요.</p>
+        <div class="sc-pick"><b>내 자리</b><div>${SC_SEATS.map(([a, t]) => `<button type="button" data-a="${a}" class="${a === cur.after ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+        <div class="sc-pick"><b>남은 칩</b><div>${SC_BB.map((v) => `<button type="button" data-s="${v}" class="${v === cur.S ? 'on' : ''}">${v}${v === 40 ? '+' : ''}BB</button>`).join('')}</div></div>
+        <div class="sc-grid">${c.cells.map((x, i) => `<i class="${x}${i === mine ? ' me' : ''}">${PF.cellName(i)}</i>`).join('')}</div>
+        <div class="sc-key"><span><i class="jam"></i>올인</span><span><i class="raise"></i>레이즈</span><span><i class="fold"></i>폴드</span><b>들어갈 패 ${c.pct}%</b></div>
+        <p class="sc-note">s = 무늬 같음 · o = 무늬 다름. BB = 남은 칩 ÷ 빅 블라인드. 12BB 이하면 올인 아니면 폴드로 단순하게 쳐요.</p>`;
+      el.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => { cur.after = Number(b.dataset.a); draw(); }; });
+      el.querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => { cur.S = Number(b.dataset.s); draw(); }; });
+    };
+    draw();
+  }, { wide: true });
+}
+
+// 홀덤 첫 화면 알림 띠: AI 연습에 추천 코치가 생겼다고 알린다 (닫거나 누르면 다시 안 뜸 · 1월 20일까지)
+function coachAdHTML() {
+  if (LS.get('chandem:coachAd', 0) || Date.now() > Date.parse('2027-01-20T00:00:00+09:00')) return '';
+  return `<div class="coach-ad" id="coach-ad"><button type="button" class="ca-go" data-practice>${IC('target')}<span><b>AI랑 토너먼트 연습해 봐요</b><small>올인할지 접을지 알려 줘요<br>AI 10명이 다 다르게 쳐요</small></span><em>연습하기</em></button><button type="button" class="ca-x" id="coach-ad-x" aria-label="닫기">✕</button></div>`;
+}
+
 // 혼자 연습: 봇들과 바로 한 판
+const PRAC_HOLDEM = [[2000, 10, 20], [1000, 10, 20], [1000, 20, 40], [1500, 50, 100], [1000, 50, 100]]; // 100 · 50 · 25 · 15 · 10BB
+const PRAC_LEVELS = [[1000, 10, 20], [5000, 25, 50], [10000, 50, 100]];
 function renderPractice() {
-  const cnt = LS.get('chandem:bots', 3);
+  const hd = S.game === 'holdem';
+  const LV = hd ? PRAC_HOLDEM : PRAC_LEVELS;
+  const lvKey = hd ? 'chandem:plevelH' : '';
+  const lv0 = hd ? Math.min(LV.length - 1, Number(LS.get(lvKey, 1)) || 0) : 0;
+  const modeKey = hd ? 'chandem:pmodeH' : 'chandem:pmode'; // 홀덤은 토너먼트 연습이 기본
+  const isT = LS.get(modeKey, hd ? 'tournament' : 'cash') === 'tournament';
+  const cnt = LS.get(hd ? 'chandem:botsH' : 'chandem:bots', hd ? 5 : 3);
   $app.innerHTML = `
   <main class="page">
     <header class="page-head"><button class="icon-btn" id="back" aria-label="뒤로">←</button><h1>${S.game === 'holdem' ? '토너먼트 연습' : `${S.game ? GAME_INFO[S.game].name + ' · ' : ''}혼자 연습`}</h1></header>
     <form id="practice-form" class="panel form">
-      <p class="muted small">친구가 없어도 봇들과 바로 칠 수 있어요. 일반 방식에선 봇 칩이 떨어지면 알아서 다시 채워요.</p>
+      <p class="muted small">${hd ? '성격이 다 다른 AI와 바로 쳐요. 내 차례마다 자리 · 남은 칩에 맞는 추천이 떠요.' : '친구가 없어도 봇들과 바로 칠 수 있어요. 일반 방식에선 봇 칩이 떨어지면 알아서 다시 채워요.'}</p>
+      ${hd ? `<div class="prac-coach"><label class="switch"><input type="checkbox" id="prac-odds" ${S.oddsOff ? '' : 'checked'}><span>확률 · 추천 보기 <small class="muted">(게임 중 메뉴에서도 바꿔요)</small></span></label><button type="button" class="btn btn-sm btn-outline" id="prac-chart">시작 패 표</button></div>` : ''}
       <label class="field"><span>닉네임</span><input class="input" name="name" maxlength="11" required value="${esc(LS.get('chandem:name', ''))}" placeholder="최대 11자"></label>
       ${avatarPickerHTML()}
       <fieldset class="fieldset ${S.game ? 'hidden-pick' : ''}"><legend>게임</legend>${gamePickHTML(S.game || LS.get('chandem:pgame', 'holdem'), 'pgame')}</fieldset>
@@ -4573,18 +4615,20 @@ function renderPractice() {
         <div class="seg">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<label class="seg-opt"><input type="radio" name="bots" value="${n}" ${cnt === n ? 'checked' : ''}><span>${n}명</span></label>`).join('')}</div>
       </fieldset>
       <fieldset class="fieldset chips-only"><legend>시작 칩 · 블라인드</legend>
-        <div class="seg">${[[1000, 10, 20], [5000, 25, 50], [10000, 50, 100]].map(([c, sb, bb], i) => `<label class="seg-opt"><input type="radio" name="level" value="${i}" ${i === 0 ? 'checked' : ''}><span>${fmt(c)}<small>${sb}/${bb}</small></span></label>`).join('')}</div>
+        <div class="seg">${LV.map(([c, sb, bb], i) => `<label class="seg-opt"><input type="radio" name="level" value="${i}" ${i === lv0 ? 'checked' : ''}><span>${hd ? `${c / bb}BB` : fmt(c)}<small>${hd ? `${fmt(c)} · ` : ''}${sb}/${bb}</small></span></label>`).join('')}</div>
       </fieldset>
       <fieldset class="fieldset chips-only"><legend>방식</legend>
         <div class="seg">
-          <label class="seg-opt"><input type="radio" name="pmode" value="cash" ${LS.get('chandem:pmode', 'cash') !== 'tournament' ? 'checked' : ''}><span>일반<small>봇 칩 자동 충전</small></span></label>
-          <label class="seg-opt"><input type="radio" name="pmode" value="tournament" ${LS.get('chandem:pmode', 'cash') === 'tournament' ? 'checked' : ''}><span>토너먼트<small>3분마다 블라인드↑</small></span></label>
+          <label class="seg-opt"><input type="radio" name="pmode" value="cash" ${isT ? '' : 'checked'}><span>일반<small>봇 칩 자동 충전</small></span></label>
+          <label class="seg-opt"><input type="radio" name="pmode" value="tournament" ${isT ? 'checked' : ''}><span>토너먼트<small>3분마다 블라인드↑</small></span></label>
         </div>
       </fieldset>
       <button class="btn btn-gold btn-lg" type="submit">연습 시작</button>
     </form>
   </main>`;
   $app.querySelector('#back').onclick = () => { S.view = S.game ? 'gamehome' : 'home'; render(); };
+  const po = $app.querySelector('#prac-odds'); if (po) po.onchange = () => setOddsOff(!po.checked);
+  const pch = $app.querySelector('#prac-chart'); if (pch) pch.onclick = () => openStartChart();
   const form = $app.querySelector('#practice-form');
   bindAvatarPicker(form);
   bindGamePick(form, 'pgame');
@@ -4594,13 +4638,14 @@ function renderPractice() {
     const name = String(fd.get('name') || '').trim();
     if (!name) { toast('닉네임을 입력해 주세요', 'error'); return; }
     const bots = Number(fd.get('bots')) || 3;
-    const [startChips, sb, bb] = [[1000, 10, 20], [5000, 25, 50], [10000, 50, 100]][Number(fd.get('level')) || 0];
+    const [startChips, sb, bb] = LV[Number(fd.get('level')) || 0];
+    if (hd) LS.set(lvKey, Number(fd.get('level')) || 0);
     if (!S.user) LS.set('chandem:name', name);
-    LS.set('chandem:bots', bots);
+    LS.set(hd ? 'chandem:botsH' : 'chandem:bots', bots);
     const tourney = fd.get('pmode') === 'tournament';
     const game = fd.get('pgame') || 'holdem';
     LS.set('chandem:pgame', game);
-    LS.set('chandem:pmode', tourney ? 'tournament' : 'cash');
+    LS.set(modeKey, tourney ? 'tournament' : 'cash');
     const settings = { ...DEFAULTS, startChips, sb, bb, rebuyAmount: startChips, rebuyMax: 99, mode: tourney && game !== 'omok' ? 'tournament' : 'cash', levelMinutes: 3, game, ...(game === 'seotda' ? { sb: bb } : {}), aiLevel: fd.get('ailevel') || 'normal' };
     if (game !== 'holdem') LS.set('chandem:ailevel', settings.aiLevel);
     if (game === 'seotda') { settings.cards = Number(fd.get('pcards')) === 3 ? 3 : 2; LS.set('chandem:pcards', settings.cards); settings.sdOpen = fd.get('psdOpen') === 'none' ? 'none' : 'one'; LS.set('chandem:psdOpen', settings.sdOpen); }
@@ -5212,7 +5257,7 @@ function openSoundModal() {
       </section>
       <section class="set-group"><h3>게임 화면</h3>
       ${IS_PC ? '' : `<label class="switch"><input type="checkbox" id="snd-plock" ${S.portLock ? 'checked' : ''}><span>화면 세로로 고정 <small class="muted">(${IS_IOS ? '아이폰은 폰 설정에서 · 켜면 하는 법' : '기울여도 안 돌아요 · 전체 화면'})</small></span></label>`}
-      <label class="switch"><input type="checkbox" id="snd-odds" ${S.oddsOff ? '' : 'checked'}><span>이길 확률 · 추천 보기 <small class="muted">(초보 테이블 · AI하고만 치는 연습 · 친구 방에선 안 떠요)</small></span></label>
+      <label class="switch"><input type="checkbox" id="snd-odds" ${S.oddsOff ? '' : 'checked'}><span>이길 확률 · 추천 보기 <small class="muted">(AI하고만 칠 때 · 초보 테이블은 늘 보여요 · 친구 방에선 안 떠요)</small></span></label>
       <label class="switch"><input type="checkbox" id="snd-bb" ${S.bbView ? 'checked' : ''}><span>칩 숫자를 BB로 보기 <small class="muted">(홀덤 · 빅블라인드 몇 배)</small></span></label>
       <label class="switch"><input type="checkbox" id="snd-emote" ${S.emoteOff ? '' : 'checked'}><span>다른 사람 표정 보기 <small class="muted">(그림·소리)</small></span></label>
       ${sound.isWinter() ? `<label class="switch"><input type="checkbox" id="snd-xmas" ${LS.get('chandem:xmasOff', false) ? '' : 'checked'}><span>${sound.isXmas() ? '크리스마스 장식 <small class="muted">(눈 · 전구)</small>' : '겨울 장식 <small class="muted">(눈 · 고드름)</small>'}</span></label>` : ''}
@@ -6029,20 +6074,40 @@ function myHandName(cards, h) {
 // 확률은 AI 하고만 칠 때만 — 연습 방이라도 나 말고 사람(친구)이 한 명이라도 자리에 앉아 있으면 안 띄운다
 //  (사장님 12/10 「친구들이랑 할 때는 확률 뜨면 안 돼」 · 연습 방도 초대 링크 · 방 코드로 들어올 수 있어서)
 function oddsRoom(st) {
-  if (st && st.room && st.room.online) return !!st.room.coach && !!st.me && Array.isArray(st.players); // 온라인 초보 테이블: 앉은 모두에게 똑같이 (12/29)
-  if (!st || !st.room || !st.room.practice || !st.me || !Array.isArray(st.players)) return false;
-  return !st.players.some((p) => p.id !== st.me.id && !p.isBot && !p.leaving && p.role === 'player');
+  if (!st || !st.room || !st.me || !Array.isArray(st.players)) return false;
+  if (st.room.online && st.room.coach) return true; // 온라인 초보 테이블: 앉은 모두에게 똑같이 (12/29)
+  if (!st.room.practice && !st.room.online) return false;
+  return !st.players.some((p) => p.id !== st.me.id && !p.isBot && !p.leaving && p.role === 'player'); // 연습 · 온라인 테이블: 상대가 전부 AI 일 때만
+}
+/** 초보 테이블은 끄기 설정과 상관없이 늘 보인다 (12/29 사장님 「초보라인에서는 무조건 나오게」) */
+const oddsForced = (st) => !!(st && st.room && st.room.coach);
+const oddsOn = (st) => oddsRoom(st) && (oddsForced(st) || !S.oddsOff);
+const curBB = (st) => (st.room.tournament && st.room.tournament.running ? st.room.tournament.bb : st.room.settings.bb) || 1;
+/** 판 시작 전: 자리 · 남은 칩(BB)까지 본 추천 (표는 preflop.js · AI 도 같은 표를 씀) */
+function preflopSpot(st, me, bb) {
+  const h = st.hand;
+  if (!h || (h.board || []).length) return null;
+  const ring = st.players.filter((p) => ['inhand', 'allin', 'folded'].includes(p.status) && p.seat != null).sort((a, b) => a.seat - b.seat);
+  const i = ring.findIndex((p) => p.isSB);
+  if (i < 0) return null;
+  const seats = ring.slice(i).concat(ring.slice(0, i)).map((p) => ({ id: p.id, bet: p.bet || 0, stack: p.stack, folded: p.status === 'folded', allIn: p.status === 'allin', act: p.lastAction }));
+  return PF.preflopAdvice({ hole: me.cards, seats, meId: me.id, bb, currentBet: h.currentBet || 0, pot: h.totalPot || 0, ante: st.room.settings.ante === 'bb' });
 }
 function oddsFor(st, la) {
   const h = st && st.hand;
-  if (S.oddsOff || !h || !oddsRoom(st) || h.game === 'seotda' || h.finished || h.result) return null;
+  if (!h || !oddsOn(st) || h.game === 'seotda' || h.finished || h.result) return null;
   const me = st.players.find((p) => p.id === st.me.id);
   if (!me || !me.cards || me.cards.length !== 2 || me.cards[0] === '??' || (me.status !== 'inhand' && me.status !== 'allin')) return null;
   const nOpp = st.players.filter((p) => p.id !== me.id && (p.status === 'inhand' || p.status === 'allin')).length;
   if (!nOpp) return null;
-  const bb = (st.room.tournament && st.room.tournament.running ? st.room.tournament.bb : st.room.settings.bb) || 1;
+  const bb = curBB(st);
   const toCall = la && !la.canCheck ? Math.min(la.toCall, la.callAmount || la.toCall) : 0;
-  try { return OD.advise({ hole: me.cards, board: h.board || [], nOpp, toCall, pot: h.totalPot || 0, bb, canRaise: !!(la && (la.canBet || la.canRaise)), currentBet: h.currentBet || 0 }); } catch { return null; }
+  const canRaise = !!(la && (la.canBet || la.canRaise));
+  try {
+    const od = OD.advise({ hole: me.cards, board: h.board || [], nOpp, toCall, pot: h.totalPot || 0, bb, canRaise, currentBet: h.currentBet || 0 });
+    const a = od && la ? preflopSpot(st, me, bb) : null;
+    return a ? OD.withSpot(od, a, { toCall, canRaise, bb }) : od;
+  } catch { return null; }
 }
 /** 자리에 붙는 꾸미기 표시: 산 카드 뒷면(내 것은 화면 전체 설정이 맡음) · 끼운 세트 */
 const seatLook = (p, isMe) => `${p.back && !isMe ? ` data-back="${esc(p.back)}"` : ''}${p.set ? ` data-set="${esc(p.set)}"` : ''}`;
@@ -6611,12 +6676,12 @@ function renderHoldemActions(el, st, la, o) {
     return [p.label, p.allin ? la.maxTo : nice(BS.potBetTo(p.f, { canBet: la.canBet, totalPot: h.totalPot, currentBet: h.currentBet, potAfterCall }))];
   }) : [];
   const od = oddsFor(st, la); // 연습 테이블: 이길 확률 + 들어갈지 말지
-  const coachTo = od && st.room.coach && od.amount && raiseMode && !onlyAllIn ? nice(od.amount) : 0; // 초보 코치: 걸 만한 금액 (올인이 되는 금액이면 안 띄움)
-  const coach = od && st.room.coach && od.why ? `<div class="coach-row"><span>${od.why}</span>${coachTo && coachTo < la.maxTo ? `<button type="button" class="coach-amt" data-coach="${coachTo}">${h.board && h.board.length && !h.currentBet ? `팟 ${amtOf(st, h.totalPot)} → ` : ''}<b>${amtOf(st, coachTo)}</b> 맞추기</button>` : ''}</div>` : '';
+  const coachTo = od && raiseMode && !onlyAllIn ? (od.allin ? la.maxTo : od.amount ? nice(od.amount) : 0) : 0; // 걸 만한 금액 (표가 올인이라고 할 때만 올인 금액)
+  const coach = od && od.why ? `<div class="coach-row"><span>${od.spot ? `<em class="coach-spot">${od.spot}</em> ` : ''}${od.why}</span>${od.spot ? '<button type="button" class="coach-amt coach-tab" data-pfchart>표</button>' : ''}${coachTo && (od.allin || coachTo < la.maxTo) ? `<button type="button" class="coach-amt" data-coach="${coachTo}">${h.board && h.board.length && !h.currentBet ? `팟 ${amtOf(st, h.totalPot)} → ` : ''}<b>${od.allin ? '올인' : amtOf(st, coachTo)}</b> 맞추기</button>` : ''}</div>` : '';
   el.innerHTML = `${awayNote}
     <div class="act2">
       <div class="act2-head"><span class="act2-turn">내 차례</span><span class="act2-left" data-deadline-text>-</span><div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div>${talk.miniHTML()}</div>
-      ${od ? `<div class="act2-odds t-${od.tone}"><span class="odds-pct">이길 확률 <b>약 ${od.pct}%</b></span><span class="odds-tip">${od.tip}</span>${coach}</div>` : ''}
+      ${od ? `<div class="act2-odds t-${od.tone}"><span class="odds-pct">이길 확률 <b>약 ${od.pct}%</b></span><span class="odds-tip">${od.tip}</span>${oddsForced(st) ? '' : '<button type="button" class="odds-sw" data-oddsw>끄기</button>'}${coach}</div>` : oddsRoom(st) && !oddsOn(st) ? '<button type="button" class="odds-sw odds-show" data-oddsw>확률 · 추천 보기</button>' : ''}
       ${sizes.length ? `<div class="act2-sizes act2-sizes-lite" style="--n:${sizes.length}"><button class="sz sl-step" data-step="-1" aria-label="줄이기">−</button>${sizes.map(([t, v], i) => `<button class="sz ${t === '올인' ? 'sz-allin' : ''}" data-size="${v}" data-si="${i}" aria-keyshortcuts="${BS.BET_KEYS[i]}">${kb(BS.BET_KEYS[i])}${esc(t)}<small>${amtOf(st, v)}</small></button>`).join('')}<button class="sz sl-step" data-step="1" aria-label="늘리기">+</button></div>
       <div class="act2-slide"><span>${amtOf(st, la.minTo)}</span><input type="range" id="raise-range" min="${la.minTo}" max="${la.maxTo}" step="1" value="${S.raise.to}" aria-label="${raiseWord} 금액"><span>올인</span></div>` : ''}
       <div class="act2-row">
@@ -6643,6 +6708,9 @@ function renderHoldemActions(el, st, la, o) {
   upd();
   if (range) range.oninput = () => { const v = Number(range.value); S.raise.to = v >= la.maxTo ? la.maxTo : Math.max(la.minTo, nice(v)); S.raise.arm = false; upd(); };
   el.querySelectorAll('[data-size]').forEach((b) => { b.onclick = () => { S.raise.to = Number(b.dataset.size); S.raise.pick = Number(b.dataset.si); S.raise.arm = false; if (range) range.value = S.raise.to; upd(); sound.play('chip'); }; });
+  const osw = el.querySelector('[data-oddsw]'); if (osw) osw.onclick = () => setOddsOff(!S.oddsOff);
+  const pc = el.querySelector('[data-pfchart]');
+  if (pc) pc.onclick = () => openStartChart({ after: od.after, S: od.S, heads: od.heads, hole: (st.players.find((p) => p.id === st.me.id) || {}).cards, ante: st.room.settings.ante === 'bb' });
   const cb = el.querySelector('[data-coach]');
   if (cb) cb.onclick = () => { S.raise.to = Number(cb.dataset.coach); S.raise.pick = -1; S.raise.arm = false; if (range) range.value = S.raise.to; upd(); sound.play('chip'); };
   // + − : 금액이 클수록 한 번에 크게 (빅블라인드 ×1 → ×2 → ×5 → ×10) · 꾹 누르면 점점 빨라지며 계속
@@ -6761,18 +6829,18 @@ document.addEventListener('click', (e) => {
   if (t < g.until || early || raiseLate) { e.preventDefault(); e.stopPropagation(); }
 }, true);
 
-/** 초보 테이블: 판이 끝난 뒤 한마디에 쓸 내 결정 적어 두기 (이 화면에서만) */
+/** 초보 테이블 · AI 상대: 판이 끝난 뒤 한마디에 쓸 내 결정 적어 두기 (이 화면에서만) */
 function noteCoach(action) {
   const st = S.state; const h = st && st.hand; const la = h && h.legal;
-  if (!la || !st.room.coach) return;
+  if (!la) return;
   const od = oddsFor(st, la);
   if (!od) return;
   if (!S.coachLog || S.coachLog.no !== h.no || S.coachLog.code !== st.room.code) S.coachLog = { no: h.no, code: st.room.code, list: [] };
-  S.coachLog.list.push({ act: action.type, tone: od.tone, pct: od.pct, need: od.need, canCheck: !!la.canCheck, canRaise: !!(la.canBet || la.canRaise), street: (h.board || []).length });
+  S.coachLog.list.push({ act: action.type, tone: od.tone, pct: od.pct, need: od.need, canCheck: !!la.canCheck, canRaise: !!(la.canBet || la.canRaise), street: (h.board || []).length, spot: od.spot || '', best: od.best || '' });
 }
 function coachReviewHTML(st) {
   const l = S.coachLog;
-  if (S.oddsOff || !st.room.coach || !l || !st.hand || l.no !== st.hand.no || l.code !== st.room.code) return '';
+  if (!oddsOn(st) || !l || !st.hand || l.no !== st.hand.no || l.code !== st.room.code) return '';
   const r = OD.review(l.list);
   return r ? `<div class="coach-end ${r.good ? 'good' : ''}"><b>${r.good ? '잘한 점' : '고칠 점'}</b><span>${esc(r.text)}</span></div>` : '';
 }
@@ -7046,7 +7114,8 @@ function openMenuModal() {
     IS_PC ? '' : tile('portlock', 'lock', S.portLock ? '세로 고정 끄기' : '세로 고정', IS_IOS ? '하는 법' : S.portLock ? '지금 켜 둠' : '흔들림 막기', S.portLock ? 'gold' : ''),
     tile('sound', 'setgear', '설정', '소리 · 화면'),
     tile('emote', 'smile', S.emoteOff ? '표정 켜기' : '표정 끄기', S.emoteOff ? '지금 꺼 둠' : '남의 표정 안 보기'),
-    g === 'holdem' && oddsRoom(st) ? tile('odds', 'pct', S.oddsOff ? '확률 켜기' : '확률 끄기', S.oddsOff ? '지금 꺼 둠' : '이길 확률 · 추천') : '',
+    g === 'holdem' && oddsRoom(st) && !oddsForced(st) ? tile('odds', 'pct', S.oddsOff ? '추천 켜기' : '추천 끄기', S.oddsOff ? '지금 꺼 둠' : '확률 · 추천 · 표') : '',
+    g === 'holdem' && oddsOn(st) ? tile('pfchart', 'cards', '시작 패 표', '자리 · 칩별') : '',
     g === 'holdem' && me.lens ? tile('lens', 'eye', me.lens.t, me.lens.s, me.lens.on ? 'gold' : '') : '',
     g === 'holdem' ? tile('bb', 'chip', S.bbView ? '칩으로 보기' : 'BB로 보기', S.bbView ? '지금 BB로 보는 중' : '빅블라인드 몇 배로') : '',
     tile('color', 'palette', '카드가 검게 보여요'),
@@ -7098,7 +7167,8 @@ function openMenuModal() {
         if (m === 'emote') { setEmoteOff(!S.emoteOff); toast(S.emoteOff ? '표정을 껐어요 · 다른 사람 표정이 안 보이고 소리도 안 나요' : '표정을 다시 켰어요', 'ok'); }
         if (m === 'bb') toggleBBView();
         if (m === 'lens') { const r = await emit('game:lens', { on: !me.lens.on }); if (r && r.ok && r.msg) toast(r.msg, 'ok'); }
-        if (m === 'odds') { setOddsOff(!S.oddsOff); toast(S.oddsOff ? '이길 확률 · 추천을 껐어요 · 메뉴에서 다시 켤 수 있어요' : '이길 확률 · 추천을 다시 보여 줘요', 'ok'); }
+        if (m === 'pfchart') { closeModal(); openStartChart(); return; }
+        if (m === 'odds') { setOddsOff(!S.oddsOff); toast(S.oddsOff ? '확률 · 추천을 껐어요 · 메뉴에서 다시 켤 수 있어요' : '확률 · 추천을 보여 줘요', 'ok'); }
         if (m === 'unmute') { S.muted.clear(); LS.set('chandem:muted', []); syncChatMini(); syncHush(); toast('음소거한 사람을 모두 풀었어요', 'ok'); }
         if (m === 'sitin') await emit('game:sitin');
         if (m === 'sitout') await emit('game:sitout');
