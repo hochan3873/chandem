@@ -154,7 +154,17 @@ export function advise({ hole, board = [], nOpp = 1, toCall = 0, pot = 0, bb = 1
   return { pct, tip, tone, why, amount: canRaise && amount ? Math.max(bb, Math.round(amount)) : 0, need: need100 };
 }
 
-// ── 판이 끝난 뒤 한마디 (초보 테이블) ──
+/** 판 시작 전 추천을 자리 · 남은 칩(BB) 표의 답(preflop.js)으로 바꿔 끼운다 · 확률은 그대로 */
+export function withSpot(od, a, { toCall = 0, canRaise = true, bb = 1 } = {}) {
+  const spot = `${a.pos} · ${a.S >= 10 ? Math.round(a.S) : Math.round(a.S * 10) / 10}BB`;
+  let act = a.act;
+  if (!canRaise && (act === 'raise' || act === 'allin')) act = toCall > 0 ? 'call' : 'check';
+  if (act === 'fold' && toCall <= 0) act = 'check';
+  const [tip, tone] = { allin: ['올인해 봐요', 'good'], raise: ['레이즈해 봐요', 'good'], call: ['콜해요', 'good'], check: ['공짜예요 · 체크해요', 'free'], fold: ['폴드해요', 'bad'] }[act];
+  return { ...od, tip, tone, why: String(a.why || '').replace(/^(\d+BB · )?/, '').replace(a.pos + '에선 ', ''), need: null, amount: act === 'raise' ? Math.max(bb, Math.round(a.to)) : 0, allin: act === 'allin', best: act, spot, after: a.after, S: a.S };
+}
+
+// ── 판이 끝난 뒤 한마디 (초보 테이블 · AI 상대) ──
 //  list = 이번 판에서 내가 한 결정들 [{ act: fold·check·call·bet·raise·allin, tone, pct, need, canCheck, canRaise, street: 깔린 카드 수 }]
 //  이기고 진 결과가 아니라 결정이 좋았는지로 말한다. 고칠 점이 있으면 그것 하나, 없으면 잘한 점 하나 → { good, text } | null
 export function review(list = []) {
@@ -162,11 +172,17 @@ export function review(list = []) {
   const at = (d) => (d.street >= 5 ? '리버에서' : d.street === 4 ? '턴에서' : d.street === 3 ? '플랍에서' : '처음에');
   const bad = (f, text) => { const d = list.find(f); return d ? { good: false, text: text(d) } : null; };
   const good = (f, text) => { const d = list.slice().reverse().find(f); return d ? { good: true, text: text(d) } : null; };
-  return bad((d) => d.act === 'fold' && d.canCheck, (d) => `${at(d)} 공짜로 볼 수 있었어요. 그럴 땐 폴드 대신 체크해요`)
+  const sp = (d) => d.spot && d.street === 0; // 자리 · 칩 표로 추천한 결정은 확률 말고 자리로 말한다
+  const W = { allin: '올인', raise: '레이즈', call: '콜' };
+  return bad((d) => sp(d) && d.tone === 'bad' && d.act !== 'fold', (d) => `${d.spot}에선 접는 패였어요. 다음엔 접고 기다려요`)
+    || bad((d) => sp(d) && W[d.best] && d.act === 'fold' && !d.canCheck, (d) => `${d.spot}에선 ${W[d.best]}할 만한 패였어요. 접기엔 아까웠어요`)
+    || bad((d) => sp(d) && (d.best === 'allin' || d.best === 'raise') && (d.act === 'call' || d.act === 'check'), (d) => `${d.spot}에선 ${W[d.best]}하면 더 좋은 패였어요. 상대가 접어서 바로 이길 수도 있어요`)
+    || bad((d) => d.act === 'fold' && d.canCheck, (d) => `${at(d)} 공짜로 볼 수 있었어요. 그럴 땐 폴드 대신 체크해요`)
     || bad((d) => d.tone === 'bad' && push(d), (d) => `${at(d)} 이길 확률이 약 ${d.pct}%인데 크게 걸었어요. 약한 패는 접는 편이 좋아요`)
     || bad((d) => d.tone === 'bad' && d.act === 'call', (d) => (d.need != null ? `${at(d)} 이길 확률 약 ${d.pct}%, 콜에 필요한 확률 ${d.need}%였어요. 접는 편이 좋아요` : `${at(d)} 약한 패로 따라갔어요. 접고 다음 판을 기다려요`))
     || bad((d) => d.tone === 'good' && d.act === 'fold', (d) => `${at(d)} 접기엔 아까운 패였어요 (이길 확률 약 ${d.pct}%)`)
     || bad((d) => d.tone === 'good' && d.act === 'check' && d.canRaise, (d) => `${at(d)} 앞서는 패였어요 (약 ${d.pct}%). 그럴 땐 걸어서 팟을 키워요`)
+    || good((d) => sp(d) && (d.best === 'allin' || d.best === 'raise') && push(d), (d) => `${d.spot}에서 ${W[d.best]}할 패를 잘 골랐어요`)
     || good((d) => d.tone === 'good' && push(d), (d) => `${at(d)} 좋은 패로 잘 걸었어요 (이길 확률 약 ${d.pct}%)`)
     || good((d) => d.tone === 'bad' && d.act === 'fold', () => '약한 패를 잘 접었어요. 칩을 아끼는 게 실력이에요')
     || good((d) => d.tone === 'good' && d.act === 'call', (d) => `${at(d)} 좋은 패로 잘 따라갔어요 (이길 확률 약 ${d.pct}%)`)
