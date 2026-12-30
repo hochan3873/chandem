@@ -130,7 +130,7 @@ test('정기 토너먼트: 9시 10분 전에 방이 열리고, 9시에 자동 �
   const { createServer } = require('../server/index');
   // 8시 49분(한국 시간)부터 시계를 돌린다
   let T = Date.UTC(2026, 9, 15, 11, 49);
-  const srv = createServer({ port: 0, pace: 0.05, now: () => T, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 } });
+  const srv = createServer({ port: 0, pace: 0.05, now: () => T, limits: { guestRooms: true, approval: false, createGapMs: 0, roomsPerIp: 1000 } });
   const port = await srv.listen();
   const base = `http://127.0.0.1:${port}`;
   try {

@@ -6,7 +6,7 @@ const { io: connect } = require('socket.io-client');
 const { createServer } = require('../server/index');
 
 test('손님은 친구 방에 못 들어가고, 로그인하면 들어간다', async () => {
-  const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
+  const srv = createServer({ port: 0, pace: 0.05, limits: { approval: false, createGapMs: 0, roomsPerIp: 1000 } });
   const base = `http://127.0.0.1:${await srv.listen()}`;
   const socks = [];
   const open = () => { const s = connect(base, { transports: ['websocket'], forceNew: true }); socks.push(s); return (ev, d) => new Promise((r) => s.emit(ev, d || {}, r)); };

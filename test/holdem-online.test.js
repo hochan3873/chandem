@@ -7,7 +7,7 @@ const { io: connect } = require('socket.io-client');
 
 let n = 0;
 async function setup(fn) {
-  const srv = createServer({ port: 0, pace: 1, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 } });
+  const srv = createServer({ port: 0, pace: 1, limits: { guestRooms: true, approval: false, createGapMs: 0, roomsPerIp: 1000 } });
   const port = await srv.listen();
   const base = `http://127.0.0.1:${port}`;
   const socks = [];

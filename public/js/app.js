@@ -1014,7 +1014,7 @@ if (!LS.get('chandem:lookV2', false)) {
 }
 S.user = null;
 async function api(path, body) {
-  const opt = body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { headers: S.auth ? { authorization: 'Bearer ' + S.auth } : {} };
+  const opt = body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-gw-dev': DEV_ID }, body: JSON.stringify(body) } : { headers: S.auth ? { authorization: 'Bearer ' + S.auth } : {} };
   try { return await (await fetch('/api/auth' + path, opt)).json(); } catch { return { ok: false, message: '서버와 연결할 수 없어요' }; }
 }
 async function loadMe() {
@@ -1801,6 +1801,7 @@ async function loadHoldemLobby() {
   const meBox = document.getElementById('hl-me'); const tb = document.getElementById('hl-tables'); const rb = document.getElementById('hl-rank-box');
   if (!r.ok) { if (meBox) meBox.innerHTML = `<p class="muted small">${esc(r.message || '불러오지 못했어요')}</p>`; return; }
   S.hl = r;
+  paintMembersBtn();
   if (meBox) meBox.innerHTML = hlMeHTML(r.me);
   if (tb) tb.innerHTML = hlTablesHTML(r.tables, r.me);
   const qs = document.getElementById('hl-quick-sub'); const nOn = r.tables.reduce((n, t) => n + (canOnline(t) ? t.people : 0), 0);
@@ -1977,6 +1978,7 @@ function renderHoldemLobby() {
         </div>
       </div>
       <div id="hl-cos"></div>
+      <div id="hl-members"></div>
       <div id="hl-chip-home" class="chip-today" data-only="fr"></div>
       <div id="hl-xshop"></div>
       <div class="live-rooms hf-live" id="live-rooms" data-only="fr"><div class="hf-live-head"><b>지금 열린 친구 방</b><i class="live-dot"></i></div><div class="lr-list"><p class="muted small">불러오는 중…</p></div></div>
@@ -2263,7 +2265,7 @@ function openQuickAccount() {
       if (!r.ok) { toast(r.message || '다시 해 주세요', 'error'); return; }
       LS.set('gw:device', { username: r.username, password: r.password });
       setAuth(r);
-      toast(`${r.user.nickname}님, 반가워요! 이제 전적이 쌓여요`, 'ok');
+      toast(r.user.pending ? `${r.user.nickname}님, 반가워요! 친구 방은 운영자가 승인하면 열려요` : `${r.user.nickname}님, 반가워요! 이제 전적이 쌓여요`, 'ok');
       showRecoveryCode(r.code, { fresh: true });
       render();
     };
@@ -2362,7 +2364,7 @@ function openLogin(tab = 'login') {
 
 async function siteApi(path, body, token) {
   try {
-    const r = await fetch('/api/site' + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body || {}), cache: 'no-store' });
+    const r = await fetch('/api/site' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-gw-dev': DEV_ID, ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body || {}), cache: 'no-store' });
     return await r.json();
   } catch { return { ok: false, message: '서버와 연결할 수 없어요' }; }
 }
@@ -4495,14 +4497,79 @@ function setSummaryText(s) {
   return `${mode} · 시작 칩 ${fmt(Number(s.startChips) || 1000)}${s.bounty27 && mode === '일반' && (s.game || 'holdem') === 'holdem' ? ' · 27 바운티' : ''}`;
 }
 /** 친구 방은 로그인한 사람만 (12/30) — 손님에게는 닉네임 칸 대신 로그인 버튼 */
-const needLogin = () => !S.user && !S.auth;
+const needLogin = () => (!S.user && !S.auth) || !!(S.user && S.user.pending);
 function loginGateHTML(what) {
+  if (S.user && S.user.pending) {
+    const off = S.user.pending === 'off';
+    return `<div class="login-gate"><b>${off ? '이 아이디로는 들어갈 수 없어요' : '운영자 승인을 기다리는 중이에요'}</b><p class="muted small">${off ? '친구 방은 한 사람이 아이디 하나로 해요. 원래 쓰던 아이디로 로그인해 주세요.' : `새로 만든 아이디 <b>${esc(S.user.nickname)}</b>는 운영자가 승인하면 친구 방에 들어갈 수 있어요. 승인되면 이 화면이 저절로 바뀌어요.`} 혼자 하는 AI 연습은 지금도 돼요.</p>
+    ${off ? '' : '<button type="button" class="btn btn-gold btn-lg" data-gate="check">승인됐는지 보기</button>'}
+    <button type="button" class="btn btn-outline" data-gate="swap">다른 아이디로 로그인</button></div>`;
+  }
   return `<div class="login-gate"><b>로그인하면 ${what}</b><p class="muted small">친구들과 하는 방은 로그인한 사람만 들어가요. 처음이면 이름과 닉네임만 적고 바로 시작할 수 있어요.</p>
     <button type="button" class="btn btn-gold btn-lg" data-gate="login">로그인</button>
     <button type="button" class="btn btn-outline" data-gate="quick">처음이에요</button></div>`;
 }
 function bindLoginGate() {
-  $app.querySelectorAll('[data-gate]').forEach((b) => { b.onclick = () => (b.dataset.gate === 'quick' ? openQuickAccount() : openLogin()); });
+  $app.querySelectorAll('[data-gate]').forEach((b) => { b.onclick = () => ({ quick: openQuickAccount, check: () => checkApproved(true), swap: openLogin }[b.dataset.gate] || openLogin)(); });
+  clearInterval(S.gateTimer);
+  if ($app.querySelector('[data-gate="check"]')) S.gateTimer = setInterval(() => { if (!$app.querySelector('[data-gate="check"]')) clearInterval(S.gateTimer); else if (!document.hidden) checkApproved(); }, 15000);
+}
+/** 승인됐으면 계정을 다시 읽고 화면을 바꾼다 */
+async function checkApproved(tell = false) {
+  const r = await hApi('/approved', null);
+  if (r.ok && r.approved) { await loadMe(); clearInterval(S.gateTimer); toast('승인됐어요! 이제 친구 방에 들어갈 수 있어요', 'ok'); render(); } else if (tell) toast(r.ok ? '아직 승인 전이에요. 운영자에게 말해 주세요' : r.message);
+}
+// ── 친구 승인 (사장님 아이디만 · 12/30): 새 아이디 승인 · 같은 폰 아이디 묶음 · 폰 풀어 주기 (server/members.js) ──
+const mbDay = (at) => { const d = new Date(at + 9 * 3600e3); return `${d.getUTCFullYear() === new Date().getFullYear() ? '' : d.getUTCFullYear() + '년 '}${d.getUTCMonth() + 1}/${d.getUTCDate()} 가입`; };
+function memberRowHTML(u) {
+  const st = { wait: '기다림', off: '꺼 둠', ok: '승인', boss: '운영자' }[u.state];
+  return `<div class="mb-row is-${u.state}"><div class="mb-who"><b>${esc(u.nick)}</b><span>${u.real ? esc(u.real) : '이름 없음'}</span><small>${mbDay(u.at)}${u.first ? ' · 처음 ' + esc(u.first) : ''}${u.user ? ' · ' + esc(u.user) : ''}</small></div>
+    <div class="mb-act">${u.state === 'wait' ? '' : `<em>${st}</em>`}${u.state === 'wait' || u.state === 'off' ? `<button class="btn btn-sm btn-gold" type="button" data-mb="ok" data-id="${esc(u.id)}">승인</button>` : ''}${u.state === 'wait' || u.state === 'ok' ? `<button class="btn btn-sm btn-outline" type="button" data-mb="off" data-id="${esc(u.id)}">${u.state === 'wait' ? '안 받기' : '끄기'}</button>` : ''}</div>
+    ${u.phone && u.state !== 'boss' ? `<button class="mb-phone" type="button" data-mb="${u.free ? 'lock' : 'free'}" data-id="${esc(u.id)}">${u.free ? '이 폰은 새 아이디 허락됨 · 다시 막기' : '이 폰에서 새 아이디 허락하기'}</button>` : ''}</div>`;
+}
+async function openMembers() {
+  let d = await hApi('/members');
+  if (!d.ok) { toast(d.message || '불러오지 못했어요', 'error'); return; }
+  let tab = d.waiting.length ? 'wait' : d.groups.length ? 'same' : 'all'; let q = '';
+  openModal('친구 승인', '<div id="mb-box"></div>', (b) => {
+    const box = b.querySelector('#mb-box');
+    const listHTML = () => {
+      if (tab === 'wait') return d.waiting.length ? d.waiting.map(memberRowHTML).join('') : '<p class="muted small">기다리는 사람이 없어요.</p>';
+      if (tab === 'same') return `<p class="muted small">같은 폰에서 쓴 아이디끼리 묶었어요. 쓸 것 하나만 두고 나머지는 <b>끄기</b>를 눌러 주세요. 가족이 폰을 같이 쓰거나 친구 폰에서 로그인해도 묶일 수 있어요.</p>${d.groups.map((g) => `<div class="mb-group"><b class="mb-gh">같은 폰 · 아이디 ${g.length}개</b>${g.map(memberRowHTML).join('')}</div>`).join('') || '<p class="muted small">아직 없어요. 친구들이 접속하면 차츰 모여요.</p>'}`;
+      const k = q.trim().toLowerCase();
+      const hit = d.all.filter((u) => !k || [u.nick, u.real, u.first, u.user].some((x) => x && x.toLowerCase().includes(k)));
+      return hit.slice(0, 100).map(memberRowHTML).join('') + (hit.length > 100 ? '<p class="muted small">더 있어요. 이름으로 찾아 주세요.</p>' : '') || '<p class="muted small">찾는 사람이 없어요.</p>';
+    };
+    const fill = () => {
+      const l = box.querySelector('.mb-list'); l.innerHTML = listHTML();
+      l.querySelectorAll('[data-mb]').forEach((x) => { x.onclick = async () => {
+        x.disabled = true; const k = x.dataset.mb;
+        const r = k === 'ok' || k === 'off' ? await hApi('/member-set', { id: x.dataset.id, state: k }) : await hApi('/member-phone', { id: x.dataset.id, free: k === 'free' });
+        if (!r.ok) { x.disabled = false; toast(r.message || '다시 눌러 주세요', 'error'); return; }
+        toast({ ok: '승인했어요', off: '친구 방에 못 들어가게 껐어요', free: '이 폰에서 새 아이디를 만들 수 있어요', lock: '다시 막았어요' }[k], 'ok');
+        const n = await hApi('/members'); if (n.ok) d = n;
+        if (S.hl) S.hl.waiting = d.waiting.length;
+        paintMembersBtn();
+        if (box.isConnected) draw();
+      }; });
+    };
+    const draw = () => {
+      box.innerHTML = `<div class="seg mb-tabs">${[['wait', '승인 ' + d.waiting.length], ['same', '같은 폰 ' + d.groups.length], ['all', '전체']].map(([v, t]) => `<label class="seg-opt"><input type="radio" name="mbtab" value="${v}" ${tab === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
+        ${tab === 'all' ? `<input class="input" id="mb-q" placeholder="닉네임 · 이름 찾기" value="${esc(q)}">` : ''}<div class="mb-list"></div>`;
+      box.querySelectorAll('[name=mbtab]').forEach((x) => { x.onchange = () => { tab = x.value; draw(); }; });
+      const s = box.querySelector('#mb-q'); if (s) s.oninput = () => { q = s.value; fill(); };
+      fill();
+    };
+    draw();
+  });
+}
+/** 홈의 사장님 전용 버튼 (기다리는 사람 수) */
+function paintMembersBtn() {
+  const box = document.getElementById('hl-members');
+  if (!box) return;
+  const n = S.hl && S.hl.waiting;
+  box.innerHTML = n === undefined ? '' : `<button class="btn btn-outline mb-open" type="button">친구 승인${n ? `<i>${n}명 기다림</i>` : ''}</button>`;
+  const b = box.querySelector('button'); if (b) b.onclick = openMembers;
 }
 function renderCreate() {
   if (needLogin()) {

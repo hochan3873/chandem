@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { createServer } = require('../server/index');
 
 let srv, base, ip = 0;
-test.before(async () => { srv = createServer({ port: 0 }); base = `http://127.0.0.1:${await srv.listen()}`; });
+test.before(async () => { srv = createServer({ port: 0, limits: { approval: false } }); base = `http://127.0.0.1:${await srv.listen()}`; });
 test.after(async () => { await srv.close(); });
 const req = (method, url, body, token) => fetch(base + url, {
   method, headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.77.0.${++ip}`, ...(token ? { authorization: 'Bearer ' + token } : {}) },

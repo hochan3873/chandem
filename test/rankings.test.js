@@ -10,7 +10,7 @@ const { omokGrade, skillScore, tierFor, MIN_GAMES, createRankings } = require('.
 
 let srv, base;
 test.before(async () => {
-  srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 } });
+  srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, approval: false, createGapMs: 0, roomsPerIp: 1000 } });
   base = `http://127.0.0.1:${await srv.listen()}`;
 });
 test.after(async () => { await srv.close(); });

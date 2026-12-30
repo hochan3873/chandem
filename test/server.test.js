@@ -7,7 +7,7 @@ const { createServer } = require('../server/index');
 let srv;
 let base;
 test.before(async () => {
-  srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 } }); // 쇼다운 연출 시간을 20배 빠르게
+  srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, approval: false, createGapMs: 0, roomsPerIp: 1000 } }); // 쇼다운 연출 시간을 20배 빠르게
   const port = await srv.listen();
   base = `http://127.0.0.1:${port}`;
 });
@@ -210,7 +210,7 @@ test('서버를 다시 켜도 저장된 방과 진행 중인 판이 복구된다
   const path = require('path');
   const fs = require('fs');
   const file = path.join(os.tmpdir(), `chandem-test-${Date.now()}.json`);
-  const s1 = createServer({ limits: { guestRooms: true }, port: 0, dataFile: file, pace: 0.05 });
+  const s1 = createServer({ limits: { guestRooms: true, approval: false }, port: 0, dataFile: file, pace: 0.05 });
   const p1 = await s1.listen();
   const mk = (port) => { const s = connect(`http://127.0.0.1:${port}`, { transports: ['websocket'], forceNew: true }); s.last = null; s.on('state', (v) => { s.last = v; }); s.call = (e, d) => new Promise((r) => s.emit(e, d, r)); return s; };
   const a = mk(p1); const b = mk(p1);
@@ -224,7 +224,7 @@ test('서버를 다시 켜도 저장된 방과 진행 중인 판이 복구된다
   a.close(); b.close();
   await s1.close();
 
-  const s2 = createServer({ limits: { guestRooms: true }, port: 0, dataFile: file });
+  const s2 = createServer({ limits: { guestRooms: true, approval: false }, port: 0, dataFile: file });
   const p2 = await s2.listen();
   const b2 = mk(p2);
   const r = await b2.call('room:resume', { code: ra.code, token: rb.token });
@@ -348,7 +348,7 @@ test('연습 봇은 타짜 인물 이름이고 캐릭터 성별이 맞다', asyn
 });
 
 test('과부하 방지: 같은 사람이 방을 너무 빨리·너무 많이 만들 수 없다', async () => {
-  const strict = createServer({ port: 0, limits: { guestRooms: true, createGapMs: 3000, roomsPerIp: 2 } });
+  const strict = createServer({ port: 0, limits: { guestRooms: true, approval: false, createGapMs: 3000, roomsPerIp: 2 } });
   const port = await strict.listen();
   const mk = () => { const s = connect(`http://127.0.0.1:${port}`, { transports: ['websocket'], forceNew: true }); s.call = (ev, d) => new Promise((r) => s.emit(ev, d, r)); return s; };
   const a = mk();

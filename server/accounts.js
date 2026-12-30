@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { isMasterName, masterList } = require('./masters');
+const { isMasterName, isOwnerName, masterList } = require('./masters');
 const { createFriends } = require('./langbang-friends');
 
 // ── 오목 티어 (Elo 점수) ───────────────────────────────
@@ -180,6 +180,15 @@ class FileStore {
     for (const id of ids || []) { const u = this.data.users[id]; if (u) m.set(id, { nick0: (u.meta && u.meta.nick0) || null, real: (u.meta && u.meta.real) || null }); }
     return m;
   }
+  /** 사장님 승인 화면 (server/members.js): 기다리는 사람 먼저 · 그다음 꼭 넣을 아이디(must) · 최근 가입 */
+  async memberList(n, must = []) {
+    const M = (u) => u.meta || {}; const s = new Set(must);
+    const rank = (u) => (M(u).approve === 'wait' ? 0 : s.has(u.id) ? 1 : 2);
+    return Object.values(this.data.users).sort((a, b) => rank(a) - rank(b) || b.createdAt - a.createdAt).slice(0, n)
+      .map((u) => ({ id: u.id, username: u.username, nickname: u.nickname, createdAt: u.createdAt, real: M(u).real || null, nick0: M(u).nick0 || null, approve: M(u).approve || null, device: !!M(u).device }));
+  }
+  async waitingCount() { return Object.values(this.data.users).filter((u) => u.meta && u.meta.approve === 'wait').length; }
+  async approveOf(id) { const u = this.data.users[id]; return u ? (u.meta && u.meta.approve) || null : undefined; }
   async create(u) {
     if (await this.byName(u.username)) return null;
     this.data.users[u.id] = u; this.save(); return u;
@@ -307,6 +316,14 @@ class PgStore {
     for (const x of r.rows) m.set(x.id, { nick0: x.nick0 || null, real: x.real || null });
     return m;
   }
+  /** 사장님 승인 화면 (server/members.js) — 기록(stats)은 읽지 않는다 (DB 전송량) */
+  async memberList(n, must = []) {
+    const r = await this.pool.query(`SELECT id, username, nickname, created_at, meta->>'real' AS real, meta->>'nick0' AS nick0, meta->>'approve' AS approve, (meta ? 'device') AS device FROM users
+      ORDER BY (CASE WHEN meta->>'approve' = 'wait' THEN 0 WHEN id = ANY($2::text[]) THEN 1 ELSE 2 END), created_at DESC LIMIT $1`, [n, must]);
+    return r.rows.map((x) => ({ id: x.id, username: x.username, nickname: x.nickname, createdAt: Number(x.created_at), real: x.real || null, nick0: x.nick0 || null, approve: x.approve || null, device: !!x.device }));
+  }
+  async waitingCount() { return Number((await this.pool.query("SELECT count(*) AS n FROM users WHERE meta->>'approve' = 'wait'")).rows[0].n); }
+  async approveOf(id) { const r = await this.pool.query("SELECT meta->>'approve' AS a FROM users WHERE id=$1", [id]); return r.rows[0] ? r.rows[0].a || null : undefined; }
   async create(u) {
     const r = await this.pool.query(
       'INSERT INTO users (id, username, pass, nickname, created_at, stats, meta) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (username) DO NOTHING RETURNING *',
@@ -456,9 +473,12 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     return id;
   }
 
+  const pendingOf = (u) => { const a = u.meta && u.meta.approve; return (a === 'wait' || a === 'off') && !isMasterName(u.username) && !isOwnerName(u.username) ? a : null; };
+  let gate = null; // 새 아이디 승인 · 한 폰에 하나 (server/members.js 가 끼움)
   const publicUser = (u) => u && {
     id: u.id, username: u.username, nickname: u.nickname, createdAt: u.createdAt, stats: withoutSunggu(u.stats),
     tier: tierOf(u.stats.omok.rating),
+    ...(pendingOf(u) ? { pending: pendingOf(u) } : null), // 'wait' 승인 전 · 'off' 꺼 둠 → 친구 방에 못 들어감
     isMaster: isMasterName(u.username), // 서버가 아이디로 판단 (화면이 보낸 값은 안 믿음)
   };
 
@@ -490,14 +510,17 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     }, true));
     return kept ? { stale: true, save: { data: kept.data, at: Number(kept.at) } } : { at: t };
   }
-  async function signup({ username, password, nickname, real = null }) {
+  async function signup({ username, password, nickname, real = null, dev = '' }) {
     await ready;
     const name = String(username || '').trim().toLowerCase();
     if (!/^[a-z0-9_]{3,16}$/.test(name)) throw new AuthError('아이디는 영어 소문자·숫자·_ 로 3~16자예요');
     if (String(password || '').length < 6 || String(password).length > 64) throw new AuthError('비밀번호는 6~64자로 정해 주세요');
     const nick = String(nickname || '').replace(/\s+/g, ' ').trim().slice(0, 11);
     if (!nick) throw new AuthError('닉네임을 입력해 주세요');
-    const u = await store.create({ id: crypto.randomBytes(9).toString('base64url'), username: name, pass: hashPassword(String(password)), nickname: nick, createdAt: Date.now(), stats: emptyStats(), meta: { nick0: nick, ...(real ? { real } : null) } }); // nick0: 맨 처음 닉네임 (바꿔도 남음)
+    if (gate) await gate.check(dev); // 비밀번호 계산(무거움) 전에 먼저
+    const wait = gate && gate.mark(name);
+    const make = () => store.create({ id: crypto.randomBytes(9).toString('base64url'), username: name, pass: hashPassword(String(password)), nickname: nick, createdAt: Date.now(), stats: emptyStats(), meta: { nick0: nick, ...(real ? { real } : null), ...(wait ? { approve: wait } : null) } }); // nick0: 맨 처음 닉네임 (바꿔도 남음)
+    const u = gate ? await gate.guard(dev, make) : await make();
     if (!u) throw new AuthError('이미 있는 아이디예요');
     return { token: makeToken(u.id), user: publicUser(u) };
   }
@@ -1477,7 +1500,7 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     // 내 사진(128px JPEG · 보통 5~10KB)은 4KB 를 넘어서 따로 받는다 — 12/10 i: 4KB 에 막혀 사진이 계정에 안 올라가 PC · 다른 앱에서 기본 그림이 보였음
     r.post('/look', express.json({ limit: '96kb' }), wrap(async (req) => setLook(String(req.headers.authorization || '').replace(/^Bearer /, ''), req.body)));
     r.use(express.json({ limit: '4kb' }));
-    r.post('/signup', wrap(async (req) => { if (limited(ipOf(req))) throw new AuthError('잠시 후 다시 해 주세요'); const b = req.body || {}; return signup({ username: b.username, password: b.password, nickname: b.nickname, real: checkRealName(b.realName) }); }));
+    r.post('/signup', wrap(async (req) => { if (limited(ipOf(req))) throw new AuthError('잠시 후 다시 해 주세요'); const b = req.body || {}; return signup({ username: b.username, password: b.password, nickname: b.nickname, real: checkRealName(b.realName), dev: String(req.headers['x-gw-dev'] || '') }); }));
     r.post('/login', wrap(async (req) => { if (limited(ipOf(req))) throw new AuthError('시도가 너무 많아요. 1분 뒤에 다시 해 주세요'); return login(req.body || {}); }));
     r.get('/me', wrap(async (req) => {
       const u = await me(String(req.headers.authorization || '').replace(/^Bearer /, ''));
@@ -1490,7 +1513,7 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     return r;
   }
 
-  return { signup, login, me, verifyToken, sgLoad, sgSave, recordHand, recordOmok, recordTourney, adjustTourney, profile, ranking, router, langbangRouter, lbResult, lbUpgrade, lbBuy, lbMe, lbRanking, ready, tierOf, store,
+  return { signup, setSignupGate: (g) => { gate = g; }, signupCheck: async (dev) => { if (gate) await gate.check(dev); }, login, me, verifyToken, sgLoad, sgSave, recordHand, recordOmok, recordTourney, adjustTourney, profile, ranking, router, langbangRouter, lbResult, lbUpgrade, lbBuy, lbMe, lbRanking, ready, tierOf, store,
     // 플랫폼(site.js · admin.js)용
     makeToken, publicUser, noteMeta, subKey: (label) => crypto.createHmac('sha256', key).update('sub:' + label).digest(), // 다른 용도 서명 키 (강성구 키우기 출입증 등)
     exclusive, updateStats: update, addLangbangCoins, adminAdjustLangbangCoins,
