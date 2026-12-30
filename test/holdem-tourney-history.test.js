@@ -37,7 +37,7 @@ test('토너먼트 기록: 같이 한 사람·방 만든 사람만 보고, 누�
 });
 
 test('방 만들기 토너먼트가 끝나면 기록되고 /api/holdem/tourney-history 로 본다 (정기전·연습은 안 남김)', async () => {
-  const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
+  const srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 } });
   const port = await srv.listen();
   const base = `http://127.0.0.1:${port}`;
   const { io: connect } = require('socket.io-client');

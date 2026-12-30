@@ -2327,7 +2327,7 @@ function openLogin(tab = 'login') {
       <label class="field"><span>닉네임</span><input class="input" name="nickname" maxlength="11" required value="${esc(LS.get('chandem:name', ''))}" placeholder="게임에서 보일 이름"></label>` : ''}
       <button class="btn btn-gold btn-lg" type="submit">${tab === 'login' ? '로그인' : '가입하고 시작'}</button>
       ${tab === 'login' ? '<div class="auth-links"><button type="button" id="find-id">아이디 찾기</button><span>·</span><button type="button" id="find-pw">비밀번호 찾기</button></div>' : ''}
-      <p class="muted small">로그인 없이도 그대로 게임할 수 있어요. 로그인하면 전적·승률과 <b>오목 티어</b>가 쌓여요.</p>
+      <p class="muted small">혼자 연습은 로그인 없이도 돼요. <b>친구들과 하는 방</b>은 로그인해야 하고, 전적·승률과 <b>오목 티어</b>가 쌓여요.</p>
     </form>`, (body) => {
     body.querySelectorAll('input[name=authtab]').forEach((r) => { r.onchange = () => openLogin(r.value); });
     const fi = body.querySelector('#find-id'); if (fi) fi.onclick = openFindId;
@@ -4494,7 +4494,27 @@ function setSummaryText(s) {
   const mode = s.mode === 'tournament' ? '토너먼트' : '일반';
   return `${mode} · 시작 칩 ${fmt(Number(s.startChips) || 1000)}${s.bounty27 && mode === '일반' && (s.game || 'holdem') === 'holdem' ? ' · 27 바운티' : ''}`;
 }
+/** 친구 방은 로그인한 사람만 (12/30) — 손님에게는 닉네임 칸 대신 로그인 버튼 */
+const needLogin = () => !S.user && !S.auth;
+function loginGateHTML(what) {
+  return `<div class="login-gate"><b>로그인하면 ${what}</b><p class="muted small">친구들과 하는 방은 로그인한 사람만 들어가요. 처음이면 이름과 닉네임만 적고 바로 시작할 수 있어요.</p>
+    <button type="button" class="btn btn-gold btn-lg" data-gate="login">로그인</button>
+    <button type="button" class="btn btn-outline" data-gate="quick">처음이에요</button></div>`;
+}
+function bindLoginGate() {
+  $app.querySelectorAll('[data-gate]').forEach((b) => { b.onclick = () => (b.dataset.gate === 'quick' ? openQuickAccount() : openLogin()); });
+}
 function renderCreate() {
+  if (needLogin()) {
+    $app.innerHTML = `
+  <main class="page">
+    <header class="page-head"><button class="icon-btn" id="back" aria-label="뒤로">←</button><h1>${S.game ? GAME_INFO[S.game].name + ' ' : ''}방 만들기</h1></header>
+    <section class="panel form">${loginGateHTML('방을 만들 수 있어요')}</section>
+  </main>`;
+    $app.querySelector('#back').onclick = () => { S.view = S.game ? 'gamehome' : 'home'; render(); };
+    bindLoginGate();
+    return;
+  }
   // 지난번에 방을 만든 설정이 있으면 그걸로 채운다 (게임마다 따로 · 비밀번호는 빼고) — 사장님 12/08: 같은 친구들과 같은 방식으로 자주 하니까
   const setKey = 'chandem:lastSet:' + (S.game || LS.get('chandem:lastGame', 'holdem'));
   const saved = LS.get(setKey, null);
@@ -4703,9 +4723,8 @@ function renderJoin() {
         ${d.settings.bounty27 ? `<li><span>27 바운티</span><b>2·7로 이기면 모두에게서 5BB(${fmt(d.settings.bb * 5)})씩 받아요</b></li>` : ''}
         <li><span>상태</span><b>${d.phase === 'lobby' ? '대기실' : '게임 중 (다음 판부터 참가)'}</b></li>
       </ul>
-      <form id="join-form">
+      ${needLogin() ? loginGateHTML('바로 참가할 수 있어요') : `<form id="join-form">
         ${nickFieldHTML()}
-        ${S.user ? '' : '<button type="button" class="nick-last" id="join-login">계정이 있으면 <b>로그인</b>하고 참가 (닉네임 안 넣어도 돼요)</button>'}
         ${d.game !== 'omok' && d.seats && d.tableSeats <= 10 ? `<div class="field"><span>자리 고르기 <small>빈자리를 누르면 그 자리로 들어가요 (안 고르면 알아서 앉혀 드려요)</small></span>${joinSeatMapHTML(d)}</div>` : ''}
         ${d.hasPassword ? `<label class="field"><span>비밀번호</span><input class="input" name="password" maxlength="20" ${S.user && S.user.isMaster ? 'placeholder="마스터는 비워 두고 관전 가능"' : 'required'} autocomplete="off"></label>` : ''}
         ${S.user && S.user.isMaster && d.hasPassword ? '<p class="muted small">마스터는 비밀번호 없이 <b>관전</b>으로 바로 들어갈 수 있어요 · 자리에 앉으려면 비밀번호를 넣어 주세요</p>' : ''}
@@ -4713,16 +4732,15 @@ function renderJoin() {
         <label class="switch"><input type="checkbox" name="spectator" ${S.wantSpectate || d.phase === 'playing' || (S.user && S.user.isMaster && d.hasPassword) ? 'checked' : ''}><span>관전만 할래요${d.phase === 'playing' ? ' <small class="muted">(빈자리를 고르면 다음 판부터 참가)</small>' : ''}</span></label>
         ${d.approval ? `<p class="muted small">${d.phase === 'playing' ? '게임이 진행 중이라 ' : ''}방장이 승인하면 들어갈 수 있어요.</p>` : ''}
         <button class="btn btn-gold btn-lg" type="submit">참가하기</button>
-      </form>`}
+      </form>`}`}
       <button class="btn btn-ghost" id="home">처음 화면으로</button>
     </section>
   </main>`;
   $app.querySelector('#home').onclick = () => { nav('/'); S.code = null; S.view = 'home'; render(); };
+  bindLoginGate();
   const form = $app.querySelector('#join-form');
   if (!form) return;
   bindAvatarPicker(form);
-  const jl = form.querySelector('#join-login');
-  if (jl) jl.onclick = () => openLogin();
   S.joinSeat = undefined;
   form.querySelectorAll('[data-jseat]').forEach((b) => {
     b.onclick = () => {

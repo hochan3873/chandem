@@ -10,7 +10,7 @@ const { createServer } = require('../server/index');
 let srv, base, clock = Date.now();
 const now = () => clock;
 test.before(async () => {
-  srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 }, lbpvp: { now, botAfterMs: 250, graceMs: 250, sendDelayMs: 30, countdownMs: 30, botTickMs: 40 } });
+  srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 }, lbpvp: { now, botAfterMs: 250, graceMs: 250, sendDelayMs: 30, countdownMs: 30, botTickMs: 40 } });
   const port = await srv.listen();
   base = `http://127.0.0.1:${port}`;
 });

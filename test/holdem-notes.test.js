@@ -50,7 +50,7 @@ test('메모가 500개를 넘으면 가장 오래 안 고친 것부터 지움 ·
 });
 
 test('서버: 손님은 저장 안 됨 · 로그인하면 내 메모만 보임 · 방 화면에 계정 열쇠(nk)', async () => {
-  const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
+  const srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 } });
   const port = await srv.listen();
   const base = `http://127.0.0.1:${port}`;
   const { io: connect } = require('socket.io-client');

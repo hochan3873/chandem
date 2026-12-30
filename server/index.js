@@ -829,7 +829,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     .replace('aria-label="찬이의 게임월드 · 화면을 터치해서 시작"', 'aria-label="찬덤 홀덤 · 화면을 터치해서 시작"')
     .replace('<img class="sp-icon" src="/img/gw2-icon-512.png" alt="">', '<img class="sp-icon" src="/img/holdem-icon-512.png?v=2" alt="">')
     .replace(/<img class="sp-title-img"[^>]*>/, '<img class="sp-title-img" src="/img/logo/holdem.webp?v=2" width="1421" height="360" alt="찬덤 홀덤" draggable="false">')
-    .replace('팁: 친구에게 초대 링크만 보내면 가입 없이 바로 같이 놀 수 있어요</p>', '팁: 방을 만들고 카톡으로 링크만 보내면 친구들과 바로 한 판</p>');
+    .replace('팁: 친구에게 초대 링크만 보내면 바로 같이 놀 수 있어요</p>', '팁: 방을 만들고 카톡으로 링크만 보내면 친구들과 바로 한 판</p>');
   app.get(['/holdem', '/seotda', '/omok'], (req, res) => {
     const g = req.path.slice(1);
     const base = (publicUrl || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
@@ -888,6 +888,12 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   async function userOf(payload) {
     if (!payload || !payload.auth) return null;
     try { return await acct.me(payload.auth); } catch { return null; }
+  }
+
+  // 친구 방(만들기 · 참가 · 관전)은 로그인한 사람만 (12/30 사장님). limits.guestRooms 는 시험용
+  function memberOnly(user, payload) {
+    if (user || LIM.guestRooms) return;
+    throw new RoomError(payload && payload.auth ? '로그인을 확인하지 못했어요. 다시 로그인해 주세요' : '친구들과 하는 방은 로그인해야 들어갈 수 있어요');
   }
 
   // 랑방 대전 1:1 대전 (/lbpvp 네임스페이스 — 방 게임 소켓과 따로)
@@ -990,6 +996,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       if (user) payload.name = user.nickname;
       else if (!(payload.code === undefined && payload.bots !== undefined)) { try { guestNameCheck(payload.name); } catch (e) { return fail(ack, e); } } // 손님은 진짜 닉네임 (AI 연습 제외)
       try {
+        memberOnly(user, payload);
         const settings = sanitizeSettings(payload.settings || {});
         const capWhy = chipDaily.roomWhy(settings, !!(user && isOwnerName(user.username)));
         if (capWhy) throw new RoomError(capWhy);
@@ -1017,6 +1024,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       try {
         const room = rooms.get(String(payload.code || '').toUpperCase());
         if (!room) throw new RoomError('방을 찾을 수 없어요. 코드를 확인해 주세요');
+        if (!room.isDaily) memberOnly(user, payload); // 정기전은 그대로
         if (room.online && !(user && room.onlinePeople.some((x) => x.userId === user.id))) throw new RoomError('온라인 테이블은 홀덤 첫 화면의 「온라인」에서 앉을 수 있어요');
         const joined = room.join({ name: payload.name, password: payload.password, spectator: payload.spectator, avatar: payload.avatar, look: pro.looksOf({ user, guest: payload.guest }), photo: payload.photo, user, seat: payload.seat, ip: clientIp(socket), dev: clientDev(socket) });
         const { player, pending } = joined;

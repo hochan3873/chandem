@@ -7,7 +7,7 @@ const { createCashHistory, friendBoard } = require('../server/cash-history');
 const { Room, sanitizeSettings } = require('../server/room');
 
 async function boot() {
-  const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
+  const srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 } });
   const port = await srv.listen();
   const base = `http://127.0.0.1:${port}`;
   const { io: connect } = require('socket.io-client');

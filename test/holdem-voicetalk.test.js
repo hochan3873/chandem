@@ -9,7 +9,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const call = (s, ev, d) => new Promise((res) => s.emit(ev, d, res));
 
 async function setup() {
-  const srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 } });
+  const srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 } });
   const port = await srv.listen();
   const all = [];
   const conn = () => { const s = ioc(`http://127.0.0.1:${port}`, { transports: ['websocket'], forceNew: true }); s.lists = []; s.sigs = []; s.byes = 0; s.on('talk:list', (d) => s.lists.push(d)); s.on('talk:signal', (d) => s.sigs.push(d)); s.on('talk:bye', () => { s.byes += 1; }); all.push(s); return s; };
