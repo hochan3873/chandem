@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const brain = require('./bot-brain'); // 고수 두뇌
+const deep = require('./bot-deep');   // 하이롤러 두뇌 (끝까지 내다보기)
 const { newDeck, rankValue } = require('./engine/cards');
 // 자리 · 남은 칩(BB)별 시작 패 기준은 화면 코치와 같은 파일을 쓴다 (화면용 모듈이라 export 만 떼고 읽음)
 const PF = (() => {
@@ -141,9 +142,9 @@ function sharpen(style, k = 0.35) {
 
 /** hand: 엔진 Hand, id: 봇 id, style: STYLES 중 하나, stats: 방의 상대 성향, level: easy(보통 · 입문 테이블) 말고는 모두 고수 두뇌 → { type, amount? } */
 function decide(hand, id, style = STYLES[0], stats = {}, level = 'hard') {
-  // 판돈이 클수록 세게 (사장님 12/29): easy 예전 두뇌 → mid 반반 → hard 고수 → master 고수 + 성격 때문에 새는 칩을 줄임
+  // 판돈이 클수록 세게 (사장님 12/29): easy 예전 두뇌 → mid 반반 → hard 고수 → master 고수 + 성격 때문에 새는 칩을 줄임 → boss 하이롤러 전용, 끝까지 내다보기 (12/30)
   const pro = level === 'easy' ? false : level === 'mid' ? Math.random() < 0.5 : true;
-  style = level === 'master' ? sharpen({ ...BASE, ...style }) : { ...BASE, ...style };
+  style = level === 'master' || level === 'boss' ? sharpen({ ...BASE, ...style }) : { ...BASE, ...style };
   const la = hand.legalActions(id);
   const me = hand.seatOf(id);
   const others = hand.seats.filter((s) => !s.folded && s.id !== id);
@@ -178,6 +179,8 @@ function decide(hand, id, style = STYLES[0], stats = {}, level = 'hard') {
 
   if (preflop) return decidePreflop();
   if (pro) {
+    const b = level === 'boss' && deep.decideDeep({ hand, id, la, style, stats, handPct });
+    if (b) return b;
     const a = brain.decideAfter({ hand, id, la, style, stats, handPct });
     if (a) return a;
   }

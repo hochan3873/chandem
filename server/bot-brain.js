@@ -43,9 +43,9 @@ function score(cards, n = cards.length) {
 const COMBOS = [];
 for (let a = 0; a < 52; a++) for (let b = a + 1; b < 52; b++) COMBOS.push([a, b]);
 const STR = new Map(); // 바닥 → { s: 세기, d: 드로우 0~2 } (판마다 되풀이해서 쓰니 잠깐 담아 둔다)
-function strengths(board) {
+function strengths(board, once) {
   const key = board.join();
-  let r = STR.get(key);
+  let r = once ? null : STR.get(key); // once: 상상한 바닥 — 다시 안 쓰니 담아 두지 않는다
   if (r) return r;
   const n = board.length, dead = new Set(board), s = new Float32Array(1326).fill(-1), d = new Uint8Array(1326), raw = [];
   const buf = board.concat([0, 0]);
@@ -70,6 +70,7 @@ function strengths(board) {
   raw.sort((x, y) => x[0] - y[0]);
   for (let i = 0; i < raw.length;) { let j = i; while (j < raw.length && raw[j][0] === raw[i][0]) j++; const v = (i + j) / 2 / raw.length; for (; i < j; i++) s[raw[i][1]] = v; }
   r = { s, d };
+  if (once) return r;
   if (STR.size > 24) STR.delete(STR.keys().next().value);
   STR.set(key, r);
   return r;
@@ -164,7 +165,7 @@ function equityW(me, board, ws, iters) {
 
 let PCTS = null;
 /** 바닥 깔린 뒤의 판단 → { type, amount? } (못 정하면 null → 예전 판단으로) */
-function decideAfter({ hand, id, la, style, stats, handPct, iters = 260 }) {
+function decideAfter({ hand, id, la, style, stats, handPct, iters = 260, raw = false }) {
   if (!PCTS) PCTS = Float32Array.from(COMBOS, ([a, b]) => handPct([CARD[a], CARD[b]]));
   const me = hand.seatOf(id), mine = me.hole.map(num), board = hand.board.map(num);
   const others = hand.seats.filter((s) => !s.folded && s.id !== id);
@@ -231,6 +232,7 @@ function decideAfter({ hand, id, la, style, stats, handPct, iters = 260 }) {
       opts.push({ a: all ? { type: 'allin' } : { type: la.canBet ? 'bet' : 'raise', amount: to }, ev: foldAll * pot + (1 - foldAll) * evC - back + mood * pot });
     }
   }
+  if (raw) return opts; // 하이롤러 두뇌(bot-deep)가 이어서 셈한다
   // 거의 비슷하면 섞어서 — 읽히지 않게
   const top = Math.max(...opts.map((o) => o.ev)), tol = 0.035 * pot;
   const near2 = opts.filter((o) => o.ev >= top - tol);
@@ -238,4 +240,4 @@ function decideAfter({ hand, id, la, style, stats, handPct, iters = 260 }) {
 }
 function sum(x) { let t = 0; for (let i = 0; i < x.length; i++) t += x[i]; return t; }
 
-module.exports = { decideAfter, score, num, weigh, strengths, COMBOS };
+module.exports = { decideAfter, readOf, score, num, weigh, strengths, COMBOS };
