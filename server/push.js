@@ -29,7 +29,9 @@ const KINDS = {
 const USER_KINDS = ['raid', 'stamina', 'checkin', 'comeback']; // 먼저 볼 순서
 const ALL_KINDS = Object.keys(KINDS);
 // 직접 켜야만 받는 알림 (기본 목록에는 없음): 찬덤 홀덤 정기 토너먼트
-const OPT_IN = { holdemTour: { title: '♠ 찬덤 홀덤 정기 토너먼트', body: '10분 뒤 시작해요! 지금 들어와서 자리를 잡으세요', tag: 'holdem-daily', url: '/holdem', icon: '/img/holdem-icon-192.png?v=2' } };
+const OPT_IN = { holdemTour: { title: '♠ 찬덤 홀덤 정기 토너먼트', body: '10분 뒤 시작해요! 지금 들어와서 자리를 잡으세요', tag: 'holdem-daily', url: '/holdem', icon: '/img/holdem-icon-192.png?v=2' },
+  // 사장님만: 새 아이디가 승인을 기다릴 때 (12/30). 보낼 때 사장님 계정인지 서버가 다시 확인한다
+  holdemMember: { title: '새 친구가 승인을 기다려요', body: '눌러서 확인해 주세요', tag: 'holdem-member', url: '/holdem?members=1', icon: '/img/holdem-icon-192.png?v=2' } };
 
 const kstDay = (now) => Math.floor((now + KST) / DAY);
 const kstHour = (now) => new Date(now + KST).getUTCHours();
@@ -263,9 +265,14 @@ function createPush({ acct = null, store = null, env = process.env, now = Date.n
   }
 
   /** 직접 켠 사람에게만 한 번에 보내기 (정기 토너먼트 등) */
-  async function broadcastOpt(kind, extra = {}) {
+  async function broadcastOpt(kind, extra = {}, okUser = null) {
     await ready; if (!enabled || !OPT_IN[kind]) return { sent: 0 };
-    const subs = (await st.list()).filter((s) => s.enabled !== false && Array.isArray(s.opt) && s.opt.includes(kind));
+    let subs = (await st.list()).filter((s) => s.enabled !== false && Array.isArray(s.opt) && s.opt.includes(kind));
+    if (okUser) { // 정해진 계정에게만 (사장님 알림)
+      const ok = new Map();
+      for (const id of new Set(subs.map((s) => s.userId).filter(Boolean))) { const u = acct && await acct.store.byId(id); ok.set(id, !!(u && okUser(u.username))); }
+      subs = subs.filter((s) => ok.get(s.userId));
+    }
     let sent = 0;
     await pool(subs, concurrency, async (s) => { if ((await deliver(s, { ...OPT_IN[kind], ...extra })) === 'sent') sent++; });
     return { sent, subs: subs.length };

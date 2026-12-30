@@ -1313,6 +1313,10 @@ async function renderDaily() {
   if (bell) bell.onclick = () => subscribeDaily(bell);
 }
 async function subscribeDaily(btn) {
+  if (await pushOpt('holdemTour') && btn) { toast('매일 밤 8시 50분에 알려 드릴게요', 'ok'); btn.innerHTML = `${IC('bell')}알림 켜짐`; btn.disabled = true; }
+}
+/** 이 폰에서 알림 하나 켜기 · 끄기 (다른 알림 설정은 그대로). 됐으면 true */
+async function pushOpt(kind, on = true) {
   try {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) { toast(IS_IOS ? '아이폰은 홈 화면에 앱을 설치한 뒤에 알림을 받을 수 있어요' : '이 브라우저에서는 알림을 받을 수 없어요', 'error'); return; }
     const k = await (await fetch('/api/push/key')).json();
@@ -1324,10 +1328,11 @@ async function subscribeDaily(btn) {
     const pad = '='.repeat((4 - (k.key.length % 4)) % 4);
     const raw = atob((k.key + pad).replace(/-/g, '+').replace(/_/g, '/'));
     const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, (c) => c.charCodeAt(0)) }));
-    const r = await (await fetch('/api/push/subscribe', { method: 'POST', headers: { 'content-type': 'application/json', ...(S.auth ? { authorization: 'Bearer ' + S.auth } : {}) }, body: JSON.stringify({ subscription: sub.toJSON(), add: ['holdemTour'] }) })).json();
-    if (r.ok) { toast('매일 밤 8시 50분에 알려 드릴게요', 'ok'); if (btn) { btn.innerHTML = `${IC('bell')}알림 켜짐`; btn.disabled = true; } }
-    else toast(r.message || '알림을 켜지 못했어요', 'error');
-  } catch (e) { toast('알림을 켜지 못했어요', 'error'); }
+    const r = await (await fetch('/api/push/subscribe', { method: 'POST', headers: { 'content-type': 'application/json', ...(S.auth ? { authorization: 'Bearer ' + S.auth } : {}) }, body: JSON.stringify({ subscription: sub.toJSON(), add: [kind], remove: on ? [] : [kind] }) })).json();
+    if (r.ok) return true;
+    toast(r.message || '알림을 바꾸지 못했어요', 'error');
+  } catch (e) { toast('알림을 바꾸지 못했어요', 'error'); }
+  return false;
 }
 // ── 꾸미기: 카드 뒷면 · 테이블 색 (게임 화면에도) ──
 // 하루 한 번 무료 체험 (12/29): 이 폰엔 체험 전 캐릭터를 적어 뒀다가 끝나면 되돌린다 · 계정 그림은 체험으로 바꾸지 않음
@@ -1792,6 +1797,7 @@ function openChipLimit(c) {
     };
   });
 }
+const WANT_MEMBERS = new URLSearchParams(location.search).has('members'); // 승인 알림으로 들어옴 (화면이 뜨면서 주소가 바뀌니 처음에 적어 둔다)
 async function loadHoldemLobby() {
   loadRecRow('hl-won-home', 'hl-won');
   loadMyRooms('hl-myrooms', 'holdem');
@@ -1827,6 +1833,8 @@ async function loadHoldemLobby() {
   renderXmasShop(r.me);
   document.querySelectorAll('[data-hl]').forEach((b) => { b.onclick = () => openLife(b.dataset.hl); });
   bindRankTabs(rk);
+  // 친구 승인 알림을 눌러 들어왔으면 바로 열기 (사장님만)
+  if (!S.membersOpened && r.waiting !== undefined && WANT_MEMBERS) { S.membersOpened = true; openMembers(); }
   // 다시보기 링크로 들어왔으면 바로 열기
   try { const rp = new URLSearchParams(location.search).get('replay'); if (rp && !S.replayOpened) { S.replayOpened = true; openReplay(rp); } } catch { /* 무시 */ }
   document.querySelectorAll('#hl-refill, #hl-refill2').forEach((rf) => { rf.onclick = async () => { rf.disabled = true; const x = await hApi('/refill'); if (x.ok) { toast(`기본금으로 충전했어요 (+${fmt(x.me.added)})`, 'ok'); sound.play('collect'); } else toast(x.message, 'error'); loadHoldemLobby(); }; });
@@ -4527,11 +4535,18 @@ function memberRowHTML(u) {
     <div class="mb-act">${u.state === 'wait' ? '' : `<em>${st}</em>`}${u.state === 'wait' || u.state === 'off' ? `<button class="btn btn-sm btn-gold" type="button" data-mb="ok" data-id="${esc(u.id)}">승인</button>` : ''}${u.state === 'wait' || u.state === 'ok' ? `<button class="btn btn-sm btn-outline" type="button" data-mb="off" data-id="${esc(u.id)}">${u.state === 'wait' ? '안 받기' : '끄기'}</button>` : ''}</div>
     ${u.phone && u.state !== 'boss' ? `<button class="mb-phone" type="button" data-mb="${u.free ? 'lock' : 'free'}" data-id="${esc(u.id)}">${u.free ? '이 폰은 새 아이디 허락됨 · 다시 막기' : '이 폰에서 새 아이디 허락하기'}</button>` : ''}</div>`;
 }
+const bellOn = () => LS.get('chandem:mbbell', 0) === 1 && 'Notification' in window && Notification.permission === 'granted';
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.t === 'members' && !document.getElementById('mb-box')) openMembers(); });
 async function openMembers() {
   let d = await hApi('/members');
   if (!d.ok) { toast(d.message || '불러오지 못했어요', 'error'); return; }
   let tab = d.waiting.length ? 'wait' : d.groups.length ? 'same' : 'all'; let q = '';
-  openModal('친구 승인', '<div id="mb-box"></div>', (b) => {
+  if (bellOn()) pushOpt('holdemMember'); // 알림 연결이 끊겼으면 다시 잇기
+  openModal('친구 승인', '<button class="btn btn-outline mb-bell" type="button"></button><div id="mb-box"></div>', (b) => {
+    const bell = b.querySelector('.mb-bell');
+    const paintBell = () => { bell.innerHTML = IC('bell') + (bellOn() ? '이 폰 알림 켜짐 · 끄기' : '새 친구 오면 알림 받기'); };
+    paintBell();
+    bell.onclick = async () => { bell.disabled = true; const on = !bellOn(); if (await pushOpt('holdemMember', on)) { LS.set('chandem:mbbell', on ? 1 : 0); toast(on ? '새 친구가 기다리면 이 폰으로 알려 드릴게요' : '알림을 껐어요', 'ok'); } bell.disabled = false; paintBell(); };
     const box = b.querySelector('#mb-box');
     const listHTML = () => {
       if (tab === 'wait') return d.waiting.length ? d.waiting.map(memberRowHTML).join('') : '<p class="muted small">기다리는 사람이 없어요.</p>';

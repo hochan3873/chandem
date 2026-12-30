@@ -3532,6 +3532,8 @@ body.in-room[data-theme="holdem"] .seat[data-set="set-otter"] .seat-name { box-s
 /* 친구 승인 (사장님 · 12/30) */
 .mb-open { width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0 0 10px; }
 .mb-open i { font-style: normal; font-size: .8rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #e5484d; color: #fff; white-space: nowrap; }
+.mb-bell { width: 100%; display: flex; justify-content: center; align-items: center; gap: 6px; margin-bottom: 10px; }
+#mb-q { margin-top: 10px; }
 .mb-list { display: grid; gap: 8px; margin-top: 10px; word-break: keep-all; }
 .mb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, .06); }
 .mb-row.is-off { opacity: .7; }

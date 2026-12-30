@@ -51,7 +51,9 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   // 공지 · 출석 · 계정 관리 · 건의함 · 점검 모드 (server/site.js)
   const site = createSite({ acct, file: dataFile ? path.join(path.dirname(dataFile), 'site.json') : null, now });
   // 새 아이디 승인 · 한 폰에 아이디 하나 · 같은 폰 묶어 보기 (server/members.js). limits.approval=false 는 시험용
-  const members = createMembers({ acct, now, approval: LIM.approval !== false, saveMeta: (u, m) => site.saveMeta(u, m), kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
+  const members = createMembers({ acct, now, approval: LIM.approval !== false,
+    onWait: (u) => { const real = (u.meta && u.meta.real) || ''; push.broadcastOpt('holdemMember', { body: `${u.nickname}${real && real !== u.nickname ? ` (${real})` : ''} 님이 새로 가입했어요. 눌러서 확인해 주세요` }, isOwnerName).catch((e) => console.error('[members] 알림', e.message)); },
+    saveMeta: (u, m) => site.saveMeta(u, m), kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // 찬덤 홀덤: 지갑 · 연습 테이블 · 실력 티어 (server/holdem-pro.js)
   const pro = createHoldemPro({ kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) }, now });
   // 친구 토너먼트 기록: '방 만들기'로 만든 토너먼트 순위 · 리바인 횟수 · 상품 (server/tourney-history.js)

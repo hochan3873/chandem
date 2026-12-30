@@ -8,12 +8,12 @@ const { createAccounts } = require('../server/accounts');
 const acct = createAccounts({ file: null });
 
 const D1 = 'phoneAAAAAAAAAAAAAAA1'; const D2 = 'phoneBBBBBBBBBBBBBBB2'; const DB = 'phoneBossBossBossBoss';
-let srv; let base; const socks = [];
+const sent = []; let srv; let base; const socks = [];
 let n = 0; // 가입 횟수 제한(주소당 1분 8번)에 안 걸리게 부를 때마다 다른 주소
 const post = async (path, body, { auth, dev, get } = {}) => (await fetch(base + path, { method: get ? 'GET' : 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.0.0.${++n}`, ...(auth ? { authorization: 'Bearer ' + auth } : {}), ...(dev ? { 'x-gw-dev': dev } : {}) }, body: get ? undefined : JSON.stringify(body || {}) })).json();
 const join = (username, dev, nickname = username) => post('/api/auth/signup', { username, password: 'test-1234', nickname, realName: '시험이' }, { dev });
 const sock = () => { const s = connect(base, { transports: ['websocket'], forceNew: true }); socks.push(s); return (ev, d) => new Promise((r) => s.emit(ev, d || {}, r)); };
-test.before(async () => { srv = createServer({ port: 0, pace: 0.05, accounts: acct, limits: { createGapMs: 0, roomsPerIp: 1000 } }); base = `http://127.0.0.1:${await srv.listen()}`; });
+test.before(async () => { srv = createServer({ port: 0, pace: 0.05, accounts: acct, limits: { createGapMs: 0, roomsPerIp: 1000 }, push: { env: { VAPID_PUBLIC_KEY: 'p', VAPID_PRIVATE_KEY: 'k' }, sender: async (s, p) => { sent.push([s.endpoint, p.body, p.url]); } } }); base = `http://127.0.0.1:${await srv.listen()}`; });
 test.after(async () => { socks.forEach((s) => s.close()); await srv.close(); });
 
 test('승인 전엔 친구 방을 못 만들고 못 들어가고, 승인하면 되고, 끄면 다시 막힌다', async () => {
@@ -57,4 +57,18 @@ test('아이디가 있는 폰에서는 새로 못 만들고, 풀어 주면 만�
   await new Promise((r) => setTimeout(r, 50));
   const l = await post('/api/holdem/members', {}, { auth: boss.token });
   assert.equal(l.groups.length, 1); assert.deepEqual(l.groups[0].map((x) => x.nick).sort(), ['가족', '민수', '예전']);
+});
+
+test('새 아이디가 기다리면 알림을 켠 사장님 폰에만 알림이 간다 · 끄면 안 간다', async () => {
+  const boss = await post('/api/auth/login', { username: 'gun8401', password: 'test-1234' });
+  const other = await post('/api/auth/login', { username: 'minsu', password: 'test-1234' });
+  const sub = (ep, auth, x = {}) => post('/api/push/subscribe', { subscription: { endpoint: 'https://push.example/' + ep, keys: { p256dh: 'p', auth: 'a' } }, add: ['holdemMember'], ...x }, { auth });
+  assert.deepEqual((await sub('boss', boss.token)).opt, ['holdemMember']); await sub('other', other.token); await sub('guest');
+  sent.length = 0;
+  assert.equal((await join('newbie', 'phoneNNNNNNNNNNNNNNN9', '새내기')).ok, true);
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(sent.length, 1); assert.equal(sent[0][0], 'https://push.example/boss'); assert.match(sent[0][1], /새내기 \(시험이\)/); assert.equal(sent[0][2], '/holdem?members=1');
+  const off = await sub('boss', boss.token, { remove: ['holdemMember'] }); assert.deepEqual([off.opt, off.kinds], [[], []]);
+  await join('newbie2', 'phoneMMMMMMMMMMMMMMM8'); await new Promise((r) => setTimeout(r, 80));
+  assert.equal(sent.length, 1);
 });

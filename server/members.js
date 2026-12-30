@@ -12,7 +12,7 @@ const DEV_MAX = 1500; // 적어 두는 폰 수 (넘으면 오래된 것부터)
 const okDev = (d) => typeof d === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(d);
 const boss = (username) => isOwnerName(username) || isMasterName(username);
 
-function createMembers({ kv, acct, saveMeta, now = Date.now, approval = true }) {
+function createMembers({ kv, acct, saveMeta, now = Date.now, approval = true, onWait = () => {} }) {
   let devs = {};
   const load = async () => { const v = await kv.get(KEY); devs = (v && v.d && typeof v.d === 'object') ? v.d : {}; return devs; };
   const ready = Promise.resolve().then(load).catch((e) => console.error('[members] 읽기', e.message));
@@ -52,6 +52,7 @@ function createMembers({ kv, acct, saveMeta, now = Date.now, approval = true }) 
     await check(dev);
     const u = await make();
     if (u && okDev(dev)) { try { await change(add(dev, u.id)); } catch (e) { console.error('[members] 저장', e.message); } }
+    if (u && u.meta && u.meta.approve === 'wait') onWait(u); // 사장님 폰에 알림
     return u;
   });
   acct.setSignupGate({ check, guard, mark: (username) => (approval && !boss(username) ? 'wait' : null) });
