@@ -114,7 +114,7 @@ test('끝내기 타임라인: 150초 서든데스 · 15초마다 +15% · 입구 
 // ─── 서버: 300초(테스트는 짧게) 판정 · 무승부 ───
 let srv, base;
 test.before(async () => {
-  srv = createServer({ port: 0, pace: 0.05, limits: { createGapMs: 0, roomsPerIp: 1000 }, lbpvp: { botAfterMs: 5000, graceMs: 2000, sendDelayMs: 30, countdownMs: 30, botTickMs: 40, matchMs: 400, judgeGraceMs: 80 } });
+  srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 }, lbpvp: { botAfterMs: 5000, graceMs: 2000, sendDelayMs: 30, countdownMs: 30, botTickMs: 40, matchMs: 400, judgeGraceMs: 80 } });
   const port = await srv.listen();
   base = `http://127.0.0.1:${port}`;
 });
@@ -207,7 +207,7 @@ test('1:1 대전 시드가 2^31 이상이어도 진상이 나온다 (화면이 s
 });
 
 test('1:1 대전 끊김: 손님도 같은 기기 id 로 다시 붙으면 같은 판 · 서버가 옛 연결을 아직 몰라도 넘겨받음 · 끊긴 사이 끝난 판은 결과를 준다 · 시드는 2^31 아래', async () => {
-  const srv = createServer({ port: 0, lbpvp: { botAfterMs: 100, graceMs: 300, sendDelayMs: 30, countdownMs: 30, botTickMs: 40, aiNoticeMs: 0 } });
+  const srv = createServer({ limits: { guestRooms: true }, port: 0, lbpvp: { botAfterMs: 100, graceMs: 300, sendDelayMs: 30, countdownMs: 30, botTickMs: 40, aiNoticeMs: 0 } });
   const port = await srv.listen();
   const sock = (auth) => { const s = connect(`http://127.0.0.1:${port}/lbpvp`, { transports: ['websocket'], forceNew: true, reconnection: false, auth }); s.got = {}; for (const ev of ['match', 'rejoin', 'end', 'disconnect']) s.on(ev, (v) => { (s.got[ev] = s.got[ev] || []).push(v); }); s.call = (ev, d) => new Promise((r) => s.emit(ev, d, r)); return s; };
   try {
@@ -251,7 +251,7 @@ test('1:1 대전 끊김: 손님도 같은 기기 id 로 다시 붙으면 같은 
 });
 
 test('1:1 대전: 매칭 대기 중 [AI와 바로 대전] → 30초 안 기다리고 바로 AI 판 · 대기 중이 아니면 거절', async () => {
-  const srv = createServer({ port: 0, lbpvp: { botAfterMs: 60000, graceMs: 300, sendDelayMs: 30, countdownMs: 30, botTickMs: 40, aiNoticeMs: 0 } });
+  const srv = createServer({ limits: { guestRooms: true }, port: 0, lbpvp: { botAfterMs: 60000, graceMs: 300, sendDelayMs: 30, countdownMs: 30, botTickMs: 40, aiNoticeMs: 0 } });
   const port = await srv.listen();
   const s = connect(`http://127.0.0.1:${port}/lbpvp`, { transports: ['websocket'], forceNew: true, reconnection: false, auth: { gid: 'guestbot01' } });
   s.got = {}; s.on('match', (m) => { s.got.match = m; });

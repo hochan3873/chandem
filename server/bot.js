@@ -240,6 +240,10 @@ function decide(hand, id, style = STYLES[0], stats = {}, level = 'hard') {
     const jitter = 0.85 + Math.random() * 0.3;
     const betTo = (frac, shoveEq) => raiseTo(la.currentBet + Math.max(pot + la.toCall, bb * 2) * frac * jitter, shoveEq);
     const draw = street < 5 && eq >= 0.3 && eq < 0.55;
+    // 쉬운 AI도 페어조차 없이 큰 올인을 받는 황당한 콜은 거의 안 한다 (12/30 준영 「퀸 하이로 콜」). 에이스 하이는 가끔, 나머지는 드물게만
+    if (level === 'easy' && facing && la.toCall > pot * 0.3 && (aggKind === 'allin' || la.toCall >= me.stack * 0.5) && noPair(me.hole, hand.board)) {
+      if (roll() > (me.hole.some((c) => c[0] === 'A') ? 0.25 : 0.05)) return { type: 'fold' };
+    }
     if (style.jam && spr <= 6 && eq > (facing ? 0.66 : 0.6) && Math.random() < style.jam) return allIn();
     if (style.jam && draw && heads && spr <= 3 && Math.random() < style.jam * 0.3) return allIn();
     if (!facing) {
@@ -262,6 +266,15 @@ function decide(hand, id, style = STYLES[0], stats = {}, level = 'hard') {
     if (heads && street < 5 && eq >= 0.25 && eq < 0.5 && la.toCall <= pot * 0.4 && roll() < style.bluff * 0.45) return betTo(0.9, 1.01) || callIfPriced(0.03);
     return callIfPriced(aggKind === 'allin' ? 0.01 : 0.03);
   }
+}
+/** 내 카드로 페어도, 스트레이트 · 플러시도, 그럴 가망(센 드로우)도 없나 */
+function noPair(hole, board) {
+  if (hole[0][0] === hole[1][0] || hole.some((c) => board.some((b) => b[0] === c[0]))) return false;
+  const h = hole.map(brain.num), b = board.map(brain.num);
+  if (brain.score([...b, ...h]) >= 4e6) return false;
+  if (b.length === 5) return true;
+  const lo = Math.min(...h), hi = Math.max(...h);
+  return brain.strengths(b).d[brain.COMBOS.findIndex(([x, y]) => x === lo && y === hi)] < 2;
 }
 const PF_CELL = PF.cellOf;
 /** 판 시작 전에 마지막으로 올린 사람 */
