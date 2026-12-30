@@ -12,7 +12,7 @@ const { kstDay, nicknameProblem, CHECKIN_REWARDS } = require('../server/site');
 let srv, base;
 let clock = Date.UTC(2026, 8, 1, 3, 0, 0); // 2026-09-01 12:00 KST
 test.before(async () => {
-  srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 }, now: () => clock });
+  srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, approval: false, createGapMs: 0, roomsPerIp: 1000 }, now: () => clock });
   base = `http://127.0.0.1:${await srv.listen()}`;
 });
 test.after(async () => { await srv.close(); });

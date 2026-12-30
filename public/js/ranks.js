@@ -55,7 +55,7 @@ function recentHTML(s) {
   return `<span class="pc-recent">${[...s].map((c) => `<i class="pc-${c}">${c === 'W' ? '승' : c === 'L' ? '패' : '무'}</i>`).join('')}</span>`;
 }
 /** 이름 아래 작게: 맨 처음 닉네임 · 가입 때 적은 이름 (서버가 줄 때만) */
-export const originHTML = (x) => { const t = [x.first && `처음 닉네임 ${x.first}`, x.real && `이름 ${x.real}`].filter(Boolean).join(' · '); return t ? `<small class="nick-origin">${C.esc(t)}</small>` : ''; };
+export const originHTML = (x) => { const t = [x.first && `처음 닉네임 ${x.first}`, !x.real && x.noReal && '이름 아직 안 적음'].filter(Boolean).join(' · '); return (x.real ? `<span class="real-name">이름 <b>${C.esc(x.real)}</b></span>` : '') + (t ? `<small class="nick-origin">${C.esc(t)}</small>` : ''); };
 export async function openPlayerCard({ game, code, pid, username, name, extra = '' }) {
   const g = game || 'holdem';
   C.openModal('선수 카드', `${extra}<p class="muted">불러오는 중…</p>`);

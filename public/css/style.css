@@ -1299,6 +1299,7 @@ html.gw-reduce-motion .gc-art-next { opacity: 1; }
 /* 선수 카드 */
 .pc { display: flex; flex-direction: column; gap: 12px; }
 .pc-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.real-name { flex-basis: 100%; font-size: .95rem; overflow-wrap: anywhere; }
 .nick-origin { flex-basis: 100%; font-size: .8rem; opacity: .75; overflow-wrap: anywhere; }
 .pc-name { font-size: 1.3rem; overflow-wrap: anywhere; }
 .pc-tier { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 22%, transparent), rgba(255, 255, 255, .03)); border: 1px solid var(--tc); }
@@ -3529,3 +3530,18 @@ body.in-room[data-theme="holdem"] .seat[data-set="set-otter"] .seat-name { box-s
 .login-gate { display: grid; gap: 10px; text-align: center; word-break: keep-all; padding: 8px 0; }
 .login-gate > b { font-size: 1.1rem; }
 .login-gate p { margin: 0 0 4px; }
+/* 친구 승인 (사장님 · 12/30) */
+.mb-open { width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; margin: 0 0 10px; }
+.mb-open i { font-style: normal; font-size: .8rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #e5484d; color: #fff; white-space: nowrap; }
+.mb-bell { width: 100%; display: flex; justify-content: center; align-items: center; gap: 6px; margin-bottom: 10px; }
+#mb-q { margin-top: 10px; }
+.mb-list { display: grid; gap: 8px; margin-top: 10px; word-break: keep-all; }
+.mb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, .06); }
+.mb-row.is-off { opacity: .7; }
+.mb-who { flex: 1 1 130px; min-width: 0; }
+.mb-who span { margin-left: 6px; }
+.mb-who small { display: block; opacity: .7; font-size: .76rem; overflow-wrap: anywhere; }
+.mb-act { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.mb-act em { font-style: normal; font-size: .78rem; opacity: .8; }
+.mb-phone { flex-basis: 100%; text-align: left; background: none; border: 0; padding: 6px 0 2px; color: inherit; opacity: .75; font: inherit; font-size: .78rem; text-decoration: underline; cursor: pointer; }
+.mb-group { display: grid; gap: 6px; padding: 8px; border: 1px solid rgba(232, 179, 58, .5); border-radius: 14px; }

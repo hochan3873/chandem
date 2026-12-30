@@ -22,7 +22,7 @@ const tmp = () => path.join(os.tmpdir(), `chandem-rs-${Date.now()}-${Math.random
 
 test('꺼질 때(SIGTERM) 알리고 저장 → 다시 켜면 자리·칩·카드 그대로', async () => {
   const file = tmp();
-  const s1 = createServer({ limits: { guestRooms: true }, port: 0, dataFile: file, pace: 0.05 });
+  const s1 = createServer({ limits: { guestRooms: true, approval: false }, port: 0, dataFile: file, pace: 0.05 });
   const p1 = await s1.listen();
   const a = mk(p1); const b = mk(p1);
   const ra = await a.call('room:create', { name: '가', settings: { game: 'seotda', startChips: 500, sb: 10, bb: 10, turnSeconds: 60 } });
@@ -38,7 +38,7 @@ test('꺼질 때(SIGTERM) 알리고 저장 → 다시 켜면 자리·칩·카드
   assert.ok(snap.savedAt && snap.rooms.length === 1, '스냅숏(저장 시각 + 방)');
   a.close(); b.close(); await s1.close();
 
-  const s2 = createServer({ limits: { guestRooms: true }, port: 0, dataFile: file, pace: 0.05 });
+  const s2 = createServer({ limits: { guestRooms: true, approval: false }, port: 0, dataFile: file, pace: 0.05 });
   const p2 = await s2.listen();
   const b2 = mk(p2);
   const r = await b2.call('room:resume', { code: ra.code, token: rb.token });
@@ -52,7 +52,7 @@ test('꺼질 때(SIGTERM) 알리고 저장 → 다시 켜면 자리·칩·카드
 
 test('복구한 판이 앞뒤가 안 맞으면 무효: 판 시작 전 칩으로 돌려주고 다음 판', async () => {
   const file = tmp();
-  const s1 = createServer({ limits: { guestRooms: true }, port: 0, dataFile: file, pace: 0.05 });
+  const s1 = createServer({ limits: { guestRooms: true, approval: false }, port: 0, dataFile: file, pace: 0.05 });
   const p1 = await s1.listen();
   const a = mk(p1); const b = mk(p1);
   const ra = await a.call('room:create', { name: '가', settings: { startChips: 1000, sb: 10, bb: 20, turnSeconds: 60 } });
@@ -69,7 +69,7 @@ test('복구한 판이 앞뒤가 안 맞으면 무효: 판 시작 전 칩으로 
   room.hand.seats[0].stack -= 300;
   fs.writeFileSync(file, JSON.stringify(snap));
 
-  const s2 = createServer({ limits: { guestRooms: true }, port: 0, dataFile: file, pace: 0.05 });
+  const s2 = createServer({ limits: { guestRooms: true, approval: false }, port: 0, dataFile: file, pace: 0.05 });
   const p2 = await s2.listen();
   const r2 = s2.rooms.get(ra.code);
   assert.ok(r2, '방은 살아 있음');
@@ -86,7 +86,7 @@ test('복구한 판이 앞뒤가 안 맞으면 무효: 판 시작 전 칩으로 
 test('10분보다 오래된 스냅숏은 복구하지 않음', async () => {
   const file = tmp();
   fs.writeFileSync(file, JSON.stringify({ savedAt: Date.now() - 11 * 60 * 1000, rooms: [{ code: 'OLD123', touchedAt: Date.now(), settings: {}, players: [] }] }));
-  const s = createServer({ limits: { guestRooms: true }, port: 0, dataFile: file });
+  const s = createServer({ limits: { guestRooms: true, approval: false }, port: 0, dataFile: file });
   await s.listen();
   assert.equal(s.rooms.has('OLD123'), false);
   await s.close();
@@ -94,7 +94,7 @@ test('10분보다 오래된 스냅숏은 복구하지 않음', async () => {
 });
 
 test('방장이 판 도중 나가도 방은 계속 · 사람 방장으로 이전 · 모두 나가면 잠시 뒤 정리', async () => {
-  const s = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0, emptyRoomMs: 300 } });
+  const s = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, approval: false, createGapMs: 0, emptyRoomMs: 300 } });
   const port = await s.listen();
   const a = mk(port); const b = mk(port); const c = mk(port);
   const ra = await a.call('room:create', { name: '방장', settings: { turnSeconds: 60 } });
@@ -119,7 +119,7 @@ test('방장이 판 도중 나가도 방은 계속 · 사람 방장으로 이전
 });
 
 test('연결이 끊겼다 다시 오면(같은 토큰 · 같은 계정) 같은 자리·칩·카드로', async () => {
-  const s = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0 } });
+  const s = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, approval: false, createGapMs: 0 } });
   const port = await s.listen();
   const base = `http://127.0.0.1:${port}`;
   const acc = await (await fetch(base + '/api/site/device-account', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ realName: '시험이름', nickname: '재접속' }) })).json();
@@ -161,7 +161,7 @@ test('DATABASE_URL 이 있으면 스냅숏을 PostgreSQL 표(rooms_snapshot)에 
     end: async () => {},
   };
   const mkAcct = async () => { const acc = createAccounts({ databaseUrl: 'postgres://u:p@127.0.0.1:1/none', secret: 'x' }); await acc.ready.catch(() => {}); try { await acc.store.pool.end(); } catch {} acc.store.pool = fakePool; return acc; };
-  const s1 = createServer({ port: 0, pace: 0.05, accounts: await mkAcct(), limits: { guestRooms: true, createGapMs: 0 } });
+  const s1 = createServer({ port: 0, pace: 0.05, accounts: await mkAcct(), limits: { guestRooms: true, approval: false, createGapMs: 0 } });
   const p1 = await s1.listen();
   await s1.roomsReady();
   const a = mk(p1);
@@ -171,7 +171,7 @@ test('DATABASE_URL 이 있으면 스냅숏을 PostgreSQL 표(rooms_snapshot)에 
   assert.ok(db.sql.some((q) => /CREATE TABLE IF NOT EXISTS rooms_snapshot/.test(q)));
   assert.ok(db.snap && db.snap.rooms.some((r) => r.code === ra.code), 'DB 에 저장');
   a.close(); await s1.close();
-  const s2 = createServer({ limits: { guestRooms: true }, port: 0, pace: 0.05, accounts: await mkAcct() });
+  const s2 = createServer({ limits: { guestRooms: true, approval: false }, port: 0, pace: 0.05, accounts: await mkAcct() });
   await s2.listen();
   await s2.roomsReady();
   assert.ok(s2.rooms.has(ra.code), 'DB 에서 복구');

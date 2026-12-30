@@ -9,6 +9,7 @@ const QRCode = require('qrcode');
 const { Room, RoomError, sanitizeSettings, makeCode, guestNameCheck, botStack } = require('./room');
 const { createVoiceTalk } = require('./voice-talk');
 const { isOwnerName } = require('./masters');
+const { createMembers } = require('./members');
 const { createChipDaily } = require('./chip-daily');
 const { createMtt } = require('./mtt');
 const { createAccounts, hashPassword } = require('./accounts');
@@ -49,6 +50,10 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   const acct = accounts || createAccounts({ file: dataFile ? path.join(path.dirname(dataFile), 'accounts.json') : null });
   // 공지 · 출석 · 계정 관리 · 건의함 · 점검 모드 (server/site.js)
   const site = createSite({ acct, file: dataFile ? path.join(path.dirname(dataFile), 'site.json') : null, now });
+  // 새 아이디 승인 · 한 폰에 아이디 하나 · 같은 폰 묶어 보기 (server/members.js). limits.approval=false 는 시험용
+  const members = createMembers({ acct, now, approval: LIM.approval !== false,
+    onWait: (u) => { const real = (u.meta && u.meta.real) || ''; push.broadcastOpt('holdemMember', { body: `${u.nickname}${real && real !== u.nickname ? ` (${real})` : ''} 님이 새로 가입했어요. 눌러서 확인해 주세요` }, isOwnerName).catch((e) => console.error('[members] 알림', e.message)); },
+    saveMeta: (u, m) => site.saveMeta(u, m), kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) } });
   // 찬덤 홀덤: 지갑 · 연습 테이블 · 실력 티어 (server/holdem-pro.js)
   const pro = createHoldemPro({ kv: { get: (k) => Promise.resolve(site.ready).then(() => site.store.getKv(k)), set: (k, v) => Promise.resolve(site.ready).then(() => site.store.setKv(k, v)) }, now });
   // 친구 토너먼트 기록: '방 만들기'로 만든 토너먼트 순위 · 리바인 횟수 · 상품 (server/tourney-history.js)
@@ -549,6 +554,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       const tok = String(req.headers.authorization || '').replace(/^Bearer /, '');
       let user = null;
       if (tok) { try { user = await acct.me(tok); } catch { user = null; } }
+      if (user) members.see(user.id, String(req.headers['x-gw-dev'] || '')).catch((e) => console.error('[members]', e.message)); // 이 폰에서 쓴 아이디
       const g = (req.body && req.body.guest) || null;
       return { user, guest: g && typeof g === 'object' ? { id: String(g.id || ''), key: String(g.key || '') } : null, ref: req.body && typeof req.body.ref === 'string' ? req.body.ref.slice(0, 8) : null };
     };
@@ -561,7 +567,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     r.post('/me', wrap(async (req) => {
       const id = await who(req);
       const me = pro.me(id, req.body && req.body.name);
-      return { me, mayOnline: pro.mayOnline(id), tables: pro.TABLES.map((t) => ({ ...t, playing: [...rooms.values()].filter((x) => x.wallet && !x.online && !x.wallet.done && x.wallet.table === t.id).length, people: onlineCount(t.id) })), practicing: live() };
+      const wait = id.user && isOwnerName(id.user.username) ? { waiting: await members.waiting().catch(() => 0) } : null; // 사장님만: 승인 기다리는 사람 수
+      return { me, ...wait, mayOnline: pro.mayOnline(id), tables: pro.TABLES.map((t) => ({ ...t, playing: [...rooms.values()].filter((x) => x.wallet && !x.online && !x.wallet.done && x.wallet.table === t.id).length, people: onlineCount(t.id) })), practicing: live() };
     }));
     r.post('/refill', wrap(async (req) => ({ me: pro.refill(await who(req)) })));
     r.post('/merge', wrap(async (req) => {
@@ -599,7 +606,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       const skill = (k) => { try { return pro.skillOf(k); } catch { return null; } };
       let org = new Map();
       try { org = await acct.store.origins(uids); } catch (e) { console.error('[friends] 처음 닉네임', e.message); }
-      const originBy = (uid, name) => originView(uid, name, org.get(uid) || {}, true);
+      const originBy = (uid, name) => originView(uid, name, org.get(uid) || {}, true, org.has(uid));
       const owner = isOwnerName(id.user.username);
       return { login: true, all, owner, ranking: friendBoard(cs, ts, nick, skill, originBy), count: cashHistory.count(id.user.id, all), recent: cashHistory.recent(id.user.id, 30, nick, all, owner) };
     }));
@@ -616,6 +623,21 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       if (e && b.kind === 'tourney') await acct.adjustTourney(e.rows.filter((x) => x.uid && !x.gone).map((x) => x.uid), (e.rows.find((x) => x.place === 1) || {}).uid, e.void ? -1 : 1);
       else if (e) { chips = chipDaily.setVoid(e.code, e.at, e.void); for (const x of rooms.values()) broadcast(x); }
       return { void: !!b.on, chips };
+    }));
+    // 친구 승인 (사장님 아이디만)
+    const bossOnly = (fn) => wrap(async (req) => {
+      const id = await who(req);
+      if (!id.user || !isOwnerName(id.user.username)) throw new Error('사장님 아이디만 할 수 있어요');
+      return fn(req.body || {});
+    });
+    r.post('/members', bossOnly(() => members.list()));
+    r.post('/member-set', bossOnly((b) => members.set(b.id, b.state)));
+    r.post('/member-phone', bossOnly((b) => members.phone(String(b.id || ''), b.free === true)));
+    // 승인됐는지만 가볍게 (기다리는 화면이 가끔 물어봄 · 기록은 안 읽음)
+    r.get('/approved', wrap(async (req) => {
+      const uid = acct.verifyToken(String(req.headers.authorization || '').replace(/^Bearer /, ''));
+      const a = uid ? await acct.store.approveOf(uid) : undefined;
+      return { approved: a !== undefined && a !== 'wait' && a !== 'off' };
     }));
     // 오늘 남은 칩 (하루 칩 한도) · 한도 정하기는 사장님 아이디만 (서버가 로그인으로 확인)
     const chipToday = (req, user) => {
@@ -672,9 +694,9 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     return c ? String(c.name).replace(/ \(\d+\)$/, '') : null;
   };
   site.setFirstNick(oldestName);
-  const originView = (uid, nickname, meta, canReal) => {
+  const originView = (uid, nickname, meta, canReal, known = true) => {
     const first = meta.nick0 || oldestName(uid);
-    return { first: first && first !== nickname ? first : null, real: (canReal && meta.real) || null };
+    return { first: first && first !== nickname ? first : null, real: (canReal && meta.real) || null, noReal: !!(canReal && known && !meta.real) }; // noReal: 볼 수 있는 사람인데 아직 안 적음
   };
   const knows = (viewer, uid) => {
     if (!viewer) return false;
@@ -892,6 +914,8 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
 
   // 친구 방(만들기 · 참가 · 관전)은 로그인한 사람만 (12/30 사장님). limits.guestRooms 는 시험용
   function memberOnly(user, payload) {
+    if (user && user.pending) throw new RoomError(user.pending === 'off' ? '이 아이디는 친구 방에 들어갈 수 없게 되어 있어요. 원래 쓰던 아이디로 로그인해 주세요' : '운영자가 승인하면 친구 방에 들어갈 수 있어요');
+    if (user && user.noName && !LIM.guestRooms) throw new RoomError('이름을 먼저 적어 주세요. 첫 화면에서 이름 칸이 떠요');
     if (user || LIM.guestRooms) return;
     throw new RoomError(payload && payload.auth ? '로그인을 확인하지 못했어요. 다시 로그인해 주세요' : '친구들과 하는 방은 로그인해야 들어갈 수 있어요');
   }
@@ -947,6 +971,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         const def = pro.TABLES.find((t) => t.id === String(payload.table) && t.online);
         if (!def) throw new RoomError('없는 테이블이에요');
         if (!user) throw new RoomError('온라인 테이블은 로그인한 뒤에 앉을 수 있어요');
+        memberOnly(user, payload);
         if (site.maintenance().on && !user.isMaster) throw new RoomError('지금은 점검 중이에요. 조금만 기다려 주세요!');
         const ident = { user, guest: null };
         const enter = () => { bind(room, player.id); broadcast(room); reply(ack, { ok: true, code: room.code, playerId: player.id, token: player.token, online: true }); };

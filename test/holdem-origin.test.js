@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { createServer } = require('../server/index');
 
 let srv, base, ip = 0;
-test.before(async () => { srv = createServer({ port: 0 }); base = `http://127.0.0.1:${await srv.listen()}`; });
+test.before(async () => { srv = createServer({ port: 0, limits: { approval: false } }); base = `http://127.0.0.1:${await srv.listen()}`; });
 test.after(async () => { await srv.close(); });
 const req = (method, url, body, token) => fetch(base + url, {
   method, headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.77.0.${++ip}`, ...(token ? { authorization: 'Bearer ' + token } : {}) },
@@ -58,11 +58,27 @@ test('이름 없이 가입한 예전 회원은 한 번만 이름을 적음', asy
   const old = await srv.accounts.signup({ username: 'nonreal', password: 'secret12', nickname: '예전회원' });
   const me = () => req('GET', '/api/auth/me', null, old.token);
   assert.equal((await me()).needName, true);
+  // 이름을 적기 전엔 친구 방을 만들 수도 들어갈 수도 없고, 같이 친 친구에게는 '아직 안 적음' 이 보인다 (12/30)
+  const pal = await join('norealpal', '짝꿍', '이짝꿍');
+  srv.cashHistory.record({ code: 'DDDD', at: Date.now(), by: pal.user.id, hands: 5, rows: [{ name: '예전회원', uid: old.user.id, in: 1, out: 2 }, { name: '짝꿍', uid: pal.user.id, in: 2, out: 1 }] });
+  const seen = async (t) => { const c = await card('nonreal', t); return [c.real, c.noReal]; };
+  assert.deepEqual(await seen(pal.token), [null, true]); assert.deepEqual(await seen(), [null, false], '남남에게는 안 보임');
+  const { io: connect } = require('socket.io-client');
+  const sock = connect(base, { transports: ['websocket'], forceNew: true });
+  const emit = (ev, d) => new Promise((r) => sock.emit(ev, d, r));
+  const palRoom = await emit('room:create', { auth: pal.token, settings: { game: 'holdem' } }); assert.equal(palRoom.ok, true, palRoom.message);
+  const s2 = connect(base, { transports: ['websocket'], forceNew: true });
+  const emit2 = (ev, d) => new Promise((r) => s2.emit(ev, d, r));
+  for (const spectator of [false, true]) assert.match((await emit2('room:join', { code: palRoom.code, auth: old.token, spectator })).message, /이름을 먼저/);
+  assert.match((await emit2('room:create', { auth: old.token, settings: { game: 'holdem' } })).message, /이름을 먼저/);
   assert.equal((await req('POST', '/api/auth/login', { username: 'nonreal', password: 'secret12' })).needName, true);
   assert.equal((await req('POST', '/api/site/account/realname', { realName: '나예전' })).ok, false, '로그인 안 함');
   assert.equal((await req('POST', '/api/site/account/realname', { realName: '1' }, old.token)).ok, false);
   assert.equal((await req('POST', '/api/site/account/realname', { realName: '나예전' }, old.token)).ok, true);
   assert.equal((await me()).needName, false);
+  assert.deepEqual(await seen(pal.token), ['나예전', false]);
+  const inNow = await emit2('room:join', { code: palRoom.code, auth: old.token }); assert.equal(inNow.ok, true, inNow.message);
+  sock.close(); s2.close();
   assert.equal((await req('POST', '/api/site/account/realname', { realName: '딴이름' }, old.token)).ok, false, '두 번은 안 됨');
   const u = await srv.accounts.store.byId(old.user.id);
   assert.deepEqual([u.meta.real, u.meta.nick0], ['나예전', '예전회원']);

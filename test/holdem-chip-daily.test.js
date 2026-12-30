@@ -7,7 +7,7 @@ const { createChipDaily, DEFAULT } = require('../server/chip-daily');
 
 const memKv = () => { const m = new Map(); return { m, get: async (k) => (m.has(k) ? JSON.parse(JSON.stringify(m.get(k))) : null), set: async (k, v) => { m.set(k, JSON.parse(JSON.stringify(v))); } }; };
 async function boot() {
-  const srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 } });
+  const srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, approval: false, createGapMs: 0, roomsPerIp: 1000 } });
   const base = `http://127.0.0.1:${await srv.listen()}`;
   const { io: connect } = require('socket.io-client');
   const socks = [];

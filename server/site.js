@@ -334,9 +334,10 @@ function createSite({ acct, file = null, now = Date.now } = {}) {
 
   // ── 이 기기로 계속하기: 닉네임만으로 바로 계정 (아이디·비밀번호는 서버가 만들어 이 기기에 저장) ──
   const deviceHits = new Map();
-  async function createDeviceAccount({ nickname, realName, ip }) {
+  async function createDeviceAccount({ nickname, realName, ip, dev = '' }) {
     await ready;
     const real = checkRealName(realName);
+    if (acct.signupCheck) await acct.signupCheck(dev); // 한 폰에 아이디 하나
     if (hitLimit(deviceHits, ip || '?', 3, HOUR, now())) throw new AuthError('이 기기 계정은 한 시간에 3개까지 만들 수 있어요');
     let nick = cleanNickname(nickname).slice(0, 11);
     if (!nick) throw new AuthError('닉네임을 입력해 주세요');
@@ -354,7 +355,7 @@ function createSite({ acct, file = null, now = Date.now } = {}) {
     let out = null;
     for (let k = 0; k < 5 && !out; k++) {
       const username = 'dv' + Array.from(crypto.randomBytes(8), (b) => abc[b % abc.length]).join('');
-      try { out = await acct.signup({ username, password, nickname: nick, real }); } catch (e) { if (!(e instanceof AuthError) || !/이미 있는/.test(e.message)) throw e; }
+      try { out = await acct.signup({ username, password, nickname: nick, real, dev }); } catch (e) { if (!(e instanceof AuthError) || !/이미 있는/.test(e.message)) throw e; }
     }
     if (!out) throw new AuthError('잠시 후 다시 해 주세요');
     const u = await acct.store.byId(out.user.id);
@@ -395,7 +396,7 @@ function createSite({ acct, file = null, now = Date.now } = {}) {
     r.post('/find-id', wrap((req) => findUsername({ ip: ipOf(req), nickname: (req.body || {}).nickname })));
     r.post('/reset-password', wrap((req) => resetWithRecovery({ ...(req.body || {}), ip: ipOf(req) })));
     r.post('/reset-request', wrap((req) => requestReset({ ...(req.body || {}), ip: ipOf(req) })));
-    r.post('/device-account', wrap((req) => createDeviceAccount({ nickname: (req.body || {}).nickname, realName: (req.body || {}).realName, ip: ipOf(req) })));
+    r.post('/device-account', wrap((req) => createDeviceAccount({ nickname: (req.body || {}).nickname, realName: (req.body || {}).realName, ip: ipOf(req), dev: String(req.headers['x-gw-dev'] || '') })));
     return r;
   }
 

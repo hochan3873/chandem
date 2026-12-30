@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { createServer } = require('../server/index');
 
 test('하던 방 이어서 하기: 같은 아이디로 들어가 있는 방이 보이고, 받은 열쇠로 폰에서 같은 자리로 이어진다', async () => {
-  const srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, createGapMs: 0, roomsPerIp: 1000 } });
+  const srv = createServer({ port: 0, pace: 0.05, limits: { guestRooms: true, approval: false, createGapMs: 0, roomsPerIp: 1000 } });
   const port = await srv.listen();
   const base = `http://127.0.0.1:${port}`;
   const { io: connect } = require('socket.io-client');
