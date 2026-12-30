@@ -3507,7 +3507,7 @@ function syncInstallBar() {
 function syncChatFab() {
   const b = document.getElementById('chat-btn');
   if (S.view !== 'room' || !S.state || !b) return;
-  const unread = Math.max(0, ((S.state.chat || []).slice(-1)[0] || { seq: 0 }).seq - (S.chatRead || 0));
+  const unread = (S.state.chat || []).filter((m) => !m.bot && m.seq > (S.chatRead || 0)).length; // AI 한마디는 안 읽음 숫자에 안 셈
   const d = b.querySelector('.dot');
   d.hidden = !unread || !!document.getElementById('chat-list');
   d.textContent = unread > 9 ? '9+' : String(unread);
@@ -3694,7 +3694,7 @@ function onChat(st, first) {
   const shown = S.chatOff || S.quiet ? [] : fresh.filter((m) => !S.muted.has(m.id));
   for (const m of shown) chatBubble(m);
   // 다른 사람이 채팅하면 '띠링' (채팅 창을 열어 둬도)
-  if (shown.some((m) => !(st.me && m.id === st.me.id))) sound.play('msg');
+  if (shown.some((m) => !m.bot && !(st.me && m.id === st.me.id))) sound.play('msg'); // AI 한마디는 소리 없이
   syncChatFab();
   syncChatMini();
 }

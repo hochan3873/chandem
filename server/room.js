@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const { Hand, IllegalAction } = require('./engine/hand');
 const bot = require('./bot');
+const botChat = require('./bot-chat'); // AI 한마디
 const { noteKey } = require('./player-notes');
 const { SeotdaHand, bestPair } = require('./games/seotda');
 const { OmokGame, omokAI } = require('./games/omok');
@@ -125,7 +126,7 @@ function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
   // 세 장 섯다 공개 방식: 'one' 한 장 공개(새 방 기본) · 'none' 공개 없음 (예전 방은 값이 없어서 공개 없음 그대로)
   s.sdOpen = src.sdOpen === 'none' ? 'none' : src.sdOpen === 'one' ? 'one' : (base.sdOpen || 'one');
   s.aiLevel = ['easy', 'normal', 'hard'].includes(src.aiLevel) ? src.aiLevel : (base.aiLevel || 'normal');
-  if (s.game === 'holdem' && ['mid', 'master'].includes(src.aiLevel)) s.aiLevel = src.aiLevel; // 홀덤 테이블 난이도 (판돈이 클수록 셈)
+  if (s.game === 'holdem' && ['mid', 'master', 'boss'].includes(src.aiLevel)) s.aiLevel = src.aiLevel; // 홀덤 테이블 난이도 (판돈이 클수록 셈)
   if (s.game === 'omok') {
     // 오목: 두 사람만 두고 나머지는 관전, 칩·토너먼트 없음
     s.maxPlayers = 2; s.minPlayers = 2; s.mode = 'cash'; s.rebuyEnabled = false; s.ante = 'none';
@@ -486,6 +487,7 @@ class Room {
     } catch (e) { console.error('[bot]', e); }
     try { this.act(p.id, action || { type: 'fold' }); }
     catch { this.act(p.id, { type: h.legalActions(p.id).canCheck ? 'check' : 'fold' }); }
+    if (h.kind !== 'omok' && h.kind !== 'seotda' && (h.seatOf(p.id) || {}).lastAction === 'allin' && Math.random() < 0.6) this.botSay(p, 'allin', 500);
   }
 
   /** 빨리빨리: 지금 차례인 사람에게 재촉 (그 사람 자리 위에 말풍선 · 그 사람 폰은 진동). 한 사람이 8초에 한 번, 한 판에 같은 사람에게 3번까지 */
@@ -549,6 +551,28 @@ class Room {
       else if (d <= -bb * 15 && Math.random() < 0.4) kind = ['angry', 'cry'][crypto.randomInt(2)];
       if (kind) this.setTimer('emote:' + p.id, (1200 + crypto.randomInt(1500)) * this.pace, () => { try { this.emote(p.id, kind); } catch {} });
     }
+  }
+
+  /** 판이 끝나면 AI 한 명이 가끔 한마디 (홀덤만) */
+  botTalk(result) {
+    if (this.settings.game !== 'holdem' || result.redeal) return;
+    const t = botChat.afterHand(this.seated.filter((p) => p.isBot), result, this.settings.bb);
+    if (t) this.botSay(t.p, t.when, 1500 + crypto.randomInt(1500));
+  }
+
+  /** AI 한마디: 보는 사람이 있을 때만 · 테이블마다 띄엄띄엄 · 그새 자리를 떴으면 안 함 */
+  botSay(p, when, delay = 0) {
+    const now = this.now();
+    if (now - (this.botSaidAt || -1e9) < botChat.GAP || !this.players.some((x) => !x.isBot && x.connected)) return;
+    const text = botChat.pickLine(p.style || 0, when, (this.chat || []).filter((m) => m.bot).map((m) => m.text));
+    if (!text) return;
+    this.botSaidAt = now;
+    this.setTimer('botsay', delay * this.pace, () => {
+      if (this.get(p.id) !== p || p.leaving) return;
+      try { this.say(p.id, text); } catch { return; }
+      const old = this.chat.filter((m) => m.bot).slice(0, -botChat.KEEP);
+      if (old.length) this.chat = this.chat.filter((m) => !old.includes(m));
+    });
   }
 
   /** 참가 요청. 반환: { player, pending } */
@@ -1518,6 +1542,7 @@ class Room {
       this.pushFeed(`${this.hand.result.redeal}! 판돈 ${this.seotdaCarry.amount.toLocaleString()}을 걸고 다시 쳐요`);
     }
     this.botEmotes(this.hand.result);
+    this.botTalk(this.hand.result);
     for (const p of this.seated) {
       if (p.stack === 0 && p.pendingRebuy === 0) {
         this.pushFeed(this.canRebuy(p) ? `${p.name}님 칩 소진 · 리바인할 수 있어요` : `${p.name}님 칩 소진`);
@@ -2658,7 +2683,7 @@ viewFor(viewerId) {
     p.chatAt = now;
     this.chat = this.chat || [];
     this.chatSeq = (this.chatSeq || 0) + 1;
-    this.chat.push({ seq: this.chatSeq, id, name: p.name, text: t, at: now });
+    this.chat.push({ seq: this.chatSeq, id, name: p.name, text: t, at: now, ...(p.isBot ? { bot: true } : {}) });
     if (this.chat.length > 40) this.chat.splice(0, this.chat.length - 40);
     this.touch();
   }
