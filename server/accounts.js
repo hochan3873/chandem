@@ -479,6 +479,7 @@ function createAccounts({ databaseUrl = process.env.DATABASE_URL, file = null, s
     id: u.id, username: u.username, nickname: u.nickname, createdAt: u.createdAt, stats: withoutSunggu(u.stats),
     tier: tierOf(u.stats.omok.rating),
     ...(pendingOf(u) ? { pending: pendingOf(u) } : null), // 'wait' 승인 전 · 'off' 꺼 둠 → 친구 방에 못 들어감
+    ...(u.meta && u.meta.real ? null : { noName: true }), // 이름을 안 적은 예전 회원 → 적기 전엔 친구 방에 못 들어감 (12/30)
     isMaster: isMasterName(u.username), // 서버가 아이디로 판단 (화면이 보낸 값은 안 믿음)
   };
 

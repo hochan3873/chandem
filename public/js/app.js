@@ -924,12 +924,12 @@ function holdemInstallHelpHTML() {
 
 // ── 모달 ─────────────────────────────────────────────
 let modalOnClose = null; // 이 모달이 닫힐 때 한 번 (다른 모달로 바뀌면 부르지 않음)
-function openModal(title, html, onMount, { wide = false, onClose = null } = {}) {
+function openModal(title, html, onMount, { wide = false, onClose = null, lock = false } = {}) { // lock: 닫을 수 없는 창 (이름 적기)
   modalOnClose = onClose;
   $modal.innerHTML = `
-    <div class="modal-backdrop" data-close></div>
-    <div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-      <div class="modal-head"><h2>${esc(title)}</h2><button class="icon-btn" data-close aria-label="닫기">✕</button></div>
+    <div class="modal-backdrop" ${lock ? '' : 'data-close'}></div>
+    <div class="modal ${wide ? 'modal-wide' : ''}" ${lock ? 'data-lock' : ''} role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="modal-head"><h2>${esc(title)}</h2>${lock ? '' : '<button class="icon-btn" data-close aria-label="닫기">✕</button>'}</div>
       <div class="modal-body">${html}</div>
     </div>`;
   $modal.querySelectorAll('[data-close]').forEach((el) => el.addEventListener('click', closeModal));
@@ -2280,16 +2280,17 @@ function openQuickAccount() {
     };
   });
 }
-// 이름 없이 가입한 예전 회원: 첫 화면이 조용할 때 이름을 한 번 물어봄 (닫으면 다음에 열 때 다시 · 방 안에서는 안 물음)
+// 이름 없이 가입한 예전 회원: 이름을 적을 때까지 닫을 수 없는 창 (12/30 「이름 입력 안 한 사람 없게」) · 게임하던 방 안에서는 안 뜨고 나오면 뜸
 function askRealName() {
   if (!S.needName || S.nameAsk) return;
   S.nameAsk = true;
   let calm = 0;
   const tick = () => {
     if (!S.needName || !S.user) { S.nameAsk = false; return; }
-    const free = (S.view === 'home' || S.view === 'gamehome') && !document.hidden && !document.documentElement.classList.contains('splashing') && !document.querySelector('#modal-root .modal, .share-pick');
+    const free = ['home', 'gamehome', 'create', 'join'].includes(S.view) && !document.hidden && !document.documentElement.classList.contains('splashing') && !document.querySelector('#modal-root .modal, .share-pick');
     calm = free ? calm + 1 : 0;
-    if (calm >= 2) openRealName(); else setTimeout(tick, 700);
+    if (calm >= 2) { calm = 0; openRealName(); }
+    setTimeout(tick, 700); // 다른 창에 밀려나도 다시 뜨게 계속 봄
   };
   setTimeout(tick, 700);
 }
@@ -2300,7 +2301,9 @@ function openRealName() {
       <label class="field"><span>이름</span><input class="input" name="realName" minlength="2" maxlength="12" required placeholder="진짜 이름" autocomplete="name"><small class="muted small">같이 게임한 친구와 운영자만 볼 수 있어요</small></label>
       <button class="btn btn-gold btn-lg">저장</button>
       <p class="muted tiny">저장하면 바꿀 수 없으니 맞게 적었는지 봐 주세요.</p>
+      <button type="button" class="btn btn-ghost btn-sm" data-real-out>다른 아이디로 로그인</button>
     </form>`, (b) => {
+    b.querySelector('[data-real-out]').onclick = () => openLogin();
     const f = b.querySelector('#real-form');
     f.onsubmit = async (e) => {
       e.preventDefault();
@@ -2308,11 +2311,12 @@ function openRealName() {
       const r = await siteApi('/account/realname', { realName: new FormData(f).get('realName') }, S.auth);
       btn.disabled = false;
       if (!r.ok) { toast(r.message || '다시 해 주세요', 'error'); return; }
-      S.needName = false; S.nameAsk = false;
+      S.needName = false;
+      if (S.user) delete S.user.noName;
       closeModal();
       toast('고마워요! 이름을 저장했어요', 'ok');
     };
-  });
+  }, { lock: true });
 }
 function acctBtnHTML() {
   if (S.info && S.info.accounts === false) return '<span></span>';
@@ -7853,6 +7857,7 @@ function handleBack() {
   const stay = () => armGuard();
   if (S.launching) { stay(); return; } // 게임 들어가는 중
   if ($modal.querySelector('.modal')) {
+    if ($modal.querySelector('[data-lock]')) { toast('이름을 적으면 바로 시작할 수 있어요'); stay(); return; }
     if ($modal.querySelector('[data-exit-ask]')) {
       // 종료 확인 창이 뜬 뒤 2초 안에 또 뒤로 → 진짜 나가기. 늦으면 다시 안내
       if (Date.now() - (H.askAt || 0) < 2000) { reallyExit(); return; }

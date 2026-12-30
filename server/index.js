@@ -606,7 +606,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       const skill = (k) => { try { return pro.skillOf(k); } catch { return null; } };
       let org = new Map();
       try { org = await acct.store.origins(uids); } catch (e) { console.error('[friends] 처음 닉네임', e.message); }
-      const originBy = (uid, name) => originView(uid, name, org.get(uid) || {}, true);
+      const originBy = (uid, name) => originView(uid, name, org.get(uid) || {}, true, org.has(uid));
       const owner = isOwnerName(id.user.username);
       return { login: true, all, owner, ranking: friendBoard(cs, ts, nick, skill, originBy), count: cashHistory.count(id.user.id, all), recent: cashHistory.recent(id.user.id, 30, nick, all, owner) };
     }));
@@ -694,9 +694,9 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     return c ? String(c.name).replace(/ \(\d+\)$/, '') : null;
   };
   site.setFirstNick(oldestName);
-  const originView = (uid, nickname, meta, canReal) => {
+  const originView = (uid, nickname, meta, canReal, known = true) => {
     const first = meta.nick0 || oldestName(uid);
-    return { first: first && first !== nickname ? first : null, real: (canReal && meta.real) || null };
+    return { first: first && first !== nickname ? first : null, real: (canReal && meta.real) || null, noReal: !!(canReal && known && !meta.real) }; // noReal: 볼 수 있는 사람인데 아직 안 적음
   };
   const knows = (viewer, uid) => {
     if (!viewer) return false;
@@ -915,6 +915,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   // 친구 방(만들기 · 참가 · 관전)은 로그인한 사람만 (12/30 사장님). limits.guestRooms 는 시험용
   function memberOnly(user, payload) {
     if (user && user.pending) throw new RoomError(user.pending === 'off' ? '이 아이디는 친구 방에 들어갈 수 없게 되어 있어요. 원래 쓰던 아이디로 로그인해 주세요' : '운영자가 승인하면 친구 방에 들어갈 수 있어요');
+    if (user && user.noName && !LIM.guestRooms) throw new RoomError('이름을 먼저 적어 주세요. 첫 화면에서 이름 칸이 떠요');
     if (user || LIM.guestRooms) return;
     throw new RoomError(payload && payload.auth ? '로그인을 확인하지 못했어요. 다시 로그인해 주세요' : '친구들과 하는 방은 로그인해야 들어갈 수 있어요');
   }
