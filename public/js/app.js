@@ -1798,6 +1798,7 @@ function openChipLimit(c) {
   });
 }
 const WANT_MEMBERS = new URLSearchParams(location.search).has('members'); // 승인 알림으로 들어옴 (화면이 뜨면서 주소가 바뀌니 처음에 적어 둔다)
+const WANT_REPLAY = new URLSearchParams(location.search).get('replay'); // 친구가 보낸 다시보기 링크
 async function loadHoldemLobby() {
   loadRecRow('hl-won-home', 'hl-won');
   loadMyRooms('hl-myrooms', 'holdem');
@@ -1836,7 +1837,7 @@ async function loadHoldemLobby() {
   // 친구 승인 알림을 눌러 들어왔으면 바로 열기 (사장님만)
   if (!S.membersOpened && r.waiting !== undefined && WANT_MEMBERS) { S.membersOpened = true; openMembers(); }
   // 다시보기 링크로 들어왔으면 바로 열기
-  try { const rp = new URLSearchParams(location.search).get('replay'); if (rp && !S.replayOpened) { S.replayOpened = true; openReplay(rp); } } catch { /* 무시 */ }
+  if (WANT_REPLAY && !S.replayOpened) { S.replayOpened = true; openReplay(WANT_REPLAY); }
   document.querySelectorAll('#hl-refill, #hl-refill2').forEach((rf) => { rf.onclick = async () => { rf.disabled = true; const x = await hApi('/refill'); if (x.ok) { toast(`기본금으로 충전했어요 (+${fmt(x.me.added)})`, 'ok'); sound.play('collect'); } else toast(x.message, 'error'); loadHoldemLobby(); }; });
   const an = document.getElementById('hl-ana');
   if (an) an.onclick = () => openAnalysis(r.me);

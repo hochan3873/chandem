@@ -48,7 +48,7 @@ test('방: 띄엄띄엄 말하고 · AI 표시가 붙고 · 사람 대화를 밀
 test('하이롤러 AI(boss)도 남의 패와 남은 카드 순서를 보지 않는다', () => {
   const { Hand } = require('../server/engine/hand');
   let peeked = 0, turns = 0;
-  for (let k = 0; k < 12; k++) {
+  for (let k = 0; k < 12 || (turns <= 20 && k < 300); k++) { // 일찍 끝나는 판이 많으면 바닥 카드가 깔린 차례가 모일 때까지 더
     const ids = ['a', 'b', 'c', 'd'], stats = {};
     const h = new Hand({ players: ids.map((id) => ({ id, stack: 2000 })), dealerIndex: k % 4, sb: 10, bb: 20 });
     const guard = (o, key, on) => { let v = o[key]; Object.defineProperty(o, key, { configurable: true, get() { if (on()) peeked++; return v; }, set(x) { v = x; } }); };
@@ -62,5 +62,5 @@ test('하이롤러 AI(boss)도 남의 패와 남은 카드 순서를 보지 않�
       h.act(id, a);
     }
   }
-  assert.ok(turns > 5); assert.equal(peeked, 0);
+  assert.equal(peeked, 0); assert.ok(turns > 20);
 });
