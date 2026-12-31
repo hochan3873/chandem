@@ -3315,6 +3315,13 @@ body.winter:not(.xmas) .xmas-lights { display: block; position: absolute; left: 
 .st-char-emo > span { display: grid; justify-items: center; gap: 2px; }
 .st-char-emo .emo-img { width: 50px; height: 50px; }
 .st-char-emo small { font-size: .62rem; letter-spacing: -.03em; color: #f3dcb0; white-space: nowrap; }
+/* 표정이 4개인 캐릭터(재욱): 좁은 폰에서 옆 버튼과 겹치지 않게 2칸 2줄 */
+.shop-try:has(.st-char-emo > :nth-child(4)) { height: 184px; }
+.st-char:has(.st-char-emo > :nth-child(4)) { gap: 4px; }
+.st-char:has(.st-char-emo > :nth-child(4)) .st-char-av { width: 56px; height: 56px; }
+.st-char-emo:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
+.st-char-emo:has(> :nth-child(4)) .emo-img { width: 42px; height: 42px; }
+.st-char-emo:has(> :nth-child(4)) small { font-size: .58rem; }
 .emote-tray .emote-sp { background: linear-gradient(160deg, rgba(255, 211, 107, .3), rgba(255, 211, 107, .08)) !important; box-shadow: inset 0 0 0 1px rgba(255, 211, 107, .6); }
 
 /* 캐릭터 풀세트 (12/28): 맵 · 테이블 천 · 카드 뒷면 — 그림은 /img/holdem/set/<번호>-*.webp */

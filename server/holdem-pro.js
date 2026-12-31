@@ -124,6 +124,7 @@ const SHOP = [
   { id: 'char-otter', kind: 'char', name: '타짜 수달', price: 350000, av: 15 },
   { id: 'char-raccoon', kind: 'char', name: '도박중독 너구리', price: 400000, av: 11 },
   { id: 'char-gorilla', kind: 'char', name: '고릴라 회장', price: 500000, av: 12 },
+  { id: 'char-jaeuk', kind: 'char', name: '계란장수 재욱', price: 550000, av: 16 }, // 12/31 · 콜 · 레이즈 목소리까지 바뀜
   // 캐릭터 풀세트 (12/28) — 맵 · 테이블 · 카드 뒷면 · 일반 표정까지 그 동물로. 그 캐릭터가 있어야 살 수 있다
   //  값 기준: 출석 + 미션을 다 하면 하루 약 1만 2천 칩 → 캐릭터까지 합쳐 두 달 ~ 네 달 (연습 테이블에서 따면 더 빠름)
   { id: 'set-duck', kind: 'set', name: '오리 농장', price: 400000, av: 13, needs: 'char-duck' },

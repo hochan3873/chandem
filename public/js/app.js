@@ -36,7 +36,10 @@ const CHARS = {
   13: { id: 'char-duck', name: '멘붕 오리', emotes: [['c13a', '꽥!!!!', '꽥', 'e_c13a'], ['c13b', '멘탈 나감', '멘붕', 'e_c13b'], ['c13c', '나 삐졌어', '삐짐', 'e_c13c']] },
   14: { id: 'char-alpaca', name: '포커페이스 알파카', emotes: [['c14a', '퉤!', '퉤', 'e_c14a'], ['c14b', '어쩌라고', '어쩌라고', 'e_c14b'], ['c14c', '훗, 하수들', '도도', 'e_c14c']] },
   15: { id: 'char-otter', name: '타짜 수달', emotes: [['c15a', '쉿, 블러핑', '쉿', 'e_c15a'], ['c15b', '돈 냄새~', '돈 냄새', 'e_c15b'], ['c15c', '다 보인다~', '다 보여', 'e_c15c']] },
+  16: { id: 'char-jaeuk', name: '계란장수 재욱', voice: 'jaeuk', emotes: [['c16a', '올인 가자~!', '올인', 'e_c16a'], ['c16b', '또 잃었네 헤헤', '헤헤', 'e_c16b'], ['c16c', '계란 사세요~', '계란', 'e_c16c'], ['c16d', '짠베리~?', '짠베리', 'e_c16d']] },
 };
+// 전용 목소리가 있는 캐릭터로 앉은 사람이면 그 목소리 이름 (12/31) · 사진으로 앉았으면 없음
+const voiceOf = (id) => { const p = S.state && S.state.players.find((x) => x.id === id); return (p && !p.photo && CHARS[p.avatar] && CHARS[p.avatar].voice) || ''; };
 const isAvatar = (n) => (n >= 1 && n <= AVATAR_COUNT) || !!CHARS[n];
 const S = {
   view: 'boot',          // boot | home | create | join | pending | message | room
@@ -1442,7 +1445,7 @@ function openLife(kind, keep = false) {
     const tx = trialOf(it);
     const card = (x) => `<button class="shop-it ${it.owned.includes(x.id) ? 'owned' : ''} ${inUse(x) ? 'on' : ''} ${pv.pick === x.id ? 'trying' : ''} ${x.lux ? 'lux' : ''} ${x.season === 'xmas' ? 'xmas' : ''}" data-buy="${x.id}" type="button">
       <span class="shop-prev k-${x.kind}" data-v="${x.id}">${x.kind === 'set' ? `<img src="/img/holdem/set/${x.av}-bg-s.webp" alt="" loading="lazy"><img class="sp-emo" src="/img/emotes/s${x.av}/nice.webp" alt="" loading="lazy">` : x.kind === 'char' ? `<img src="/img/avatars/a${x.av}.webp?v=2" alt="" loading="lazy">` : x.kind === 'back' ? '<i class="card card-md card-back"><span class="card-back-mark">찬</span></i>' : '<i></i>'}</span>
-      ${inUse(x) ? '<em class="shop-on" aria-hidden="true"></em>' : ''}${x.lux ? '<em class="shop-lux">고급</em>' : ''}${x.season === 'xmas' ? '<em class="shop-xmas">🎄</em>' : ''}<b>${esc(x.name)}</b><small>${tx === x ? '체험 중' : inUse(x) ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
+      ${inUse(x) ? '<em class="shop-on" aria-hidden="true"></em>' : ''}${x.lux ? '<em class="shop-lux">고급</em>' : ''}${CHARS[x.av] && CHARS[x.av].voice && x.kind === 'char' ? '<em class="shop-lux">목소리</em>' : ''}${x.season === 'xmas' ? '<em class="shop-xmas">🎄</em>' : ''}<b>${esc(x.name)}</b><small>${tx === x ? '체험 중' : inUse(x) ? '사용 중' : it.free ? '무료 · 끼우기' : it.owned.includes(x.id) ? '가지고 있음 · 끼우기' : x.price ? `${fmt(x.price)}칩` : '기본'}</small></button>`;
     const back = '<i class="card card-sm card-back"><span class="card-back-mark">찬</span></i>';
     const stage = () => {
       const ch = pv.pick && it.shop.find((y) => y.id === pv.pick && y.kind === 'char');
@@ -1471,7 +1474,7 @@ function openLife(kind, keep = false) {
     // 운영자(찬) 계정: 전부 무료 (서버가 정함 — it.free)
     openModal('꾸미기 상점', `<div class="shop-try-wrap"><div class="shop-try" aria-hidden="true">${stage()}</div><div class="shop-try-bar">${bar()}</div></div>
       <p class="muted small">${it.free ? '운영자 계정이라 꾸미기 전부 무료예요 · 누르면 바로 끼워져요' : `누르면 위 테이블에 미리 끼워 봐요 · 내 칩 <b>${fmt(me.wallet)}</b>${it.trialLeft ? '<br>오늘 하나는 <b>1시간 무료</b>로 써 볼 수 있어요' : ''}`}</p>
-      ${it.shop.some((x) => x.kind === 'char') ? `<h3 class="sub-title">특별 캐릭터 <small class="muted">특수 표정 3개 포함</small></h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'char').map(card).join('')}</div>` : ''}
+      ${it.shop.some((x) => x.kind === 'char') ? `<h3 class="sub-title">특별 캐릭터 <small class="muted">특수 표정까지 · 재욱은 목소리도 바뀜</small></h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'char').map(card).join('')}</div>` : ''}
       ${it.shop.some((x) => x.kind === 'set') ? `<h3 class="sub-title">캐릭터 풀세트 <small class="muted">맵 · 테이블 · 카드 · 표정 14개까지</small></h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'set').map(card).join('')}</div>` : ''}
       ${((xs) => (xs.length ? `<h3 class="sub-title">${sound.isXmas() ? '🎄 크리스마스' : '크리스마스 (12월 25일까지 판매)'}</h3><div class="shop-grid">${xs.map(card).join('')}</div>` : ''))(it.shop.filter((x) => x.season === 'xmas' && (sound.isXmas() || it.owned.includes(x.id))))}
       <h3 class="sub-title">고급 카드 뒷면</h3><div class="shop-grid">${it.shop.filter((x) => x.kind === 'back' && x.lux).map(card).join('')}</div>
@@ -1511,6 +1514,7 @@ function openLife(kind, keep = false) {
         if (!item) return;
         if (item.kind === 'set') { pv.back = item.id; pv.felt = item.id; } else pv[item.kind] = item.id;
         pv.pick = item.id;
+        if (item.kind === 'char' && CHARS[item.av] && CHARS[item.av].voice) { sound.unlock(); sound.play('v_call', 1, CHARS[item.av].voice); } // 목소리 미리 듣기
         // 가지고 있거나 무료(운영자)면 예전처럼 바로 끼운다 · 안 산 것은 미리 보기만 (위 「사기」로 산다)
         if (it.owned.includes(item.id) || it.free || !item.price) { if (!inUse(item)) send(item); else redraw(); return; }
         redraw();
@@ -3782,6 +3786,7 @@ function processEvents(st, first) {
   const meId = st.me && st.me.id;
   const fresh = S.quiet ? [] : feed.filter((e) => e.seq > S.lastSeq); // 나갔다 온 동안의 일은 넘김
   S.lastSeq = Math.max(S.lastSeq, maxSeq);
+  for (const p of st.players) { const v = voiceOf(p.id); if (v) sound.preloadVoice(v); }
   let delay = 0;
   for (const e of fresh) {
     if (e.type === 'info') {
@@ -3800,7 +3805,7 @@ function processEvents(st, first) {
     if (e.type === 'street' || e.type === 'end') S.sdLastTo = 0;
     if (e.type === 'street' && gameOf(st) === 'holdem' && e.board) setTimeout(() => dealerBurn(e.board.length), delay);
     const sd = gameOf(st) === 'seotda';
-    setTimeout(() => { if (!sd || !['fold', 'check', 'call', 'bet', 'raise', 'allin'].includes(e.type)) sound.playForEvent(e, { isMe: e.id === meId, iWon }); else sound.play(e.type === 'fold' ? 'fold' : e.type === 'check' ? 'check' : e.type === 'allin' ? 'allin' : 'chips'); actionCallout(st, e); }, delay);
+    setTimeout(() => { if (!sd || !['fold', 'check', 'call', 'bet', 'raise', 'allin'].includes(e.type)) sound.playForEvent(e, { isMe: e.id === meId, iWon, by: voiceOf(iWon ? meId : e.id) }); else sound.play(e.type === 'fold' ? 'fold' : e.type === 'check' ? 'check' : e.type === 'allin' ? 'allin' : 'chips'); actionCallout(st, e); }, delay);
     delay += 160;
   }
   const turnId = st.hand && st.hand.toActId;
@@ -7421,7 +7426,7 @@ function announceHands(st, once) {
     S.annAt = at + 1000;
     setTimeout(() => {
       handTag(p.id, HAND_TIERS[tier], tier);
-      if (tier < 4) sound.play('v_h' + tier);
+      if (tier < 4) sound.play('v_h' + tier, 1, voiceOf(p.id));
     }, at - Date.now());
   }
   // 이긴 사람: 모두 공개됐으면 패를 비교해서 바로, 아니면(덮은 사람이 있으면) 결과가 왔을 때
@@ -7438,7 +7443,7 @@ function announceHands(st, once) {
   if (tier < 4) return;
   const at = Math.max(Date.now() + 250, S.annAt || 0);
   S.annAt = at + (tier < 8 ? HV_LITE_MS : HV_MS[Math.min(9, tier)]) - 400;
-  setTimeout(() => bigHandVideo(tier, { name: winners.map((p) => p.name).join(', ') }), at - Date.now());
+  setTimeout(() => bigHandVideo(tier, { name: winners.map((p) => p.name).join(', '), voice: voiceOf(winners[0].id) }), at - Date.now());
 }
 function cmpScore(a, b) {
   if (a.category !== b.category) return a.category - b.category;
@@ -7508,7 +7513,7 @@ function bigHandVideo(tier, p) {
   t.onerror = () => { t.replaceWith(Object.assign(document.createElement('div'), { className: 'fx-hv-title-txt', textContent: HAND_TIERS[tier] })); };
   // 영상은 페이지에 바로 붙여야 '스크린' 섞기가 테이블과 섞인다 (연출 층 안에 넣으면 검은 화면이 됨)
   let parts = [el];
-  if (lite) { fitFx(el); document.body.append(el); sound.play('v_h' + tier, 1.2); }
+  if (lite) { fitFx(el); document.body.append(el); sound.play('v_h' + tier, 1.2, p.voice); }
   else {
     const dim = Object.assign(document.createElement('div'), { className: 'fx-hv-dim' });
     const vw = blendVideo(`/img/holdem/fx/${key}.mp4?v=1`, 'fx-hv-vid', HV_RATE);
@@ -7516,7 +7521,7 @@ function bigHandVideo(tier, p) {
     document.body.append(dim, vw, el);
     parts = [dim, vw, el];
     sound.play('fx_' + key);
-    setTimeout(() => sound.play('v_h' + tier, 1.2), 500);
+    setTimeout(() => sound.play('v_h' + tier, 1.2, p.voice), 500);
   }
   if (sound.isUnlocked()) gws.vibrate(tier >= 7 ? [60, 40, 160] : [50]);
   let done = false;
