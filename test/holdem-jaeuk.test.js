@@ -44,3 +44,12 @@ test('재욱 풀세트: 맵 · 테이블 · 카드 뒷면 · 표정 14개 그림
   assert.equal(n('set-jaeuk'), n('set-otter'), '다른 세트와 똑같이 화면에 걸려 있다');
   assert.match(fs.readFileSync(path.join(PUB, 'js/app.js'), 'utf8'), /'set-jaeuk': 16/);
 });
+test('특수 표정 소리: 모든 캐릭터 것이 소리 목록과 파일에 다 있다 (목록에 없으면 소리가 안 남)', () => {
+  const fs = require('fs'); const path = require('path');
+  const dir = path.join(__dirname, '../public/sounds');
+  const list = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+  const app = fs.readFileSync(path.join(__dirname, '../public/js/app.js'), 'utf8');
+  const names = [...new Set(app.match(/'e_c\d+[a-z]'/g).map((x) => x.slice(1, -1)))];
+  assert.ok(names.length >= 19);
+  for (const n of names) { assert.ok(list[n], `${n} 소리 목록`); assert.ok(fs.existsSync(path.join(dir, list[n])), `${n} 파일`); }
+});
