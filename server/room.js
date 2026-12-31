@@ -51,11 +51,11 @@ const RESULT_DELAY = { fold: 4500, showdown: 8000 };   // (기본값) 결과를 
 // 쇼다운 연출(ms). 올인 승부는 패 공개 → 남은 카드를 한 장씩 → 리버는 뜸을 들여 '쪼기'
 const REVEAL = { first: 900, perHand: 1500, allinHands: 2000, flop: 2200, turn: 2800, squeeze: 3000, river: 2500, result: 1000 };
 const MAX_TIMEOUTS = 2;               // 연속 시간 초과 시 자리 비움 처리
-const AVATAR_COUNT = 10;              // public/img/avatars/a1~a10 (귀여운 동물) · a11~a15 는 상점에서 산 사람만
+const AVATAR_COUNT = 10;              // public/img/avatars/a1~a10 (귀여운 동물) · a11~a16 은 상점에서 산 사람만
 const BOT_THINK = [900, 2200];        // 봇이 생각하는 시간(ms) 범위
 const EMOTES = ['goodfold', 'nice', 'laugh', 'clap', 'think', 'sweat', 'angry', 'cry', 'mock', 'gg', 'happy', 'shock', 'sorry', 'sleepy', 'cool'];
 // 특별 캐릭터(상점 · 12/28)만 보낼 수 있는 특수 표정: 캐릭터 번호 → 표정 3개
-const CHAR_EMOTES = { 11: ['c11a', 'c11b', 'c11c'], 12: ['c12a', 'c12b', 'c12c'], 13: ['c13a', 'c13b', 'c13c'], 14: ['c14a', 'c14b', 'c14c'], 15: ['c15a', 'c15b', 'c15c'] };
+const CHAR_EMOTES = { 11: ['c11a', 'c11b', 'c11c'], 12: ['c12a', 'c12b', 'c12c'], 13: ['c13a', 'c13b', 'c13c'], 14: ['c14a', 'c14b', 'c14c'], 15: ['c15a', 'c15b', 'c15c'], 16: ['c16a', 'c16b', 'c16c', 'c16d'] };
 const HISTORY_MAX = 40;               // 핸드 기록 보관 판 수
 /** 'As' → 'A♠' (기록용 글) */
 const cardTxt = (c) => (c ? (c[0] === 'T' ? '10' : c[0]) + ({ s: '♠', h: '♥', d: '♦', c: '♣' }[c[1]] || '') : '');

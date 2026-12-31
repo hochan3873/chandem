@@ -80,7 +80,7 @@ test('사장님 아이디 둘 다 캐릭터 · 꾸미기를 칩 없이 전부 �
   const pro = createHoldemPro({});
   for (const username of ['gun8401', 'gun84011']) {
     const ident = { user: { id: 'O-' + username, nickname: '찬', username } };
-    assert.deepEqual(pro.charsOf(ident).sort((a, b) => a - b), [11, 12, 13, 14, 15]);
+    assert.deepEqual(pro.charsOf(ident).sort((a, b) => a - b), [11, 12, 13, 14, 15, 16]);
     const me = pro.me(ident);
     assert.equal(me.items.owned.length, me.items.shop.length);
     const before = me.wallet;
@@ -223,7 +223,7 @@ test('특별 캐릭터: 칩으로 사야 쓸 수 있고 크리스마스 꾸미�
   pro.me(me); const p = pro.profileOf('u:C1');
   assert.deepEqual(pro.charsOf(me), []);
   assert.deepEqual(pro.charsOf({ user: { id: 'nobody' } }), []);
-  assert.deepEqual(pro.charsOf({ user: { id: 'M1', isMaster: true } }).sort(), [11, 12, 13, 14, 15]);
+  assert.deepEqual(pro.charsOf({ user: { id: 'M1', isMaster: true } }).sort(), [11, 12, 13, 14, 15, 16]);
   p.wallet = 1000;
   assert.throws(() => pro.buy(me, 'char-raccoon'), /칩이 모자라요/);
   p.wallet = 1_000_000;

@@ -696,18 +696,20 @@ export const held = () => performance.now() < holdUntil;
 const TURN_SND = new Set(['turn', 'myturn']);
 const hushed = (name) => (held() && !TURN_SND.has(name)) || (document.hidden && ((!TURN_SND.has(name) && name !== 'tick') || !ctx || ctx.state !== 'running'));
 document.addEventListener('visibilitychange', () => { if (document.hidden) { try { speechSynthesis.cancel(); } catch { /* 없음 */ } } });
-export async function play(name, gain = 1) {
+// by: 전용 목소리가 있는 캐릭터가 한 말이면 그 목소리 팩 이름 (예: 'jaeuk') — 듣는 사람 설정과 상관없이 그 목소리로 난다
+export async function play(name, gain = 1, by = '') {
   if (!unlocked || prefs.muted || !ctx || hushed(name)) return;
   const now = performance.now(), key = CARD_SND.has(name) ? 'card' : name;
   if (now - (lastAt[key] || -1e9) < (key === 'card' ? 250 : 90)) return;
   lastAt[key] = now;
   if (hush() && DRAMA.has(name)) return;
   // 표정 소리(e_)는 사람이 일부러 누른 것이라 친구 방에서도 난다 (12/28) · 콜 · 다이 음성(v_)만 친구 방에서 기본 꺼짐
-  if (name.startsWith('v_') && !voiceOK()) return;
+  //  전용 목소리 캐릭터가 한 말은 친구 방에서도 난다 (12/31) · 설정에서 음성을 끄면 안 남
+  if (name.startsWith('v_') && !(by ? prefs.voice : voiceOK())) return;
   if (name.startsWith('e_') && !prefs.voice) return;
   if (COMBO[name]) { COMBO[name](gain); return; }
   if (SFX[name] && await playSfx(name, gain)) return;
-  if (name.startsWith('v_') && await playPack(name, gain)) return;
+  if (name.startsWith('v_') && await playPack(name, gain, by)) return;
   if (!manifest) await loadManifest();
   const buf = await loadBuffer(name);
   if (buf) { playBuffer(buf, gain); return; }
@@ -716,7 +718,8 @@ export async function play(name, gain = 1) {
 }
 
 // 고른 목소리로 콜·다이 등을 말한다 (기본이면 false → 원래 파일)
-async function playPack(name, gain) {
+async function playPack(name, gain, by) {
+  if (by) { const b = await packBuffer(by, name); if (b) { playSample(b, gain, 1); return true; } }
   const pk = curPack();
   if (pk.id === 'basic') return false;
   if (!pk.files) return false;
@@ -734,6 +737,8 @@ function packBuffer(id, name) {
   if (!(f in packBufs)) packBufs[f] = fetch('/sounds/' + f).then((r) => (r.ok ? r.arrayBuffer() : null)).then((a) => (a ? ctx.decodeAudioData(a) : null)).catch(() => null);
   return packBufs[f];
 }
+/** 전용 목소리 캐릭터가 테이블에 앉으면 미리 받아 둔다 */
+export function preloadVoice(id) { if (ctx && prefs.voice) VOICE_NAMES.forEach((n) => packBuffer(id, n)); }
 function preloadPack() { const pk = curPack(); if (ctx && pk.files) VOICE_NAMES.forEach((n) => packBuffer(pk.id, n)); }
 // 루돌프: 말끝에 작은 썰매 방울 '찰랑'
 function sleighBell(at = 0) {
@@ -741,17 +746,17 @@ function sleighBell(at = 0) {
 }
 
 /** 게임 기록 한 줄 → 소리 */
-export function playForEvent(e, { isMe = false, iWon = false } = {}) {
+export function playForEvent(e, { isMe = false, iWon = false, by = '' } = {}) {
   switch (e.type) {
     case 'blind': play('chip'); break;
-    case 'fold': play('fold'); play('v_fold'); break;
-    case 'check': play('knock'); play('v_check'); break;
-    case 'call': play('chips'); play('v_call'); break;
-    case 'bet': play('chips'); play('v_bet'); break;
-    case 'raise': play('chips'); play('v_raise'); break;
-    case 'allin': play('allinPush'); break; // 홀덤: 외치는 음성·요란한 소리 없이
+    case 'fold': play('fold'); play('v_fold', 1, by); break;
+    case 'check': play('knock'); play('v_check', 1, by); break;
+    case 'call': play('chips'); play('v_call', 1, by); break;
+    case 'bet': play('chips'); play('v_bet', 1, by); break;
+    case 'raise': play('chips'); play('v_raise', 1, by); break;
+    case 'allin': play('allinPush'); if (by) play('v_allin', 1, by); break; // 홀덤: 외치는 음성·요란한 소리 없이 (전용 목소리 캐릭터만 외침)
     case 'street': play(e.board && e.board.length > 3 ? 'flip1' : 'flip'); break; // 플랍은 착착착, 턴·리버는 한 장
-    case 'end': if (iWon) play('v_win'); break; // 칩·팡파르는 승리 연출(celebrate)에서
+    case 'end': if (iWon) play('v_win', 1, by); break; // 칩·팡파르는 승리 연출(celebrate)에서
     default: break;
   }
   return isMe;
