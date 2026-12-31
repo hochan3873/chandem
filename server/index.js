@@ -211,18 +211,48 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   }
   const periodic = (dataFile || pool) ? setInterval(() => { if (dirty) saveNow(); }, 10 * 1000) : null;
   if (periodic && periodic.unref) periodic.unref();
+  /**
+   * 되살리지 않는 방에 앉아 있던 사람의 칩을 지갑으로 (12/31 「게임머니가 하루마다 초기화된대」).
+   * 앉은 채로 앱을 닫으면 무료 서버가 잠들고, 10분 넘게 지나 깨어나면 방을 버리는데 그때 테이블 위 칩까지 사라졌다.
+   * 도중이던 판은 없던 일로 (판 시작 전 칩 · 이미 접은 사람은 남은 칩).
+   */
+  function refundTables(list) {
+    const due = [];
+    for (const o of list || []) {
+      if (!o || !o.wallet || o.wallet.done) continue;
+      for (const p of o.players || []) {
+        if (!p || p.isBot) continue;
+        const w = o.wallet.online ? p.wal : (p.id === o.wallet.pid ? o.wallet : null);
+        if (!w || !w.key || w.done) continue;
+        const s = o.hand && !o.hand.finished && Array.isArray(o.hand.seats) ? o.hand.seats.find((x) => x.id === p.id) : null;
+        const chips = s ? Number(s.folded ? s.stack : s.startStack) : Number(p.stack);
+        due.push({ key: w.key, sid: w.sid, chips: (chips || 0) + (Number(p.pendingRebuy) || 0) + (Number(p.backChips) || 0) });
+      }
+    }
+    if (!due.length) return;
+    const pay = async () => {
+      await pro.ready;
+      if (!pro.loadOk()) { const t = setTimeout(pay, 10e3); if (t.unref) t.unref(); return; } // 지갑을 아직 못 읽었으면 읽힌 뒤에
+      let n = 0;
+      for (const d of due) if (pro.cashOut(d.key, d.chips, d.sid)) n++;
+      console.log(`[rooms] 정리된 테이블에 있던 칩을 ${n}명 지갑으로 돌려줌`);
+      await pro.flush();
+      await saveNow(); // 옛 방 저장본을 지워 다음에 켜질 때 또 보지 않게
+    };
+    pay().catch((e) => console.error('[rooms] 칩 돌려주기 저장 실패:', e.message));
+  }
   function restoreFrom(data) {
     const list = Array.isArray(data) ? data : (data && data.rooms) || [];
     const savedAt = Array.isArray(data) ? Date.now() : Number(data && data.savedAt) || 0;
-    if (!Array.isArray(data) && Date.now() - savedAt > SNAP_MAX_AGE_MS) { console.log('[rooms] 스냅숏이 10분보다 오래돼서 건너뜀'); return; }
+    if (!Array.isArray(data) && Date.now() - savedAt > SNAP_MAX_AGE_MS) { console.log('[rooms] 스냅숏이 10분보다 오래돼서 건너뜀'); refundTables(list); return; }
     for (const obj of list) {
       try {
-        if (Date.now() - obj.touchedAt > ROOM_TTL_MS) continue;
+        if (Date.now() - obj.touchedAt > ROOM_TTL_MS) { refundTables([obj]); continue; }
         if (rooms.has(obj.code)) continue;
         const r = Room.restore(obj);
         wire(r);
         rooms.set(r.code, r);
-      } catch (e) { console.error('[rooms] 방 복구 실패:', obj && obj.code, e.message); }
+      } catch (e) { console.error('[rooms] 방 복구 실패:', obj && obj.code, e.message); refundTables([obj]); }
     }
     console.log(`저장된 방 ${rooms.size}개를 복구했어요`);
   }
@@ -390,7 +420,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       for (const x of p ? [p] : room.players.filter((q) => !q.isBot)) {
         if (!x.wal || x.wal.done) continue;
         x.wal.done = true;
-        pro.cashOut(x.wal.key, (x.stack || 0) + (x.pendingRebuy || 0) + (x.backChips || 0));
+        pro.cashOut(x.wal.key, (x.stack || 0) + (x.pendingRebuy || 0) + (x.backChips || 0), x.wal.sid);
       }
       return;
     }
@@ -398,7 +428,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     const me = p || room.players.find((x) => x.id === w.pid);
     if (!me) return;
     w.done = true;
-    pro.cashOut(w.key, (me.stack || 0) + (me.pendingRebuy || 0) + (me.backChips || 0));
+    pro.cashOut(w.key, (me.stack || 0) + (me.pendingRebuy || 0) + (me.backChips || 0), w.sid);
   }
 
   function broadcast(room) {
@@ -915,7 +945,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
   // 친구 방(만들기 · 참가 · 관전)은 로그인한 사람만 (12/30 사장님). limits.guestRooms 는 시험용
   function memberOnly(user, payload) {
     if (user && user.pending) throw new RoomError(user.pending === 'off' ? '이 아이디는 친구 방에 들어갈 수 없게 되어 있어요. 원래 쓰던 아이디로 로그인해 주세요' : '운영자가 승인하면 친구 방에 들어갈 수 있어요');
-    if (user && user.noName && !LIM.guestRooms) throw new RoomError('이름을 먼저 적어 주세요. 첫 화면에서 이름 칸이 떠요');
+    if (user && user.noName && !LIM.guestRooms) throw new RoomError('이름을 먼저 적어 주세요. 이름 칸이 안 보이면 새로고침해 주세요');
     if (user || LIM.guestRooms) return;
     throw new RoomError(payload && payload.auth ? '로그인을 확인하지 못했어요. 다시 로그인해 주세요' : '친구들과 하는 방은 로그인해야 들어갈 수 있어요');
   }
@@ -989,7 +1019,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
           player = room.join(who).player;
           if (player.role !== 'player') throw new RoomError(room.seatWhy || '빈자리가 없어요. 다시 눌러 주세요');
           player.stack = bought.amount; player.totalBuyIn = bought.amount;
-          player.wal = { key: bought.key, done: false };
+          player.wal = { key: bought.key, sid: bought.sid, done: false };
         } else {
           const settings = sanitizeSettings({ game: 'holdem', mode: 'cash', sb: def.sb, bb: def.bb, startChips: bought.amount, rebuyEnabled: true, rebuyAmount: def.buy[0], rebuyMax: 99, maxPlayers: def.seats, aiLevel: def.style || 'hard', turnSeconds: 25, approval: false, password: '' });
           let code; do { code = makeCode(); } while (rooms.has(code));
@@ -999,7 +1029,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
           wire(room);
           rooms.set(code, room);
           player = room.join(who).player;
-          player.wal = { key: bought.key, done: false };
+          player.wal = { key: bought.key, sid: bought.sid, done: false };
           for (let i = 0, n = room.onlineBotTarget(); i < n; i++) room.addBot(player.id);
           room.start(player.id);
           room.settings.startChips = def.buy[0] * 2; // 리바인 기준(절반 미만) · AI 칩 크기 기준 — 먼저 온 사람 바이인과 상관없이 같게
@@ -1009,7 +1039,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         }
         enter();
       } catch (e) {
-        if (bought && !(player && player.wal && player.wal.done)) { if (player && player.wal) player.wal.done = true; pro.cashOut(bought.key, bought.amount); }
+        if (bought && !(player && player.wal && player.wal.done)) { if (player && player.wal) player.wal.done = true; pro.cashOut(bought.key, bought.amount, bought.sid); }
         if (made && room) { room.clearAllTimers(); rooms.delete(room.code); } else if (bought && room && player) { player.wal = null; room.leave(player.id); }
         fail(ack, e);
       }
@@ -1166,14 +1196,14 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
         for (let i = 0; i < n; i++) room.addBot(player.id);
         room.start(player.id);
         if (bought) {
-          room.wallet = { key: bought.key, pid: player.id, table: bought.table.id, tableName: bought.table.name };
+          room.wallet = { key: bought.key, sid: bought.sid, pid: player.id, table: bought.table.id, tableName: bought.table.name };
           for (const b of room.seated) if (b.isBot) { b.stack = botStack(settings); b.totalBuyIn = b.stack; }
           if (room.hand && room.hand.seats) for (const s of room.hand.seats) { const b = room.get(s.id); if (b && b.isBot) { const diff = b.stack - (s.stack + s.contributed); s.stack += diff; s.startStack += diff; } }
           room.syncStacks && room.syncStacks();
         }
         broadcast(room);
         reply(ack, { ok: true, code, playerId: player.id, token: player.token });
-      } catch (e) { if (bought) pro.cashOut(bought.key, bought.amount); fail(ack, e); }
+      } catch (e) { if (bought) pro.cashOut(bought.key, bought.amount, bought.sid); fail(ack, e); }
     });
     socket.on('host:kick', handler((d) => { const { room, pid } = ctx(); room.kick(pid, d.id); }));
     socket.on('host:transfer', handler((d) => { const { room, pid } = ctx(); room.transferHost(pid, d.id); }));

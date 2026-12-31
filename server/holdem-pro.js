@@ -557,8 +557,11 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     const take = Math.min(amt, r.p.wallet);
     r.p.wallet -= take;
     r.p.updated = now();
+    // 테이블에 들고 나간 칩 표시: 일어날 때 지움 → 서버가 꺼졌다 켜져도 한 번만 돌려준다 (12/31)
+    const sid = require('crypto').randomBytes(6).toString('hex');
+    r.p.out = Object.fromEntries([...Object.entries(r.p.out || {}).sort((a, b) => a[1] - b[1]).slice(-19), [sid, now()]]);
     save();
-    return { key: r.key, table: t, amount: take };
+    return { key: r.key, table: t, amount: take, sid };
   }
   /** 리바이(연습 테이블): 지갑에서 */
   function rebuy(key, amount) {
@@ -569,12 +572,16 @@ function createHoldemPro({ kv = null, now = Date.now, loadRetryMs = 30000 } = {}
     return p.wallet;
   }
   /** 테이블에서 일어나기: 남은 칩을 지갑으로 */
-  function cashOut(key, chips) {
-    const p = data.profiles[key];
-    if (!p || !(chips > 0)) return;
+  function cashOut(key, chips, sid) {
+    let p = data.profiles[key];
+    if (!p) return 0;
+    if (sid) { if (!p.out || !p.out[sid]) return 0; delete p.out[sid]; save(); } // 이미 돌려준 자리
+    if (!(chips > 0)) return 0;
+    if (p.mergedInto && data.profiles[p.mergedInto]) p = data.profiles[p.mergedInto]; // 손님으로 앉아 있다가 로그인한 사람: 계정 지갑으로
     p.wallet += Math.floor(chips);
     p.updated = now();
     save();
+    return Math.floor(chips);
   }
   /** 연습 테이블 한 판 기록 */
   function recordHand(key, hand, id, meta = {}) {

@@ -1020,7 +1020,7 @@ async function api(path, body) {
 async function loadMe() {
   if (!S.auth) { S.user = null; return; }
   const r = await api('/me');
-  if (r.ok) { S.user = r.user; S.needName = !!r.needName; applyLook(); askRealName(); return; }
+  if (r.ok) { S.user = r.user; S.needName = !!r.needName; applyLook(); return; }
   if (!r.message) return;
   S.user = null; S.auth = null; LS.del('chandem:auth');
   // 이 기기 계정(자동으로 만든 계정)이면 저장된 아이디·비밀번호로 다시 로그인
@@ -1067,7 +1067,7 @@ function logout() {
 function setAuth(r, { quiet = false } = {}) {
   // 손님으로 있다가 로그인하면 손님 때 그림을 따로 둔다 (로그아웃하면 되돌림 · 계정 그림이 손님 카드에 남지 않게)
   if (!quiet && !S.user && !LS.get('chandem:auth', null)) LS.set('chandem:guestLook', { av: LS.get('chandem:avatar', 0), photo: LS.get('chandem:photo', '') || '' });
-  S.auth = r.token; S.user = r.user; S.needName = !!r.needName; askRealName();
+  S.auth = r.token; S.user = r.user; S.needName = !!r.needName;
   LS.set('chandem:auth', r.token);
   applyLook();
   mergeGuest(r.token); // 손님 이름 칸(chandem:name)은 손님일 때 이름만 (계정 닉네임은 S.user 에서)
@@ -1218,7 +1218,7 @@ function hlMeHTML(me) {
       <span class="chip-icon"></span><b>${fmt(me.wallet)}</b><small>내 칩</small>
       <button class="btn btn-sm ${me.canRefill ? 'btn-gold' : 'btn-outline'}" id="hl-refill" ${me.canRefill ? '' : 'disabled'}>충전 ${me.refillsLeft}/3</button>
     </div>
-    <p class="hl-note" data-only="ai">칩이 기본금 ${fmt(me.base)} 아래로 떨어지면 하루 3번 기본금으로 충전돼요 · 매일 0시에 다시 3번${me.key === 'guest' && !S.user ? (me.moved ? ' · <a href="#" id="hl-login">이 기기 손님 칩 · 기록은 계정으로 옮겨졌어요 · 로그인하면 보여요</a>' : ' · <a href="#" id="hl-login">로그인하면 이 기록이 계정으로 옮겨져요</a>') : ''}</p>`;
+    <p class="hl-note" data-only="ai">칩은 날이 바뀌어도 그대로 쌓여요 · 기본금 ${fmt(me.base)}보다 적을 때만 하루 3번까지 충전할 수 있어요${me.key === 'guest' && !S.user ? (me.moved ? ' · <a href="#" id="hl-login">이 기기 손님 칩 · 기록은 계정으로 옮겨졌어요 · 로그인하면 보여요</a>' : ' · <a href="#" id="hl-login">로그인하면 이 기록이 계정으로 옮겨져요</a>') : ''}</p>`;
 }
 /** 온라인 테이블에 앉을 수 있나 (초대받은 사람만 · 서버가 정함) — 아니면 같은 테이블을 AI 상대로 */
 const canOnline = (t) => !!(t && t.online && S.hl && S.hl.mayOnline);
@@ -2280,43 +2280,22 @@ function openQuickAccount() {
     };
   });
 }
-// 이름 없이 가입한 예전 회원: 이름을 적을 때까지 닫을 수 없는 창 (12/30 「이름 입력 안 한 사람 없게」) · 게임하던 방 안에서는 안 뜨고 나오면 뜸
-function askRealName() {
-  if (!S.needName || S.nameAsk) return;
-  S.nameAsk = true;
-  let calm = 0;
-  const tick = () => {
-    if (!S.needName || !S.user) { S.nameAsk = false; return; }
-    const free = ['home', 'gamehome', 'create', 'join'].includes(S.view) && !document.hidden && !document.documentElement.classList.contains('splashing') && !document.querySelector('#modal-root .modal, .share-pick');
-    calm = free ? calm + 1 : 0;
-    if (calm >= 2) { calm = 0; openRealName(); }
-    setTimeout(tick, 700); // 다른 창에 밀려나도 다시 뜨게 계속 봄
-  };
-  setTimeout(tick, 700);
+// 이름 없이 가입한 예전 회원: 친구 방을 만들거나 들어갈 때 이름을 꼭 적는다 (12/31 — 첫 화면을 막던 창은 없앰)
+function realFieldHTML() {
+  return S.user && S.needName ? `<label class="field" style="word-break:keep-all"><span>이름 <small class="req">필수 · 처음 한 번만</small></span><input class="input" name="realName" minlength="2" maxlength="12" required placeholder="진짜 이름" autocomplete="name"><small class="muted small">같이 게임한 친구와 운영자만 볼 수 있어요. 저장하면 바꿀 수 없어요</small></label>` : '';
 }
-function openRealName() {
-  openModal('이름을 적어 주세요', `
-    <form class="form" id="real-form" style="word-break:keep-all">
-      <p class="small">닉네임을 바꿔도 친구들이 누군지 알 수 있게, <b>이름을 한 번만</b> 적어 주세요.</p>
-      <label class="field"><span>이름</span><input class="input" name="realName" minlength="2" maxlength="12" required placeholder="진짜 이름" autocomplete="name"><small class="muted small">같이 게임한 친구와 운영자만 볼 수 있어요</small></label>
-      <button class="btn btn-gold btn-lg">저장</button>
-      <p class="muted tiny">저장하면 바꿀 수 없으니 맞게 적었는지 봐 주세요.</p>
-      <button type="button" class="btn btn-ghost btn-sm" data-real-out>다른 아이디로 로그인</button>
-    </form>`, (b) => {
-    b.querySelector('[data-real-out]').onclick = () => openLogin();
-    const f = b.querySelector('#real-form');
-    f.onsubmit = async (e) => {
-      e.preventDefault();
-      const btn = f.querySelector('button'); btn.disabled = true;
-      const r = await siteApi('/account/realname', { realName: new FormData(f).get('realName') }, S.auth);
-      btn.disabled = false;
-      if (!r.ok) { toast(r.message || '다시 해 주세요', 'error'); return; }
-      S.needName = false;
-      if (S.user) delete S.user.noName;
-      closeModal();
-      toast('고마워요! 이름을 저장했어요', 'ok');
-    };
-  }, { lock: true });
+/** 이름 칸이 있으면 먼저 저장 · 저장됐거나 적을 필요가 없으면 true */
+async function saveRealName(form) {
+  const el = form.querySelector('[name=realName]');
+  if (!el || !S.needName) return true;
+  const btn = form.querySelector('[type=submit]'); if (btn) btn.disabled = true;
+  const r = await siteApi('/account/realname', { realName: el.value }, S.auth);
+  if (btn) btn.disabled = false;
+  if (!r.ok) { toast(r.message || '다시 해 주세요', 'error'); el.focus(); return false; }
+  S.needName = false;
+  if (S.user) delete S.user.noName;
+  el.closest('.field').remove();
+  return true;
 }
 function acctBtnHTML() {
   if (S.info && S.info.accounts === false) return '<span></span>';
@@ -4617,6 +4596,7 @@ function renderCreate() {
     <header class="page-head"><button class="icon-btn" id="back" aria-label="뒤로">←</button><h1>${S.game ? GAME_INFO[S.game].name + ' ' : ''}방 만들기</h1></header>
     <form id="create-form" class="panel form">
       ${saved ? `<p class="last-set"><span>📌 지난번 설정으로 채웠어요${sum ? ` · <b>${esc(sum)}</b>` : ''}</span><button type="button" class="btn btn-sm btn-ghost" data-reset-set>처음 설정으로</button></p>` : ''}
+      ${realFieldHTML()}
       ${settingsFormHTML(base, { forCreate: true })}
       <button class="btn btn-gold btn-lg" type="submit">방 만들고 초대하기</button>
     </form>
@@ -4643,6 +4623,7 @@ function renderCreate() {
     const bad = validateSettings(settings);
     if (bad) { openMoreSet(form); toast(bad, 'error'); return; }
     if (!S.user) LS.set('chandem:name', name);
+    if (!(await saveRealName(form))) return;
     const res = await emit('room:create', { guest: guestCred(), name, settings, avatar: readAvatar(form), photo: readPhoto(form), auth: S.auth });
     if (!res.ok) return;
     { // 다음에 방 만들 때 이 설정으로 채우기 (비밀번호는 안 남김)
@@ -4812,6 +4793,7 @@ function renderJoin() {
       </ul>
       ${needLogin() ? loginGateHTML('바로 참가할 수 있어요') : `<form id="join-form">
         ${nickFieldHTML()}
+        ${realFieldHTML()}
         ${d.game !== 'omok' && d.seats && d.tableSeats <= 10 ? `<div class="field"><span>자리 고르기 <small>빈자리를 누르면 그 자리로 들어가요 (안 고르면 알아서 앉혀 드려요)</small></span>${joinSeatMapHTML(d)}</div>` : ''}
         ${d.hasPassword ? `<label class="field"><span>비밀번호</span><input class="input" name="password" maxlength="20" ${S.user && S.user.isMaster ? 'placeholder="마스터는 비워 두고 관전 가능"' : 'required'} autocomplete="off"></label>` : ''}
         ${S.user && S.user.isMaster && d.hasPassword ? '<p class="muted small">마스터는 비밀번호 없이 <b>관전</b>으로 바로 들어갈 수 있어요 · 자리에 앉으려면 비밀번호를 넣어 주세요</p>' : ''}
@@ -4846,6 +4828,7 @@ function renderJoin() {
     // 마스터가 비밀번호 없이 들어오는 건 관전만 (관전을 끄면 보통 사람처럼 비밀번호 · 승인 방이면 방장 승인을 거쳐 앉아요)
     if (d.hasPassword && !fd.get('password') && !spectate) { toast('자리에 앉으려면 비밀번호를 넣어 주세요 · 비밀번호 없이는 관전만 할 수 있어요', 'error'); if (form.password) form.password.focus(); return; }
     if (!S.user) LS.set('chandem:name', name);
+    if (!(await saveRealName(form))) return;
     const res = await emit('room:join', { guest: guestCred(), seat: S.joinSeat === undefined ? undefined : S.joinSeat, code: d.code, name, password: fd.get('password') || '', spectator: spectate, avatar: readAvatar(form), photo: readPhoto(form), auth: S.auth });
     if (!res.ok) return;
     S.code = res.code;
