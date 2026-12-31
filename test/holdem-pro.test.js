@@ -268,7 +268,7 @@ test('캐릭터 풀세트: 맵 · 테이블 · 카드 · 표정 그림이 모두
   const css = fs.readFileSync(path.join(pub, 'css/style.css'), 'utf8');
   const app = fs.readFileSync(path.join(pub, 'js/app.js'), 'utf8');
   const sets = SHOP.filter((x) => x.kind === 'set');
-  assert.equal(sets.length, 5);
+  assert.equal(sets.length, 6);
   for (const it of sets) {
     assert.equal(SHOP.find((x) => x.id === it.needs).av, it.av, it.id);
     assert.ok(app.includes(`'${it.id}': ${it.av}`), `${it.id} 앱 번호`);

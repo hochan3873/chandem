@@ -708,8 +708,9 @@ export async function play(name, gain = 1, by = '') {
   if (name.startsWith('v_') && !(by ? prefs.voice : voiceOK())) return;
   if (name.startsWith('e_') && !prefs.voice) return;
   if (COMBO[name]) { COMBO[name](gain); return; }
+  if (by && await playPack(name, gain, by)) return;
   if (SFX[name] && await playSfx(name, gain)) return;
-  if (name.startsWith('v_') && await playPack(name, gain, by)) return;
+  if (name.startsWith('v_') && await playPack(name, gain, '')) return;
   if (!manifest) await loadManifest();
   const buf = await loadBuffer(name);
   if (buf) { playBuffer(buf, gain); return; }
@@ -738,7 +739,8 @@ function packBuffer(id, name) {
   return packBufs[f];
 }
 /** 전용 목소리 캐릭터가 테이블에 앉으면 미리 받아 둔다 */
-export function preloadVoice(id) { if (ctx && prefs.voice) VOICE_NAMES.forEach((n) => packBuffer(id, n)); }
+const EMOTE_VOICES = ['goodfold', 'nice', 'laugh', 'clap', 'think', 'sweat', 'angry', 'cry', 'mock', 'gg', 'shock', 'sorry', 'sleepy', 'cool'].map((k) => 'e_' + k);
+export function preloadVoice(id) { if (ctx && prefs.voice) [...VOICE_NAMES, ...EMOTE_VOICES].forEach((n) => packBuffer(id, n)); }
 function preloadPack() { const pk = curPack(); if (ctx && pk.files) VOICE_NAMES.forEach((n) => packBuffer(pk.id, n)); }
 // 루돌프: 말끝에 작은 썰매 방울 '찰랑'
 function sleighBell(at = 0) {

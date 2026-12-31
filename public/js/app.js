@@ -3391,7 +3391,7 @@ const CHAR_EMOTE_LIST = Object.values(CHARS).flatMap((c) => c.emotes);
 // 내 캐릭터가 특별 캐릭터면 특수 표정 3개가 맨 앞에 (사진으로 앉았으면 없음)
 const myEmotes = () => { const st = S.state; const me = st && st.me && st.players.find((p) => p.id === st.me.id); const c = me && !me.photo && CHARS[me.avatar]; return c ? [...c.emotes, ...EMOTES] : EMOTES; };
 const EMOTE_ALIAS = { happy: 'nice' }; // 예전 이름
-const SET_AV = { 'set-raccoon': 11, 'set-gorilla': 12, 'set-duck': 13, 'set-alpaca': 14, 'set-otter': 15 }; // 풀세트 → 캐릭터 번호
+const SET_AV = { 'set-raccoon': 11, 'set-gorilla': 12, 'set-duck': 13, 'set-alpaca': 14, 'set-otter': 15, 'set-jaeuk': 16 }; // 풀세트 → 캐릭터 번호
 // 표정 창에 그 동물 그림을 쓸지: 서버가 알려 준 값 그대로 (보낸 표정과 늘 같게)
 const mySet = () => { const st = S.state; const me = st && st.me && st.players.find((p) => p.id === st.me.id); return (me && me.emo) || 0; };
 /** 표정 창: 캐릭터 · 사진 · 세트가 바뀌면 다시 그린다 */
@@ -3471,7 +3471,9 @@ socket.on('emote', (e) => {
   fxLayer().appendChild(el);
   setTimeout(() => el.remove(), 2400);
   sound.play('pop');
-  if (def[3]) setTimeout(() => sound.play(def[3]), 120);
+  // 전용 목소리 캐릭터(재욱)가 보낸 일반 표정은 그 캐릭터 목소리로 (특수 표정은 원래 전용 소리)
+  const own = EMOTES.includes(def) ? voiceOf(e.id) : '';
+  if (def[3]) setTimeout(() => sound.play(own ? 'e_' + kind : def[3], 1, own), 120);
 });
 
 // 보이스톡(친구들과 계속 말하기): 홀덤 테이블 아래 도구 줄의 「보이스톡」 버튼

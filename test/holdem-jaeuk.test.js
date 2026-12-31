@@ -7,6 +7,7 @@ const path = require('node:path');
 const { SHOP } = require('../server/holdem-pro');
 const { Room, sanitizeSettings } = require('../server/room');
 const PUB = path.join(__dirname, '..', 'public');
+const EMO = ['goodfold', 'nice', 'laugh', 'clap', 'think', 'sweat', 'angry', 'cry', 'mock', 'gg', 'shock', 'sorry', 'sleepy', 'cool'];
 const has = (f) => fs.existsSync(path.join(PUB, f)) && fs.statSync(path.join(PUB, f)).size > 1000;
 
 test('재욱: 다른 특별 캐릭터보다 비싸고, 얼굴 · 표정 그림 · 표정 소리가 다 있다', () => {
@@ -31,4 +32,15 @@ test('재욱: 특수 표정은 재욱으로 앉은 사람만 보낼 수 있다',
   for (const p of [a, b]) { T += 60_000; try { room.emote(p.id, 'c16d'); } catch { /* 막히면 정상 */ } }
   assert.deepEqual(got, [[a.id, 'c16d']]);
   room.clearAllTimers();
+});
+
+test('재욱 풀세트: 맵 · 테이블 · 카드 뒷면 · 표정 14개 그림과 목소리가 다 있고, 재욱이 있어야 산다', () => {
+  const set = SHOP.find((x) => x.id === 'set-jaeuk');
+  assert.deepEqual([set.kind, set.av, set.needs], ['set', 16, 'char-jaeuk']);
+  for (const k of ['back', 'bg', 'bg-s', 'map', 'map-l']) assert.ok(has(`img/holdem/set/16-${k}.webp`), k);
+  for (const k of EMO) { assert.ok(has(`img/emotes/s16/${k}.webp`), k); assert.ok(has(`sounds/voice/jaeuk/e_${k}.mp3`), k); }
+  const css = fs.readFileSync(path.join(PUB, 'css/style.css'), 'utf8');
+  const n = (id) => css.split(id).length;
+  assert.equal(n('set-jaeuk'), n('set-otter'), '다른 세트와 똑같이 화면에 걸려 있다');
+  assert.match(fs.readFileSync(path.join(PUB, 'js/app.js'), 'utf8'), /'set-jaeuk': 16/);
 });
