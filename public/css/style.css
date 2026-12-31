@@ -3325,8 +3325,8 @@ body.winter:not(.xmas) .xmas-lights { display: block; position: absolute; left: 
 .emote-tray .emote-sp { background: linear-gradient(160deg, rgba(255, 211, 107, .3), rgba(255, 211, 107, .08)) !important; box-shadow: inset 0 0 0 1px rgba(255, 211, 107, .6); }
 
 /* 캐릭터 풀세트 (12/28): 맵 · 테이블 천 · 카드 뒷면 — 그림은 /img/holdem/set/<번호>-*.webp */
-body[data-back="set-raccoon"] .card-back, .shop-prev[data-v="set-raccoon"] .card-back, body[data-back="set-gorilla"] .card-back, .shop-prev[data-v="set-gorilla"] .card-back, body[data-back="set-duck"] .card-back, .shop-prev[data-v="set-duck"] .card-back, body[data-back="set-alpaca"] .card-back, .shop-prev[data-v="set-alpaca"] .card-back, body[data-back="set-otter"] .card-back, .shop-prev[data-v="set-otter"] .card-back { background-position: center; background-size: 100% 100%; background-repeat: no-repeat; background-color: #111; box-shadow: 0 2px 6px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 220, 150, .4); }
-body[data-back="set-raccoon"] .card-back .card-back-mark, .shop-prev[data-v="set-raccoon"] .card-back .card-back-mark, body[data-back="set-gorilla"] .card-back .card-back-mark, .shop-prev[data-v="set-gorilla"] .card-back .card-back-mark, body[data-back="set-duck"] .card-back .card-back-mark, .shop-prev[data-v="set-duck"] .card-back .card-back-mark, body[data-back="set-alpaca"] .card-back .card-back-mark, .shop-prev[data-v="set-alpaca"] .card-back .card-back-mark, body[data-back="set-otter"] .card-back .card-back-mark, .shop-prev[data-v="set-otter"] .card-back .card-back-mark { display: none; }
+body[data-back="set-raccoon"] .card-back, .shop-prev[data-v="set-raccoon"] .card-back, body[data-back="set-gorilla"] .card-back, .shop-prev[data-v="set-gorilla"] .card-back, body[data-back="set-duck"] .card-back, .shop-prev[data-v="set-duck"] .card-back, body[data-back="set-alpaca"] .card-back, .shop-prev[data-v="set-alpaca"] .card-back, body[data-back="set-otter"] .card-back, .shop-prev[data-v="set-otter"] .card-back, body[data-back="set-jaeuk"] .card-back, .shop-prev[data-v="set-jaeuk"] .card-back { background-position: center; background-size: 100% 100%; background-repeat: no-repeat; background-color: #111; box-shadow: 0 2px 6px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 220, 150, .4); }
+body[data-back="set-raccoon"] .card-back .card-back-mark, .shop-prev[data-v="set-raccoon"] .card-back .card-back-mark, body[data-back="set-gorilla"] .card-back .card-back-mark, .shop-prev[data-v="set-gorilla"] .card-back .card-back-mark, body[data-back="set-duck"] .card-back .card-back-mark, .shop-prev[data-v="set-duck"] .card-back .card-back-mark, body[data-back="set-alpaca"] .card-back .card-back-mark, .shop-prev[data-v="set-alpaca"] .card-back .card-back-mark, body[data-back="set-otter"] .card-back .card-back-mark, .shop-prev[data-v="set-otter"] .card-back .card-back-mark, body[data-back="set-jaeuk"] .card-back .card-back-mark, .shop-prev[data-v="set-jaeuk"] .card-back .card-back-mark { display: none; }
 body[data-back="set-raccoon"] .card-back, .shop-prev[data-v="set-raccoon"] .card-back { background-image: url('/img/holdem/set/11-back.webp'); }
 body.in-room[data-theme="holdem"][data-set="set-raccoon"] { background-image: url('/img/holdem/set/11-bg.webp'); }
 body[data-back="set-gorilla"] .card-back, .shop-prev[data-v="set-gorilla"] .card-back { background-image: url('/img/holdem/set/12-back.webp'); }
@@ -3336,8 +3336,10 @@ body.in-room[data-theme="holdem"][data-set="set-duck"] { background-image: url('
 body[data-back="set-alpaca"] .card-back, .shop-prev[data-v="set-alpaca"] .card-back { background-image: url('/img/holdem/set/14-back.webp'); }
 body.in-room[data-theme="holdem"][data-set="set-alpaca"] { background-image: url('/img/holdem/set/14-bg.webp'); }
 body[data-back="set-otter"] .card-back, .shop-prev[data-v="set-otter"] .card-back { background-image: url('/img/holdem/set/15-back.webp'); }
+body[data-back="set-jaeuk"] .card-back, .shop-prev[data-v="set-jaeuk"] .card-back { background-image: url('/img/holdem/set/16-back.webp'); }
 body.in-room[data-theme="holdem"][data-set="set-otter"] { background-image: url('/img/holdem/set/15-bg.webp'); }
-body.in-room[data-theme="holdem"][data-set="set-raccoon"]::before, body.in-room[data-theme="holdem"][data-set="set-gorilla"]::before, body.in-room[data-theme="holdem"][data-set="set-duck"]::before, body.in-room[data-theme="holdem"][data-set="set-alpaca"]::before, body.in-room[data-theme="holdem"][data-set="set-otter"]::before { background: rgba(8, 4, 2, .12); }
+body.in-room[data-theme="holdem"][data-set="set-jaeuk"] { background-image: url('/img/holdem/set/16-bg.webp'); }
+body.in-room[data-theme="holdem"][data-set="set-raccoon"]::before, body.in-room[data-theme="holdem"][data-set="set-gorilla"]::before, body.in-room[data-theme="holdem"][data-set="set-duck"]::before, body.in-room[data-theme="holdem"][data-set="set-alpaca"]::before, body.in-room[data-theme="holdem"][data-set="set-otter"]::before, body.in-room[data-theme="holdem"][data-set="set-jaeuk"]::before { background: rgba(8, 4, 2, .12); }
 .shop-prev.k-set { position: relative; display: block; width: 100%; aspect-ratio: 1; border-radius: 12px; overflow: hidden; }
 .shop-prev.k-set img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .shop-prev.k-set .sp-emo { position: absolute; left: 14%; bottom: 0; width: 72%; height: 72%; object-fit: contain; }
@@ -3360,7 +3362,9 @@ body[data-felt="set-duck"] .game[data-orient="land"] .felt::before, .shop-prev[d
 body[data-felt="set-alpaca"] .felt::before { background-image: url("/img/holdem/set/14-map.webp"); }
 body[data-felt="set-alpaca"] .game[data-orient="land"] .felt::before, .shop-prev[data-v="set-alpaca"].st-over i { background-image: url("/img/holdem/set/14-map-l.webp"); }
 body[data-felt="set-otter"] .felt::before { background-image: url("/img/holdem/set/15-map.webp"); }
+body[data-felt="set-jaeuk"] .felt::before { background-image: url("/img/holdem/set/16-map.webp"); }
 body[data-felt="set-otter"] .game[data-orient="land"] .felt::before, .shop-prev[data-v="set-otter"].st-over i { background-image: url("/img/holdem/set/15-map-l.webp"); }
+body[data-felt="set-jaeuk"] .game[data-orient="land"] .felt::before, .shop-prev[data-v="set-jaeuk"].st-over i { background-image: url("/img/holdem/set/16-map-l.webp"); }
 
 /* ═══ 겨울 색 (12~2월 · 사장님 12/29 '색감을 바꾸자, 대신 눈에 안 띄면 안 된다') ═══
    바탕 · 테이블 · 창은 밤하늘 남색과 얼음색으로, 글자는 더 밝게. 누르는 금색 버튼 · 칩 · 카드는 그대로 둬서 잘 보이게.
@@ -3429,13 +3433,14 @@ html[data-app="holdem"].sp-winter .sp-art::before { content: ''; position: absol
 .seat[data-back="back-crystal"] .card-back { background-image: url('/img/holdem/cos/back-8.webp'); }
 .seat[data-back="back-xmas"] .card-back { background: url('/img/holdem/cos/back-xmas.webp?v=2') center / 100% 100% no-repeat, #123a26; box-shadow: 0 2px 6px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 220, 150, .45); }
 .seat[data-back="back-xmas"] .card-back .card-back-mark { display: none; }
-.seat[data-back="set-raccoon"] .card-back, .seat[data-back="set-gorilla"] .card-back, .seat[data-back="set-duck"] .card-back, .seat[data-back="set-alpaca"] .card-back, .seat[data-back="set-otter"] .card-back { background-position: center; background-size: 100% 100%; background-repeat: no-repeat; background-color: #111; box-shadow: 0 2px 6px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 220, 150, .4); }
-.seat[data-back="set-raccoon"] .card-back .card-back-mark, .seat[data-back="set-gorilla"] .card-back .card-back-mark, .seat[data-back="set-duck"] .card-back .card-back-mark, .seat[data-back="set-alpaca"] .card-back .card-back-mark, .seat[data-back="set-otter"] .card-back .card-back-mark { display: none; }
+.seat[data-back="set-raccoon"] .card-back, .seat[data-back="set-gorilla"] .card-back, .seat[data-back="set-duck"] .card-back, .seat[data-back="set-alpaca"] .card-back, .seat[data-back="set-otter"] .card-back, .seat[data-back="set-jaeuk"] .card-back { background-position: center; background-size: 100% 100%; background-repeat: no-repeat; background-color: #111; box-shadow: 0 2px 6px rgba(0, 0, 0, .5), inset 0 0 0 1px rgba(255, 220, 150, .4); }
+.seat[data-back="set-raccoon"] .card-back .card-back-mark, .seat[data-back="set-gorilla"] .card-back .card-back-mark, .seat[data-back="set-duck"] .card-back .card-back-mark, .seat[data-back="set-alpaca"] .card-back .card-back-mark, .seat[data-back="set-otter"] .card-back .card-back-mark, .seat[data-back="set-jaeuk"] .card-back .card-back-mark { display: none; }
 .seat[data-back="set-raccoon"] .card-back { background-image: url('/img/holdem/set/11-back.webp'); }
 .seat[data-back="set-gorilla"] .card-back { background-image: url('/img/holdem/set/12-back.webp'); }
 .seat[data-back="set-duck"] .card-back { background-image: url('/img/holdem/set/13-back.webp'); }
 .seat[data-back="set-alpaca"] .card-back { background-image: url('/img/holdem/set/14-back.webp'); }
 .seat[data-back="set-otter"] .card-back { background-image: url('/img/holdem/set/15-back.webp'); }
+.seat[data-back="set-jaeuk"] .card-back { background-image: url('/img/holdem/set/16-back.webp'); }
 /* 풀세트를 낀 자리: 세트 색 테두리 */
 body.in-room[data-theme="holdem"] .seat[data-set="set-raccoon"] .seat-av .avatar { box-shadow: 0 0 0 2px #b3202c, 0 0 0 5px #ffcf4a, 0 4px 12px 5px rgba(0, 0, 0, .5); }
 body.in-room[data-theme="holdem"] .seat[data-set="set-raccoon"] .seat-name { box-shadow: inset 0 0 0 1px #ffcf4a; }
@@ -3446,7 +3451,9 @@ body.in-room[data-theme="holdem"] .seat[data-set="set-duck"] .seat-name { box-sh
 body.in-room[data-theme="holdem"] .seat[data-set="set-alpaca"] .seat-av .avatar { box-shadow: 0 0 0 2px #f4f0ff, 0 0 0 5px #9fe0ff, 0 4px 12px 5px rgba(0, 0, 0, .5); }
 body.in-room[data-theme="holdem"] .seat[data-set="set-alpaca"] .seat-name { box-shadow: inset 0 0 0 1px #9fe0ff; }
 body.in-room[data-theme="holdem"] .seat[data-set="set-otter"] .seat-av .avatar { box-shadow: 0 0 0 2px #0f5a7a, 0 0 0 5px #3fd0c4, 0 4px 12px 5px rgba(0, 0, 0, .5); }
+body.in-room[data-theme="holdem"] .seat[data-set="set-jaeuk"] .seat-av .avatar { box-shadow: 0 0 0 2px #5e1220, 0 0 0 5px #f2c14e, 0 4px 12px 5px rgba(0, 0, 0, .5); }
 body.in-room[data-theme="holdem"] .seat[data-set="set-otter"] .seat-name { box-shadow: inset 0 0 0 1px #3fd0c4; }
+body.in-room[data-theme="holdem"] .seat[data-set="set-jaeuk"] .seat-name { box-shadow: inset 0 0 0 1px #f2c14e; }
 /* 내 캐릭터의 작은 가방 = 누르면 꾸미기 */
 .look-dot { position: absolute; left: -5px; bottom: -3px; width: 20px; height: 20px; border-radius: 50%; background: #2a1a08; box-shadow: 0 0 0 1.5px #e8c46a; display: grid; place-items: center; z-index: 3; pointer-events: none; }
 .look-dot .ic3 { width: 14px; height: 14px; }

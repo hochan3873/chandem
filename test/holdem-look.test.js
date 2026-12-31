@@ -90,6 +90,6 @@ test('게임 중에 캐릭터를 바꾸면 표정도 그 캐릭터 것 · 화면
 });
 test('운영자 계정은 어느 캐릭터든 그 동물 표정', () => {
   const pro = createHoldemPro({ kv: null, now: () => 1e12 });
-  assert.deepEqual(pro.looksOf({ user: { id: 'm1', username: 'm1', isMaster: true } }).emoSets.sort(), [11, 12, 13, 14, 15]);
+  assert.deepEqual(pro.looksOf({ user: { id: 'm1', username: 'm1', isMaster: true } }).emoSets.sort(), [11, 12, 13, 14, 15, 16]);
   assert.deepEqual(pro.looksOf({ user: { id: 'n1', username: 'n1' } }).emoSets, []);
 });

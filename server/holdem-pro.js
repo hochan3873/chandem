@@ -131,6 +131,7 @@ const SHOP = [
   { id: 'set-alpaca', kind: 'set', name: '알파카 목장', price: 400000, av: 14, needs: 'char-alpaca' },
   { id: 'set-otter', kind: 'set', name: '수달 도박선', price: 500000, av: 15, needs: 'char-otter' },
   { id: 'set-raccoon', kind: 'set', name: '너구리 뒷골목', price: 600000, av: 11, needs: 'char-raccoon' },
+  { id: 'set-jaeuk', kind: 'set', name: '재욱네 계란가게', price: 700000, av: 16, needs: 'char-jaeuk' }, // 12/31
   { id: 'set-gorilla', kind: 'set', name: '고릴라 회장실', price: 800000, av: 12, needs: 'char-gorilla' },
 ];
 /** 크리스마스 꾸미기는 12월 1~25일(한국 시간)에만 판다 (이미 산 것은 계속 씀) */
