@@ -735,7 +735,8 @@ const VOICE_NAMES = ['v_call', 'v_fold', 'v_check', 'v_bet', 'v_raise', 'v_allin
 const packBufs = {};
 function packBuffer(id, name) {
   const f = `voice/${id}/${name}.mp3`;
-  if (!(f in packBufs)) packBufs[f] = fetch('/sounds/' + f).then((r) => (r.ok ? r.arrayBuffer() : null)).then((a) => (a ? ctx.decodeAudioData(a) : null)).catch(() => null);
+  if (!(f in packBufs)) packBufs[f] = fetch('/sounds/' + f).then((r) => (r.ok ? r.arrayBuffer() : null)).then((a) => (a ? ctx.decodeAudioData(a) : null)).catch(() => null)
+    .then((b) => { if (!b) delete packBufs[f]; return b; }); // 못 받았으면 다음에 다시 받는다 (12/31)
   return packBufs[f];
 }
 /** 전용 목소리 캐릭터가 테이블에 앉으면 미리 받아 둔다 */
