@@ -3669,7 +3669,7 @@ function syncChatHand() {
   box.dataset.sig = sig;
   box.hidden = false;
   box.innerHTML = `<div class="csh-mine ${mp.status === 'folded' ? 'folded' : ''}"><span class="csh-lbl">내 패</span>${mp.cards.map((c) => cardHTML(c, { size: 'sm' })).join('')}${hn ? `<i>${esc(hn)}</i>` : mp.status === 'folded' ? '<i>폴드</i>' : ''}</div>
-    ${h.board && h.board.length ? `<div class="csh-board">${h.board.map((c) => cardHTML(c, { size: 'xs' })).join('')}</div>` : ''}
+    ${h.board && h.board.length ? `<div class="csh-board">${h.board.map((c) => cardHTML(c, { size: 'xs' })).join('')}</div>${h.dbl ? `<div class="csh-board">${(h.board2 || []).map((c) => cardHTML(c, { size: 'xs' })).join('')}</div>` : ''}` : ''}
     ${myTurn ? '<button type="button" class="btn btn-sm btn-gold csh-turn" id="csh-turn">내 차례! 닫고 하기</button>' : ''}`;
   const t = box.querySelector('#csh-turn');
   if (t) t.onclick = closeChat;
@@ -4070,7 +4070,7 @@ function roomItemHTML(r) {
   return `<div class="lr-item">
     <span class="lr-icon">${P.hubIcon(HUB_GAME_ICON[r.game] || 'spade')}</span>
     <div class="lr-main"><b>${esc(r.hostName || '방장')}님의 ${info.name}${sub}</b>${r.hasPassword ? P.hubIcon('lock', 'hic-xs') : ''}
-      <small>${status} · ${r.players}/${r.maxPlayers}명${r.spectators ? ` · 관전 ${r.spectators}` : ''}${r.bots ? ` · ${r.game === 'holdem' ? '상주' : '봇'} ${r.bots}` : ''}${r.bounty27 ? ' · <b class="lr-b27">27 바운티</b>' : ''}</small></div>
+      <small>${status} · ${r.players}/${r.maxPlayers}명${r.spectators ? ` · 관전 ${r.spectators}` : ''}${r.bots ? ` · ${r.game === 'holdem' ? '상주' : '봇'} ${r.bots}` : ''}${r.dbl ? ` · <b class="lr-b27">더블 보드 ${esc(DBL_NAMES[r.dbl] || '')}</b>` : ''}${r.bounty27 ? ' · <b class="lr-b27">27 바운티</b>' : ''}</small></div>
     <div class="lr-btns">
       <button class="btn btn-sm btn-outline" data-watch="${esc(r.code)}">관전</button>
       ${canJoin ? `<button class="btn btn-sm btn-gold" data-enter="${esc(r.code)}">${r.phase === 'playing' ? '참가 신청' : '참가'}</button>` : ''}
@@ -4275,6 +4275,10 @@ function renderHome() {
 }
 
 const GAME_NAMES = { holdem: '♠ 찬덤 홀덤', seotda: '섯다', omok: '오목' };
+// 더블 보드 (2027-01-02 사장님 「3가지 방식으로 친구들끼리」): 내 카드 3장 · 바닥 두 줄 · 위 · 아래 승자가 팟을 반씩
+const DBL_NAMES = { pine: '파인애플', crazy: '크레이지 파인애플', super: '슈퍼 홀덤' };
+const shortHand = (n) => n.replace(/\s*\(.*\)$/, ''); // 두 줄을 한 번에 보여 줄 땐 괄호 설명은 뺌
+const DBL_HOW = { pine: '첫 베팅 전에 한 장 버리기', crazy: '플랍 베팅 뒤에 한 장 버리기', super: '안 버리고 세 장 끝까지' };
 const gameOf = (st) => (st && st.room && st.room.settings && st.room.settings.game) || 'holdem';
 function gamePickHTML(cur, name = 'game') {
   return `<div class="seg game-pick">${Object.entries(GAME_NAMES).map(([k, t]) => `<label class="seg-opt"><input type="radio" name="${name}" value="${k}" ${cur === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
@@ -4287,6 +4291,14 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
     <p class="muted small" data-game-note></p></fieldset>
   ${nickFieldHTML('내 닉네임')}
   ${avatarPickerHTML()}` : ''}
+  <fieldset class="fieldset dbl-set cash-only">
+    <legend>홀덤 방식</legend>
+    <div class="seg dbl-pick">
+      <label class="seg-opt"><input type="radio" name="dbl" value="" ${!DBL_NAMES[s.dbl] ? 'checked' : ''}><span>보통 홀덤<small>두 장 · 바닥 한 줄</small></span></label>
+      ${Object.keys(DBL_NAMES).map((k) => `<label class="seg-opt"><input type="radio" name="dbl" value="${k}" ${s.dbl === k ? 'checked' : ''}><span>${DBL_NAMES[k]}<small>${DBL_HOW[k]}</small></span></label>`).join('')}
+    </div>
+    <p class="muted small dbl-note">카드 세 장에 바닥이 두 줄이에요. 위쪽 승자와 아래쪽 승자가 팟을 반씩 가져가고, 둘 다 이기면 전부 가져가요. 친구끼리만 해요 (AI 없음).</p>
+  </fieldset>
   <fieldset class="fieldset seotda-only">
     <legend>섯다 방식</legend>
     <div class="seg">
@@ -4383,7 +4395,7 @@ function bindMoreSet(form) {
     const parts = [g === 'seotda' ? `판돈 ${fmt(Number(v('bb')) || 0)}` : `블라인드 ${fmt(Number(v('sb')) || 0)}/${fmt(Number(v('bb')) || 0)}${tour && String(v('blindLevels')).trim() ? ' (표 직접)' : ''}`, `${v('minPlayers')}~${v('maxPlayers')}명`, `턴 ${v('turnSeconds')}초`];
     if (tour) parts.push(`테이블 ${v('tableSize')}명`);
     if (g === 'holdem' && v('ante') === true) parts.push('BB 앤티');
-    if (g === 'holdem' && !tour && v('bounty27') === true) parts.push('27 바운티');
+    if (g === 'holdem' && !tour && !v('dbl') && v('bounty27') === true) parts.push('27 바운티');
     el.textContent = '· ' + parts.join(' · ');
   };
   form.addEventListener('input', upd); form.addEventListener('change', upd);
@@ -4458,7 +4470,8 @@ function readSettings(form) {
   if ((fd.get('game') || form.dataset.game) === 'seotda') fd.set('sb', fd.get('bb'));
   const cash = fd.get('mode') !== 'tournament';
   return {
-    bounty27: cash && (fd.get('game') || form.dataset.game || 'holdem') === 'holdem' && fd.get('bounty27') === 'on', // 홀덤 일반 게임만
+    dbl: cash && (fd.get('game') || form.dataset.game || 'holdem') === 'holdem' ? fd.get('dbl') || '' : '', // 더블 보드
+    bounty27: cash && (fd.get('game') || form.dataset.game || 'holdem') === 'holdem' && fd.get('bounty27') === 'on' && !fd.get('dbl'), // 홀덤 일반 게임만
     startChips: num('startChips'), turnSeconds: num('turnSeconds'), sb: num('sb'), bb: num('bb'),
     minPlayers: num('minPlayers'), maxPlayers: num('maxPlayers'),
     rebuyEnabled: fd.get('rebuyEnabled') === 'on', rebuyAmount: num('rebuyAmount'), rebuyFlex: fd.get('rebuyFlex') === 'on', rebuyLo: num('rebuyLo') || undefined, rebuyHi: num('rebuyHi') || undefined, rebuyMax: fd.get('mode') === 'tournament' && fd.get('rebuyMaxT') ? num('rebuyMaxT') : num('rebuyMax'),
@@ -4493,7 +4506,7 @@ const DEFAULTS = { startChips: 1000, sb: 10, bb: 20, minPlayers: 2, maxPlayers: 
 function setSummaryText(s) {
   if (s.game === 'omok') return '';
   const mode = s.mode === 'tournament' ? '토너먼트' : '일반';
-  return `${mode} · 시작 칩 ${fmt(Number(s.startChips) || 1000)}${s.bounty27 && mode === '일반' && (s.game || 'holdem') === 'holdem' ? ' · 27 바운티' : ''}`;
+  return `${DBL_NAMES[s.dbl] && mode === '일반' && (s.game || 'holdem') === 'holdem' ? `더블 보드 ${DBL_NAMES[s.dbl]}` : mode} · 시작 칩 ${fmt(Number(s.startChips) || 1000)}${s.bounty27 && mode === '일반' && (s.game || 'holdem') === 'holdem' ? ' · 27 바운티' : ''}`;
 }
 /** 친구 방은 로그인한 사람만 (12/30) — 손님에게는 닉네임 칸 대신 로그인 버튼 */
 const needLogin = () => (!S.user && !S.auth) || !!(S.user && S.user.pending);
@@ -4793,6 +4806,7 @@ function renderJoin() {
       <ul class="facts">
         <li><span>방장</span><b>${esc(d.hostName || '-')}</b></li>
         <li><span>참가 인원</span><b>${d.players} / ${d.maxPlayers}명</b></li>
+        ${d.settings.dbl ? `<li><span>방식</span><b>더블 보드 · ${esc(DBL_NAMES[d.settings.dbl] || '')}<br><small class="muted">${esc(DBL_HOW[d.settings.dbl] || '')}</small></b></li>` : ''}
         <li><span>시작 칩</span><b>${fmt(d.settings.startChips)}</b></li>
         <li><span>블라인드</span><b>${fmt(d.settings.sb)} / ${fmt(d.settings.bb)}</b></li>
         ${d.settings.bounty27 ? `<li><span>27 바운티</span><b>2·7로 이기면 모두에게서 5BB(${fmt(d.settings.bb * 5)})씩 받아요</b></li>` : ''}
@@ -4892,6 +4906,7 @@ function settingsSummaryHTML(s) {
   const tour = s.mode === 'tournament';
   const sm = Number(s.sessionMinutes) || 0;
   return `<ul class="facts">
+    ${s.dbl ? `<li><span>방식</span><b>더블 보드 · ${esc(DBL_NAMES[s.dbl] || '')}<br><small class="muted">${esc(DBL_HOW[s.dbl] || '')}</small></b></li>` : ''}
     <li><span>시작 칩</span><b>${fmt(s.startChips)}</b></li>
     <li><span>블라인드</span><b>${fmt(s.sb)} / ${fmt(s.bb)}</b></li>
     ${s.bounty27 ? `<li><span>27 바운티</span><b>2·7로 이기면 모두에게서 5BB(${fmt(s.bb * 5)})씩 받아요</b></li>` : ''}
@@ -4987,7 +5002,7 @@ function renderLobby() {
       <div class="plist">
         ${players.map((p) => playerRowHTML(p, st, isHost)).join('') || '<p class="muted">아직 참가자가 없어요</p>'}
       </div>
-      ${isHost && players.length < s.maxPlayers ? '<button class="btn btn-sm btn-outline add-bot" id="add-bot">봇 추가</button>' : ''}
+      ${isHost && !s.dbl && players.length < s.maxPlayers ? '<button class="btn btn-sm btn-outline add-bot" id="add-bot">봇 추가</button>' : ''}
       ${specs.length ? `<h3 class="sub-title">관전자 ${specs.length}명</h3><div class="plist">${specs.map((p) => playerRowHTML(p, st, isHost)).join('')}</div>` : ''}
     </section>
     ${gameOf(st) !== 'omok' && s.maxPlayers <= 10 ? `<section class="panel"><h2 class="sec-title">자리 고르기</h2>${seatMapHTML(st)}<p class="muted small center">${me && me.role === 'player' ? '빈자리를 누르면 그 자리로 옮겨요' : '빈자리를 누르면 그 자리에 앉아요'} · 딜러 버튼은 번호 순서(시계 방향)로 돌아요</p></section>` : ''}
@@ -5233,7 +5248,7 @@ function openSettingsModal() {
     const form = body.querySelector('#set-form');
     if (live) {
       form.dataset.live = '1';
-      ['mode', 'sb', 'bb', 'minPlayers', 'cards', 'sdOpen', 'levelMinutes', 'tableSize', 'reentryLevels', 'rebuyMaxT', 'blindLevels'].forEach((n) => form.querySelectorAll(`[name="${n}"]`).forEach((i) => { i.disabled = true; const w = i.closest('.seg') || i.closest('.field') || i.closest('label'); if (w) w.classList.add('locked'); }));
+      ['mode', 'sb', 'bb', 'minPlayers', 'cards', 'sdOpen', 'dbl', 'levelMinutes', 'tableSize', 'reentryLevels', 'rebuyMaxT', 'blindLevels'].forEach((n) => form.querySelectorAll(`[name="${n}"]`).forEach((i) => { i.disabled = true; const w = i.closest('.seg') || i.closest('.field') || i.closest('label'); if (w) w.classList.add('locked'); }));
     }
     form.dataset.game = s.game || 'holdem'; // 게임에 맞는 칸만 (섯다: 기본 판돈)
     bindSd3(form);
@@ -5609,7 +5624,7 @@ function renderTop(st) {
   if (holdem) {
     const tn = st.room.tournament;
     const mid = tn && tn.running ? `<b>레벨 ${tn.level} · ${fmt(tn.sb)}/${fmt(tn.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}</b><small>${tn.paused ? '❚❚ 멈춤' : `다음 <i data-level-at="${tn.nextAt}">-</i>`}</small>`
-      : `<b>${st.room.practiceTable ? esc(st.room.practiceTable) + ' · ' : ''}${fmt(st.room.settings.sb)}/${fmt(st.room.settings.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}${st.room.settings.bounty27 ? ' · 27 바운티' : ''}</b><small>${st.room.finalLeft ? `<i class="tb-final">${finalText(st)}</i>` : st.room.endsAt ? `⏰ 정산까지 <i data-level-at="${st.room.endsAt}">-</i>` : `${st.room.practiceTable ? (st.room.online ? '온라인' : 'AI 상대') : `방 ${esc(st.room.code)}`}${st.room.handNo ? ` · ${st.room.handNo}번째 판` : ''}`}</small>`;
+      : `<b>${st.room.practiceTable ? esc(st.room.practiceTable) + ' · ' : ''}${fmt(st.room.settings.sb)}/${fmt(st.room.settings.bb)}${st.room.settings.ante === 'bb' ? ' · 앤티' : ''}${st.room.settings.bounty27 ? ' · 27 바운티' : ''}${st.room.settings.dbl ? ' · ' + (DBL_NAMES[st.room.settings.dbl] || '').split(' ')[0] : ''}</b><small>${st.room.finalLeft ? `<i class="tb-final">${finalText(st)}</i>` : st.room.endsAt ? `⏰ 정산까지 <i data-level-at="${st.room.endsAt}">-</i>` : `${st.room.practiceTable ? (st.room.online ? '온라인' : 'AI 상대') : `방 ${esc(st.room.code)}`}${st.room.handNo ? ` · ${st.room.handNo}번째 판` : ''}`}</small>`;
     // 관전 중인 사람: 위 줄에 '관전 N명' (누르면 이름 목록)
     const specs = st.players.filter((p) => p.role === 'spectator' && !p.leaving && !p.isBot && p.connected); // 연결 끊긴 사람은 빼고 (다시 들어오면 바로 보임)
     const specBtn = specs.length ? `<button type="button" class="tb-spec" id="tb-spec">관전 ${specs.length}명 · ${esc(specs.slice(0, 2).map((p) => p.name).join(', '))}${specs.length > 2 ? ' 외' : ''}</button>` : '';
@@ -6175,6 +6190,10 @@ async function sitAt(b, lobby, move) {
 }
 function myHandName(cards, h) {
   if (!cards || !h || h.game === 'seotda' || cards[0] === '??') return '';
+  if (h.dbl) { // 두 보드: 위 · 아래 족보를 따로
+    if ((h.board || []).length < 3) return cards.some((c, i) => cards.some((d, j) => j > i && c[0] === d[0])) ? '포켓 페어' : '';
+    return `위 ${shortHand(bestHand(cards.concat(h.board)).name)} / 아래 ${shortHand(bestHand(cards.concat(h.board2 || [])).name)}`;
+  }
   const all = cards.concat(h.board || []);
   if (all.length >= 5) return bestHand(all).name;
   return cards[0][0] === cards[1][0] ? '포켓 페어' : '';
@@ -6221,6 +6240,11 @@ function oddsFor(st, la) {
 }
 /** 자리에 붙는 꾸미기 표시: 산 카드 뒷면(내 것은 화면 전체 설정이 맡음) · 끼운 세트 */
 const seatLook = (p, isMe) => `${p.back && !isMe ? ` data-back="${esc(p.back)}"` : ''}${p.set ? ` data-set="${esc(p.set)}"` : ''}`;
+/** 판 결과에서 밝게 보일 카드: 더블 보드는 이긴 쪽(위 · 아래) 족보만 */
+function winCards(h, result, id, hand) {
+  if (!h.dbl || !result.sides) return new Set(hand.best);
+  return new Set([...(result.sides[0].includes(id) ? hand.best : []), ...(result.sides[1].includes(id) ? hand.best2 || [] : [])]);
+}
 function renderTableInner(st, el) {
   const g0 = gameOf(st);
   if (S.look && isMyTurn()) setTimeout(closeLook, 0); // 내 차례가 오면 꾸미기 창은 저절로 닫힘
@@ -6252,15 +6276,15 @@ function renderTableInner(st, el) {
     let cards = '';
     if (isMe && h && h.game !== 'seotda' && p.cards && p.cards[0] !== '??') {
       const mine = result && result.hands && result.hands[p.id];
-      const best = mine ? new Set(mine.best) : null;
+      const best = mine ? winCards(h, result, p.id, mine) : null;
       const hn = p.status === 'folded' || result ? '' : myHandName(p.cards, h);
       const od = oddsFor(st); // 연습 테이블: 족보 이름 옆에 이길 확률
       const meS = S.state && S.state.me; const pubAll = result && meS && !meS.canShow && S.shownHand === handNo; const pubSet = new Set(result && meS ? meS.shownOne || [] : []); // 판이 끝난 뒤 내가 공개한 장
       const nPub = pubAll ? p.cards.length : pubSet.size;
-      cards = `<div class="seat-mycards ${p.status === 'folded' ? 'folded' : ''} ${nPub ? 'has-pub' : ''}">${p.cards.map((c, k) => cardHTML(c, { size: 'lg', anim: markCard(`${handNo}:me:${k}`), delay: k * 120, highlight: best && best.has(c), cls: pubAll || pubSet.has(k) ? 'card-pub' : '' })).join('')}${nPub ? `<i class="pub-tag">${EYE_SVG}${nPub < p.cards.length ? '1장 ' : ''}공개됨</i>` : ''}${hn || od ? `<span class="my-hand-lbl">${esc(hn)}${od ? `<i class="my-odds">${hn ? ' · ' : '이길 확률 '}${od.pct}%</i>` : ''}</span>` : ''}</div>`;
+      cards = `<div class="seat-mycards ${p.cards.length === 3 ? 'three' : ''} ${p.status === 'folded' ? 'folded' : ''} ${nPub ? 'has-pub' : ''}">${p.cards.map((c, k) => cardHTML(c, { size: 'lg', anim: markCard(`${handNo}:me:${k}`), delay: k * 120, highlight: best && best.has(c), cls: pubAll || pubSet.has(k) ? 'card-pub' : '' })).join('')}${nPub ? `<i class="pub-tag">${EYE_SVG}${nPub < p.cards.length ? '1장 ' : ''}공개됨</i>` : ''}${hn || od ? `<span class="my-hand-lbl">${esc(hn)}${od ? `<i class="my-odds">${hn ? ' · ' : '이길 확률 '}${od.pct}%</i>` : ''}</span>` : ''}</div>`;
     } else if (p.cards && !isMe) {
       const reveal = result && result.hands && result.hands[p.id];
-      const best = reveal ? new Set(reveal.best) : null;
+      const best = reveal ? winCards(h, result, p.id, reveal) : null;
       cards = `<div class="seat-cards${p.lens ? ' lens' : ''}">${p.cards.map((c, k) => {
         const fresh = markCard(`${handNo}:${p.id}:${k}:${c === '??' ? 'b' : 'f'}`);
         const flip = fresh && c !== '??'; // 쇼다운에서 패를 까는 순간
@@ -6308,39 +6332,46 @@ function renderTableInner(st, el) {
 
   let center = '';
   if (h) {
-    const board = [];
-    const winBest = result && result.type === 'showdown' ? new Set(result.winners.flatMap((w) => (result.hands[w] ? result.hands[w].best : []))) : null;
     const rv = h.reveal;
     if (rv && rv.allin && S.runoutHand !== handNo) { S.runoutHand = handNo; S.runoutFrom = h.board.length; }
-    for (let i = 0; i < 5; i++) {
-      const c = h.board[i];
-      if (c) {
-        const fresh = markCard(`${handNo}:board:${i}`);
-        // 올인 승부에서 새로 깔리는 카드는 천천히 뒤집고, 리버는 '쪼듯이' 더 천천히
-        // 1:1 승부의 리버는 베팅 중이어도 '쪼듯이' 천천히 (두 사람만 남은 판)
-        const heads = st.players.filter((p) => ['inhand', 'allin'].includes(p.status)).length === 2;
-        const slow = fresh && ((S.runoutHand === handNo && i >= S.runoutFrom) || (i === 4 && heads));
-        if (fresh && i === 4) S.riverFx = { hand: handNo, slow };
-        if (fresh && i === 4 && heads && S.runoutHand !== handNo) { sound.play('heartbeat'); const a = document.getElementById('app'); a.classList.add('tension'); setTimeout(() => { a.classList.remove('tension'); sound.play('impact'); }, 1400); }
-        board.push(cardHTML(c, {
-          size: compact ? 'sm' : 'md', anim: fresh && !slow, delay: (i < 3 && !slow ? i : 0) * 120,
-          cls: slow ? (i === 4 ? 'card-squeeze' : 'card-flip-slow') : '',
-          highlight: winBest && winBest.has(c), dim: winBest && !winBest.has(c),
-        }));
-      } else if (rv && rv.squeeze && i === h.board.length) {
-        board.push(cardHTML('??', { size: compact ? 'sm' : 'md', cls: 'card-squeeze-wait' }));
-      } else if (h.result && h.result.rabbit && h.result.rabbit[i - h.board.length]) {
-        // 토끼 사냥: 계속했다면 나왔을 카드 (흐리게)
-        board.push(cardHTML(h.result.rabbit[i - h.board.length], { size: compact ? 'sm' : 'md', anim: markCard(`${handNo}:rabbit:${i}`), delay: (i - h.board.length) * 160, cls: 'card-rabbit' }));
-      } else board.push(cardHTML(null, { size: compact ? 'sm' : 'md' }));
-    }
+    // 바닥 한 줄 (더블 보드는 위 · 아래 두 번 부른다)
+    const boardRow = (low) => {
+      const board = [];
+      const cardsOn = (low ? h.board2 : h.board) || [];
+      const rab = h.result && (low ? h.result.rabbit2 : h.result.rabbit);
+      const wins = result && result.type === 'showdown' ? (result.sides ? result.sides[low ? 1 : 0] : result.winners) : null;
+      const winBest = wins ? new Set(wins.flatMap((w) => (result.hands[w] ? (low ? result.hands[w].best2 : result.hands[w].best) || [] : []))) : null;
+      for (let i = 0; i < 5; i++) {
+        const c = cardsOn[i];
+        if (c) {
+          const fresh = markCard(`${handNo}:board${low ? 2 : ''}:${i}`);
+          // 올인 승부에서 새로 깔리는 카드는 천천히 뒤집고, 리버는 '쪼듯이' 더 천천히
+          // 1:1 승부의 리버는 베팅 중이어도 '쪼듯이' 천천히 (두 사람만 남은 판)
+          const heads = st.players.filter((p) => ['inhand', 'allin'].includes(p.status)).length === 2;
+          const slow = fresh && ((S.runoutHand === handNo && i >= S.runoutFrom) || (i === 4 && heads));
+          if (fresh && i === 4) S.riverFx = { hand: handNo, slow };
+          if (fresh && !low && i === 4 && heads && S.runoutHand !== handNo) { sound.play('heartbeat'); const a = document.getElementById('app'); a.classList.add('tension'); setTimeout(() => { a.classList.remove('tension'); sound.play('impact'); }, 1400); }
+          board.push(cardHTML(c, {
+            size: compact ? 'sm' : 'md', anim: fresh && !slow, delay: (i < 3 && !slow ? i : 0) * 120,
+            cls: slow ? (i === 4 ? 'card-squeeze' : 'card-flip-slow') : '',
+            highlight: winBest && winBest.has(c), dim: winBest && !winBest.has(c),
+          }));
+        } else if (rv && rv.squeeze && i === cardsOn.length) {
+          board.push(cardHTML('??', { size: compact ? 'sm' : 'md', cls: 'card-squeeze-wait' }));
+        } else if (rab && rab[i - cardsOn.length]) {
+          // 토끼 사냥: 계속했다면 나왔을 카드 (흐리게)
+          board.push(cardHTML(rab[i - cardsOn.length], { size: compact ? 'sm' : 'md', anim: markCard(`${handNo}:rabbit${low ? 2 : ''}:${i}`), delay: (i - cardsOn.length) * 160, cls: 'card-rabbit' }));
+        } else board.push(cardHTML(null, { size: compact ? 'sm' : 'md' }));
+      }
+      return `<div class="board">${h.dbl ? `<i class="bd-lbl">${low ? '아래' : '위'}</i>` : ''}${board.join('')}</div>`;
+    };
     const potText = `<small>팟</small>${amtOf(st, h.totalPot)}`;
     const sidePots = h.pots && h.pots.length > 1
       ? `<div class="side-pots">${h.pots.map((pt, i) => `<span>${i === 0 ? '메인' : `사이드${i}`} ${amtOf(st, pt.amount)}</span>`).join('')}</div>` : '';
     center = `
       <div class="table-center">
         <div class="stage-lbl ${h.stage === 'allin' ? 'stage-allin' : ''}" ${h.game === 'seotda' ? '' : 'hidden'}>${(h.game === 'seotda' ? '' : { preflop: '프리플랍', flop: '플랍', turn: '턴', river: '리버', showdown: '쇼다운', allin: '올인 승부' }[h.stage] || '')}</div>
-        ${h.game === 'seotda' ? `<div class="sd-center">${st.room.settings.cards === 3 ? '세 장' : '두 장'} 섯다${h.stage === 'open' ? ' · 한 장 공개' : h.stage === 'pick' ? ' · 두 장 고르기' : h.stage === 'betting' ? (st.room.settings.cards === 3 ? ' · 1차 베팅' : ' · 베팅') : h.stage === 'betting2' ? ' · 2차 베팅' : ''}</div>` : `<div class="board">${board.join('')}</div>`}
+        ${h.game === 'seotda' ? `<div class="sd-center">${st.room.settings.cards === 3 ? '세 장' : '두 장'} 섯다${h.stage === 'open' ? ' · 한 장 공개' : h.stage === 'pick' ? ' · 두 장 고르기' : h.stage === 'betting' ? (st.room.settings.cards === 3 ? ' · 1차 베팅' : ' · 베팅') : h.stage === 'betting2' ? ' · 2차 베팅' : ''}</div>` : h.dbl ? `<div class="dbl-boards">${boardRow(false)}${boardRow(true)}</div>` : boardRow(false)}
         <div class="pot"><span class="chip-icon pot-chip"></span><b>${potText}</b></div>
         ${sidePots}
         ${h.game === 'seotda' || result ? '' : feltInfoHTML(st)}
@@ -6428,7 +6459,7 @@ function placeBets(el) {
 //   아래 자리는 가운데 내용(카드·팟·안내 글씨)과 실제로 가로로 겹칠 때만 막는 것으로 침 · 그래도 다 못 내리면 카드를 이름표 위로)
 function fitBoard(el) {
   const tc = el.querySelector('.table-center');
-  const bd = tc && tc.querySelector('.board');
+  const bd = tc && (tc.querySelector('.dbl-boards') || tc.querySelector('.board'));
   if (!bd) return;
   tc.style.marginTop = ''; tc.classList.remove('tc-over');
   const B = bd.getBoundingClientRect();
@@ -6520,6 +6551,11 @@ function resultHTML(st, r) {
   }
   if (r.type === 'fold') {
     return `<div class="result"><div class="result-title">${names}</div><p>다른 사람이 모두 폴드해서 팟을 가져갔어요</p>${nextIn}</div>`;
+  }
+  if (r.sides) { // 더블 보드: 위 · 아래 승자를 따로
+    const line = (ids, low) => `<div class="dbl-win"><i class="bd-lbl">${low ? '아래' : '위'}</i><b>${ids.map((id) => esc(nameOf(id))).join(', ')}</b><span>${esc(shortHand((r.hands[ids[0]] || {})[low ? 'name2' : 'name'] || ''))}</span></div>`;
+    const scoop = r.sides[0].length === 1 && r.sides[1].length === 1 && r.sides[0][0] === r.sides[1][0];
+    return `<div class="result result-dbl">${line(r.sides[0], false)}${line(r.sides[1], true)}${scoop ? '<p>둘 다 이겨서 전부 가져가요!</p>' : ''}</div>`;
   }
   const w = r.hands[r.winners[0]];
   const split = r.winners.length > 1;
@@ -6622,13 +6658,13 @@ function renderActions(st) {
       : h && h.finished
       ? `${coachReviewHTML(st)}${finishedExtrasHTML(st)}<div class="wait-line"><span data-next>다음 판을 준비하고 있어요</span></div>`
       : `<div class="wait-line">${st.room.waiting ? '참가자를 기다리는 중이에요' : '곧 카드를 나눠 드려요'}</div>`;
-    el.querySelectorAll('[data-show]').forEach((b) => { b.onclick = async () => { const v = b.dataset.show; const r = await emit('game:show', { which: v === 'both' ? 'both' : Number(v) }); if (r.ok === false) return; if (st.me) { seatBubble(st.me.id, '패 공개!'); const mp = st.players.find((x) => x.id === st.me.id); if (mp && mp.cards) showcaseCards(st.me.id, v === 'both' ? mp.cards.filter((c) => !(st.me.shownOne || []).includes(mp.cards.indexOf(c))) : [mp.cards[Number(v)]], '모두에게 공개!', true); } toast(v === 'both' ? '내 패 두 장을 모두에게 보여줬어요' : '고른 한 장을 모두에게 보여줬어요', 'ok'); S.shownHand = st.hand && st.hand.no; }; });
+    el.querySelectorAll('[data-show]').forEach((b) => { b.onclick = async () => { const v = b.dataset.show; const r = await emit('game:show', { which: v === 'both' ? 'both' : Number(v) }); if (r.ok === false) return; if (st.me) { seatBubble(st.me.id, '패 공개!'); const mp = st.players.find((x) => x.id === st.me.id); if (mp && mp.cards) showcaseCards(st.me.id, v === 'both' ? mp.cards.filter((c) => !(st.me.shownOne || []).includes(mp.cards.indexOf(c))) : [mp.cards[Number(v)]], '모두에게 공개!', true); } toast(v === 'both' ? '내 패를 모두에게 보여줬어요' : '고른 한 장을 모두에게 보여줬어요', 'ok'); S.shownHand = st.hand && st.hand.no; }; });
     const rb = el.querySelector('#rabbit-btn');
     if (rb) rb.onclick = () => { rb.disabled = true; emit('game:rabbit'); };
     el.querySelectorAll('[data-manner]').forEach((b) => { b.onclick = () => { b.disabled = true; emit('room:chat', { text: b.dataset.manner }); sound.play('tap'); }; });
     return;
   }
-  if (h.phase) { S.raise.open = false; renderSeotdaPhase(el, st); return; }
+  if (h.phase) { S.raise.open = false; (h.phase.kind === 'discard' ? renderDiscard : renderSeotdaPhase)(el, st); return; }
   if (!la) {
     S.raise.open = false;
     const turnName = nameOf(h.toActId);
@@ -6759,7 +6795,7 @@ function finishedExtrasHTML(st) {
   if (me.canShow && mp && mp.cards && mp.cards[0] !== '??') {
     const done = me.shownOne || [];
     if (done.length) out.push('<div class="shown-note">✓ 한 장을 보여줬어요</div>');
-    out.push(`<div class="show-row"><span>내 패<br>보여주기</span>${mp.cards.map((c, i) => (done.includes(i) ? '' : `<button type="button" class="show-c" data-show="${i}">${cardHTML(c, { size: 'sm' })}<small>이 장만</small></button>`)).join('')}<button type="button" class="show-both" data-show="both">${done.length ? '나머지도' : '두 장 다'}</button></div>`);
+    out.push(`<div class="show-row"><span>내 패<br>보여주기</span>${mp.cards.map((c, i) => (done.includes(i) ? '' : `<button type="button" class="show-c" data-show="${i}">${cardHTML(c, { size: 'sm' })}<small>이 장만</small></button>`)).join('')}<button type="button" class="show-both" data-show="both">${done.length ? '나머지도' : mp.cards.length === 3 ? '세 장 다' : '두 장 다'}</button></div>`);
   }
   return out.length ? `<div class="fin-row">${out.join('')}</div>` : '';
 }
@@ -6842,6 +6878,27 @@ function renderHoldemActions(el, st, la, o) {
   tickTimers();
 }
 
+// 더블 보드: 세 장 중 한 장 버리기 (누르면 고르기만 · 아래 버튼을 눌러야 버림)
+function renderDiscard(el, st) {
+  const h = st.hand; const ph = h.phase;
+  const mine = st.players.find((p) => st.me && p.id === st.me.id);
+  const cards = mine && mine.cards && mine.cards[0] !== '??' ? mine.cards : null;
+  const bar = '<div class="timebar"><div class="timebar-fill" data-deadline-bar></div></div>';
+  if (ph.watching || !cards || ph.done) {
+    el.innerHTML = `${bar}<div class="wait-line">한 장씩 버리는 중${ph.done && h.myOut ? ' · 나는 버렸어요' : ''} (${ph.waiting}명 남음) · <span data-deadline-text>남은 시간 -</span></div>`;
+    return;
+  }
+  const key = h.no + ':discard';
+  if (S.dropRang !== key) { S.dropRang = key; if (!S.pickSel || S.pickSel.key !== key) sound.play('myturn'); } // 버릴 차례 알림 한 번
+  if (!S.pickSel || S.pickSel.key !== key) S.pickSel = { key, cards: [] };
+  const sel = S.pickSel.cards[0];
+  el.innerHTML = `${bar}
+    <div class="act-info"><span class="my-turn">버릴 카드 한 장을 고르세요 · <span data-deadline-text>남은 시간 -</span></span></div>
+    <div class="sd-pick-row three dbl-drop">${cards.map((c) => `<button type="button" class="sd-pick-card ${sel === c ? 'on' : ''}" data-drop="${esc(c)}">${cardHTML(c, { size: 'md' })}<small>${sel === c ? '버릴 카드' : '고르기'}</small></button>`).join('')}</div>
+    <button type="button" class="btn btn-gold btn-lg sd-pick-ok" id="drop-ok" ${sel ? '' : 'disabled'}>${sel ? '이 카드 버리기' : '카드를 눌러 주세요'}</button>`;
+  el.querySelectorAll('[data-drop]').forEach((b) => { b.onclick = () => { S.pickSel.cards = [b.dataset.drop]; S.actionSig = ''; renderActions(S.state); tickTimers(); }; });
+  el.querySelector('#drop-ok').onclick = () => { const i = cards.indexOf(S.pickSel.cards[0]); if (i >= 0) doAct({ type: 'discard', index: i }); };
+}
 // 세 장 섯다(한 장 공개): 공개할 카드 고르기 · 마지막에 두 장 고르기
 function renderSeotdaPhase(el, st) {
   const h = st.hand;
@@ -7126,7 +7183,8 @@ async function openHistory(tab = S.histTab || 'hands') {
       body = hs.length ? hs.map((x) => `<div class="hh">
         <div class="hh-head"><b>#${x.no}</b><span>${x.type === 'fold' ? '모두 폴드' : '쇼다운'} · 팟 <b>${fmt(x.pot)}</b></span><span class="muted tiny">${hhmm(x.at)}</span></div>
         <div class="hh-board">${(x.board || []).map((c) => cardHTML(c, { size: 'sm' })).join('')}${(x.rabbit || []).map((c) => cardHTML(c, { size: 'sm', cls: 'card-rabbit' })).join('')}${!(x.board || []).length && !(x.rabbit || []).length ? '<span class="muted small">바닥 카드 없이 끝남</span>' : ''}</div>
-        ${(x.hands || []).map((v) => `<div class="hh-hand ${v.won ? 'won' : ''}"><b>${esc(v.name)}</b>${v.cards.map((c) => cardHTML(c || '??', { size: 'xs' })).join('')}<span>${v.hand ? esc(v.hand) : v.self ? '보여 줌' : ''}${v.won ? ' 🏆' : ''}</span></div>`).join('')}
+        ${x.dbl && ((x.board2 || []).length || (x.rabbit2 || []).length) ? `<div class="hh-board">${(x.board2 || []).map((c) => cardHTML(c, { size: 'sm' })).join('')}${(x.rabbit2 || []).map((c) => cardHTML(c, { size: 'sm', cls: 'card-rabbit' })).join('')}</div>` : ''}
+        ${(x.hands || []).map((v) => `<div class="hh-hand ${v.won ? 'won' : ''}"><b>${esc(v.name)}</b>${v.cards.map((c) => cardHTML(c || '??', { size: 'xs' })).join('')}<span>${v.hand ? (v.hand2 ? `위 ${esc(v.hand)} / 아래 ${esc(v.hand2)}` : esc(v.hand)) : v.self ? '보여 줌' : ''}${v.won ? ' 🏆' : ''}</span></div>`).join('')}
         ${x.bounty ? `<div class="hh-b27">🎯 27 바운티 · ${esc(x.bounty.name)} +${fmt(x.bounty.total)} <span class="muted">(아래 손익에 들어 있어요)</span></div>` : ''}
         <div class="hh-deltas">${(x.deltas || []).filter((d) => d.d).map((d) => `<span class="${d.d > 0 ? 'plus' : 'minus'}">${esc(d.name)} ${signed(d.d)}</span>`).join('')}</div>
         <details><summary>진행 보기</summary><ol>${(x.lines || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ol></details></div>`).join('') : '<p class="muted">아직 끝난 판이 없어요</p>';
@@ -7418,11 +7476,12 @@ function announceHands(st, once) {
   if (!h || h.board.length < 5) return;
   const r = h.result && h.result.type === 'showdown' ? h.result : null;
   if (!h.reveal && !r) return;
-  const contest = st.players.filter((p) => p.cards && p.cards.length === 2 && ['inhand', 'allin'].includes(p.status));
+  const contest = st.players.filter((p) => p.cards && (h.dbl ? p.cards.length >= 2 : p.cards.length === 2) && ['inhand', 'allin'].includes(p.status));
   const shown = contest.filter((p) => p.cards[0] !== '??' && !p.lens);
   // 공개될 때마다: 족보 이름표 + 목소리. 큰 족보(스트레이트 이상) 영상은 이긴 사람만 (아래)
   if (h.reveal) for (const p of shown) {
     if (!once('ann:' + p.id)) continue;
+    if (h.dbl) { const a = handTier(p.cards, h.board); const b = handTier(p.cards, h.board2); setTimeout(() => handTag(p.id, `${HAND_TIERS[a]} / ${HAND_TIERS[b]}`, Math.max(a, b)), 250); continue; }
     const tier = handTier(p.cards, h.board);
     const at = Math.max(Date.now() + 250, S.annAt || 0);
     S.annAt = at + 1000;
@@ -7432,6 +7491,7 @@ function announceHands(st, once) {
     }, at - Date.now());
   }
   // 이긴 사람: 모두 공개됐으면 패를 비교해서 바로, 아니면(덮은 사람이 있으면) 결과가 왔을 때
+  if (h.dbl && !r) return; // 두 보드는 결과가 온 뒤에
   if (!shown.length || !(r || shown.length === contest.length) || !once('annwin')) return;
   let winners;
   if (r) winners = shown.filter((p) => r.winners.includes(p.id));
@@ -7441,7 +7501,11 @@ function announceHands(st, once) {
     winners = shown.filter((p) => cmpScore(sc.get(p.id), sc.get(best.id)) === 0);
   }
   if (!winners.length) return;
-  const tier = handTier(winners[0].cards, h.board);
+  let tier = handTier(winners[0].cards, h.board);
+  if (h.dbl && r.sides) { // 이긴 쪽(위 · 아래) 중 가장 큰 족보
+    const won = winners.map((p) => ({ p, t: Math.max(r.sides[0].includes(p.id) ? handTier(p.cards, h.board) : 0, r.sides[1].includes(p.id) ? handTier(p.cards, h.board2) : 0) })).sort((a, b) => b.t - a.t);
+    tier = won[0].t; winners = won.filter((x) => x.t === tier).map((x) => x.p);
+  }
   if (tier < 4) return;
   const at = Math.max(Date.now() + 250, S.annAt || 0);
   S.annAt = at + (tier < 8 ? HV_LITE_MS : HV_MS[Math.min(9, tier)]) - 400;
@@ -7814,7 +7878,10 @@ function celebrate(st) {
     if (big || iWon) setTimeout(() => sound.play('fanfare'), 250);
   }
   const names = r.winnerNames.join(', ');
-  const handName = big && r.hands[r.winners[0]] ? esc(r.hands[r.winners[0]].name) : '모두 폴드';
+  const sides = big && r.sides; // 더블 보드: 어느 쪽을 이겼는지
+  const mineUp = sides && sides[0].includes(meId); const mineLow = sides && sides[1].includes(meId);
+  const handName = sides ? (iWon ? (mineUp && mineLow ? '위 · 아래 모두 승리' : mineUp ? '위 보드 승리' : '아래 보드 승리') : '위 · 아래 보드')
+    : big && r.hands[r.winners[0]] ? esc(r.hands[r.winners[0]].name) : '모두 폴드';
   const el = banner(iWon ? '내가 이겼다!' : `${names} 승리`, `<span class="fx-hand">${handName}</span><b class="fx-amt">+0</b>`, iWon ? 'mywin' : 'win', big ? 1800 : 1400);
   countUp(el.querySelector('.fx-amt'), gain, 1200, (n) => amtOf(st, n));
   if (iWon && holdem) {

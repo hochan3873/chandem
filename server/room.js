@@ -5,6 +5,7 @@ const bot = require('./bot');
 const botChat = require('./bot-chat'); // AI 한마디
 const { noteKey } = require('./player-notes');
 const { SeotdaHand, bestPair } = require('./games/seotda');
+const { DoubleHand, DBL_NAMES } = require('./games/double');
 const { OmokGame, omokAI } = require('./games/omok');
 const { isOwnerName } = require('./masters');
 
@@ -28,6 +29,7 @@ const DEFAULT_SETTINGS = {
   levelMinutes: 7,       // 토너먼트 블라인드가 오르는 간격(분) — 6명 기준 약 1시간 10분
   blindLevels: [],       // 토너먼트 블라인드 표 직접 지정 [[sb, bb], ...] (비우면 자동)
   ante: 'none',          // none | bb (BB 앤티: 빅 블라인드 자리가 BB만큼 앤티)
+  dbl: '',               // 더블 보드 (친구 방 일반 게임 홀덤만): '' 보통 홀덤 | pine | crazy | super (games/double.js)
   bounty27: false,       // 27 바운티: 2·7로 이기면 그 판에 카드를 받은 모두에게서 5BB씩 (홀덤 일반 게임 · 게임머니 방만)
   timeBank: 30,          // 1인 타임뱅크(초): 턴 시간이 끝나면 자동으로 이어서 씀 (0 = 없음)
   reentryLevels: 0,      // 토너먼트 리바이·늦은 참가: 이 레벨이 끝나기 전까지 (0 = 없음)
@@ -73,7 +75,7 @@ function int(v, def) {
 
 /** 27 바운티를 켤 수 있는 방: 홀덤 일반 게임 (토너먼트는 안 됨) */
 const BOUNTY27_BB = 5;
-const bounty27Ok = (s) => (s.game || 'holdem') === 'holdem' && s.mode !== 'tournament';
+const bounty27Ok = (s) => (s.game || 'holdem') === 'holdem' && s.mode !== 'tournament' && !s.dbl;
 
 function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
   const s = { ...base };
@@ -132,6 +134,8 @@ function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
     s.maxPlayers = 2; s.minPlayers = 2; s.mode = 'cash'; s.rebuyEnabled = false; s.ante = 'none';
     s.turnSeconds = Math.max(30, s.turnSeconds); // 오목은 한 수에 최소 30초
   }
+  s.dbl = src.dbl === undefined ? (base.dbl || '') : Object.keys(DBL_NAMES).includes(src.dbl) ? src.dbl : '';
+  if (s.game !== 'holdem' || s.mode === 'tournament') s.dbl = ''; // 더블 보드는 홀덤 일반 게임만
   if (!bounty27Ok(s)) s.bounty27 = false;
   if (s.mode !== 'tournament') s.rebuyMax = Math.max(1, s.rebuyMax); // 노리바인(다시 참가 0번)은 토너먼트만 (12/09)
   return s;
@@ -405,6 +409,7 @@ class Room {
   /** 연습용 봇을 자리에 앉힌다 */
   addBot(hostId) {
     this.requireHost(hostId);
+    if (this.settings.dbl) throw new RoomError('더블 보드는 친구끼리만 할 수 있어요 (AI 없음)');
     const used = new Set(this.players.map((p) => p.name));
     const def = bot.BOTS.find((b) => !used.has(b.name)) || bot.BOTS[crypto.randomInt(bot.BOTS.length)];
     const p = this.createPlayer(this.uniqueName(def.name), false, def.avatar);
@@ -829,6 +834,8 @@ class Room {
     if (this.phase !== 'lobby') return this.updateSettingsLive(input);
     const next = sanitizeSettings(input, this.settings);
     if (this.seated.length > next.maxPlayers) throw new RoomError('이미 앉은 인원보다 최대 인원을 적게 할 수 없어요');
+    if (next.dbl && (this.practice || this.wallet || this.online)) next.dbl = '';
+    if (next.dbl && this.players.some((p) => p.isBot)) throw new RoomError('더블 보드는 친구끼리만 할 수 있어요. AI 를 먼저 내보내 주세요');
     const capWhy = this.chipDaily && !this.practice && !this.wallet && this.chipDaily.roomWhy(next, !!(this.host && this.host.ownerOk));
     if (capWhy) throw new RoomError(capWhy);
     this.settings = next;
@@ -841,7 +848,7 @@ class Room {
   updateSettingsLive(input) {
     if (this.isTournament) throw new RoomError('토너먼트 중에는 설정을 바꿀 수 없어요');
     const cur = this.settings;
-    const keep = ['game', 'mode', 'sb', 'bb', 'blindLevels', 'cards', 'sdOpen', 'levelMinutes', 'reentryLevels', 'prizes', 'tableSize', 'minPlayers'];
+    const keep = ['game', 'mode', 'sb', 'bb', 'blindLevels', 'cards', 'sdOpen', 'dbl', 'levelMinutes', 'reentryLevels', 'prizes', 'tableSize', 'minPlayers'];
     const src = { ...(input || {}) };
     for (const k of keep) src[k] = cur[k];
     const next = sanitizeSettings(src, cur);
@@ -1266,7 +1273,8 @@ class Room {
       const b = this.blinds();
       // 판 도중 자리를 옮기거나 다시 앉은 사람: 이번 판에 빅 블라인드만큼 (빅 블라인드 자리면 따로 안 냄 · 스몰 블라인드 자리면 빅 블라인드만큼 채움)
       const posts = this.isTournament ? [] : eligible.filter((p) => p.postBB).map((p) => ({ id: p.id, label: p.postBB === 'move' ? '자리 옮김 블라인드' : '다시 앉음 블라인드' }));
-      this.hand = new Hand({ players, dealerIndex, sb: b.sb, bb: b.bb, ante: this.settings.ante === 'bb' ? b.bb : 0, posts });
+      const deal = { players, dealerIndex, sb: b.sb, bb: b.bb, ante: this.settings.ante === 'bb' ? b.bb : 0, posts };
+      this.hand = this.settings.dbl && !this.isTournament ? new DoubleHand({ ...deal, dbl: this.settings.dbl }) : new Hand(deal);
       if (this.settings.bounty27 && bounty27Ok(this.settings) && !this.isTournament && !this.wallet) this.hand.bounty27 = BOUNTY27_BB; // 판 시작 때 정한 대로 (도중에 설정을 바꾸면 다음 판부터)
       for (const x of posts) {
         const p = this.get(x.id);
@@ -1352,10 +1360,10 @@ class Room {
       this.onHandFinished(); // 연출 상태를 먼저 정해야 공개 전 기록(리버·승리)이 새지 않는다
       this.drainHandLog();
     } else if (this.hand.phase) {
-      // 모두 동시에 고르는 단계: 10초 (단계가 바뀔 때만 새로 잰다) · 봇은 잠깐 뒤 스스로 고름
+      // 모두 동시에 고르는 단계: 섯다 10초 · 더블 보드 버리기 25초 (단계가 바뀔 때만 새로 잰다) · 봇은 잠깐 뒤 스스로 고름
       this.drainHandLog();
       const key = this.handNo + ':' + this.hand.phase;
-      if (this.phaseKey !== key || !this.phaseDeadline) { this.phaseKey = key; this.phaseDeadline = this.now() + PHASE_MS; }
+      if (this.phaseKey !== key || !this.phaseDeadline) { this.phaseKey = key; this.phaseDeadline = this.now() + (this.hand.phaseMs || PHASE_MS); }
       this.turnDeadline = this.phaseDeadline;
       this.setTimer('turn', Math.max(0, this.phaseDeadline - this.now()), () => this.onPhaseTimeout());
       if (this.hand.phasePending().some((id) => { const p = this.get(id); return p && (p.isBot || this.isAway(p)); })) {
@@ -1412,7 +1420,8 @@ class Room {
       if (!p || !(p.isBot || this.isAway(p))) continue;
       const seat = h.seatOf(id);
       try {
-        if (h.phase === 'open') h.phaseAct(id, { type: 'open', index: SeotdaHand.lowerIndex(seat.hole) });
+        if (h.phase === 'discard') h.autoDiscard(id); // 더블 보드: 자리 비운 사람
+        else if (h.phase === 'open') h.phaseAct(id, { type: 'open', index: SeotdaHand.lowerIndex(seat.hole) });
         else if (h.phase === 'pick') h.phaseAct(id, { type: 'pick', cards: bestPair(seat.hole) });
       } catch (e) { console.error('[bot phase]', e.message); }
       if (!h.phase) break;
@@ -1455,9 +1464,18 @@ class Room {
       case 'resign': return `${n} 기권`;
       case 'open': return `${n} 한 장 공개${e.auto ? ' (시간 초과 · 자동)' : ''}`;
       case 'pick': return `${n} 두 장 고름${e.auto ? ' (자동)' : ''}`;
-      case 'end': return e.result === 'draw' ? '무승부' : e.result === 'redeal' ? `${e.redeal}! 재경기` : `${e.winners.map((w) => this.name(w)).join(', ')} 승리`;
+      case 'discard': return `${n} 한 장 버림${e.auto ? ' (자동)' : ''}`;
+      case 'end': if (e.sides && e.sides[0].length) return this.sidesText(e.sides);
+        return e.result === 'draw' ? '무승부' : e.result === 'redeal' ? `${e.redeal}! 재경기` : `${e.winners.map((w) => this.name(w)).join(', ')} 승리`;
       default: return '';
     }
+  }
+
+  /** 더블 보드 결과 글: 위 · 아래 승자 (한 사람이 둘 다 이기면 한 번에) */
+  sidesText([up, low]) {
+    const names = (a) => a.map((w) => this.name(w)).join(', ');
+    if (up.length === 1 && low.length === 1 && up[0] === low[0]) return `${names(up)} 위 · 아래 모두 승리`;
+    return `위 보드 ${names(up)} · 아래 보드 ${names(low)} 승리`;
   }
 
   pushFeed(text) {
@@ -1652,13 +1670,14 @@ class Room {
       const hi = r.hands && r.hands[id];
       if (hi && r.type === 'showdown' && this.handShown(id)) {
         rs.sd += 1;
-        const rank = typeof hi.rank === 'number' ? hi.rank : hi.category;
-        if (typeof rank === 'number' && rank > rs.bestRank) { rs.bestRank = rank; rs.best = hi.name; }
+        const low = typeof hi.category2 === 'number' && hi.category2 > hi.category; // 더블 보드: 두 족보 중 센 쪽
+        const rank = typeof hi.rank === 'number' ? hi.rank : low ? hi.category2 : hi.category;
+        if (typeof rank === 'number' && rank > rs.bestRank) { rs.bestRank = rank; rs.best = low ? hi.name2 : hi.name; }
       }
     }
     const players = this.handPlayers.map((id) => {
       const p = this.get(id) || {};
-      const hi = r.hands && r.hands[id];
+      const hi = h.dbl ? null : r.hands && r.hands[id]; // 더블 보드 족보는 '최고 족보' 기록에 안 섞음
       return { id, userId: p.userId || null, delta: r.deltas[id] || 0, won: r.winners.includes(id), handName: hi ? hi.name : null, handRank: hi ? (typeof hi.rank === 'number' ? hi.rank : hi.category) : null };
     });
     // 12/21 사장님 「다 기록되게」: AI 패를 본 판도 전적에 남김 (예전엔 여기서 빼고 끝냈음)
@@ -2287,6 +2306,7 @@ class Room {
   if (this.online) return false; // 온라인 테이블에서는 아무도 남의 패를 못 봄
   if (!p || !p.ownerOk || p.isBot || p.role !== 'player' || p.leaving) return false;
   if ((this.settings.game || 'holdem') !== 'holdem') return false;
+  if (this.settings.dbl || (this.hand && this.hand.dbl)) return false; // 더블 보드(친구끼리만): 아무도 남의 패를 못 봄
 
   const seated = this.players.filter((x) => x.id !== p.id && !x.leaving && x.role === 'player');
   return this.practice || seated.length > 0; // 일반 방은 AI 가 한 명이라도 앉아 있어야
@@ -2295,6 +2315,7 @@ class Room {
 /** 전체 패 보기가 지금 켜져 있나 — 연습 방은 처음부터 켬 · 조건이 깨지면 꺼 둠 (친구가 나가도 저절로 다시 켜지지 않게) */
 aiPeekOn(p) {
   if (!p || !p.ownerOk) return false;
+  if (this.settings.dbl || (this.hand && this.hand.dbl)) return false; // 더블 보드: 전에 켜 둔 상태여도 안 보임
   if (p.aiPeek === undefined && this.practice && this.aiPeekAllowed(p)) p.aiPeek = true;
 
   return !!p.aiPeek;
@@ -2472,6 +2493,7 @@ viewFor(viewerId) {
         no: this.handNo,
         stage: rv ? (rv.allin ? 'allin' : 'showdown') : h.stage,
         board: rv ? h.board.slice(0, rv.board) : h.board.slice(),
+        ...(h.dbl ? { dbl: h.dbl, board2: rv ? h.board2.slice(0, rv.board) : h.board2.slice(), myOut: (me && h.seatOf(me.id) && h.seatOf(me.id).out) || null } : null), // 버린 카드는 본인에게만
         reveal: rv ? { allin: rv.allin, squeeze: rv.squeeze, shown: rv.shown.length } : null,
         pot: h.collectedPot,
         totalPot: h.totalPot,
@@ -2486,7 +2508,7 @@ viewFor(viewerId) {
         legal: me ? h.legalActions(me.id) : null,
         phase: h.phase && me && h.seatOf(me.id) && !h.seatOf(me.id).folded ? {
           kind: h.phase,
-          done: h.phase === 'open' ? h.seatOf(me.id).open !== null : !!h.seatOf(me.id).pick,
+          done: h.phase === 'discard' ? !!h.seatOf(me.id).out : h.phase === 'open' ? h.seatOf(me.id).open !== null : !!h.seatOf(me.id).pick,
           open: h.seatOf(me.id).open,
           best: h.phase === 'pick' ? bestPair(h.seatOf(me.id).hole) : null,
           waiting: h.phasePending().length,
@@ -2519,6 +2541,7 @@ viewFor(viewerId) {
       hasPassword: !!this.settings.password,
       approval: !!this.settings.approval,
       bounty27: !!this.settings.bounty27,
+      dbl: this.settings.dbl || '',
       handNo: this.handNo,
       online: humans.some((p) => p.connected),
       touchedAt: this.touchedAt,
@@ -2573,9 +2596,10 @@ viewFor(viewerId) {
     if (this.showIds.includes(id)) return;
     const hs = h.seatOf(id);
     if (!hs) return;
-    const idx = [0, 1, '0', '1'].includes(which) ? Number(which) : null;
-    const next = idx === null ? [0, 1] : [...new Set([...(this.showOne[id] || []), idx])];
-    if (next.length >= 2) {
+    const all = hs.hole.map((_, i) => i); // 보통 두 장 · 더블 보드는 세 장일 수 있음
+    const idx = which !== undefined && which !== null && all.map(String).includes(String(which)) ? Number(which) : null;
+    const next = idx === null ? all : [...new Set([...(this.showOne[id] || []), idx])];
+    if (next.length >= all.length) {
       this.showIds.push(id);
       delete this.showOne[id];
       this.pushFeed(`${this.name(id)}님이 패를 보여 줬어요 · ${hs.hole.map(cardTxt).join(' ')}`);
@@ -2585,7 +2609,7 @@ viewFor(viewerId) {
     }
     const last = (this.history || []).slice(-1)[0];
     // 모두 폴드시키고 이긴 사람이 2·7 두 장을 다 보여 주면 27 바운티
-    const b = next.length >= 2 && h.result.type === 'fold' && this.bountyWinner() === id ? this.payBounty() : null;
+    const b = next.length >= all.length && h.result.type === 'fold' && this.bountyWinner() === id ? this.payBounty() : null;
     if (b) {
       const text = this.bountyText(b);
       this.pushFeed(text);
@@ -2615,9 +2639,9 @@ viewFor(viewerId) {
     if (!h || !h.finished || h.kind || !h.result || h.result.type !== 'fold' || !Array.isArray(h.rabbit) || !h.rabbit.length) throw new RoomError('모두 폴드로 끝난 판에서만 볼 수 있어요');
     if (this.rabbitOn) return;
     this.rabbitOn = true;
-    this.pushFeed(`🐰 ${p.name}님이 남은 카드를 열었어요 · ${h.rabbit.map(cardTxt).join(' ')}`);
+    this.pushFeed(`🐰 ${p.name}님이 남은 카드를 열었어요 · ${h.rabbit.map(cardTxt).join(' ')}${h.rabbit2 ? ` / ${h.rabbit2.map(cardTxt).join(' ')}` : ''}`);
     const last = (this.history || []).slice(-1)[0];
-    if (last && last.no === this.handNo) last.rabbit = h.rabbit.slice();
+    if (last && last.no === this.handNo) { last.rabbit = h.rabbit.slice(); if (h.rabbit2) last.rabbit2 = h.rabbit2.slice(); }
     this.holdNext(3000); // 카드를 볼 시간: 다음 판까지 3초는 남긴다
     this.touch();
   }
@@ -2640,7 +2664,7 @@ viewFor(viewerId) {
     this.lastHoles = { no: this.handNo, cards: Object.fromEntries((h.seats || []).filter((s) => Array.isArray(s.hole)).map((s) => [s.id, s.hole.slice()])) };
     if (r.bounty) this.pushFeed(this.bountyText(r.bounty));
     const pr = this.publicResult(r);
-    const hands = Object.entries(pr.hands || {}).map(([id, v]) => ({ id, name: this.name(id), cards: v.hole, hand: v.name, won: r.winners.includes(id) }));
+    const hands = Object.entries(pr.hands || {}).map(([id, v]) => ({ id, name: this.name(id), cards: v.hole, hand: v.name, ...(v.name2 ? { hand2: v.name2 } : {}), won: r.winners.includes(id) }));
     this.history = this.history || [];
     this.history.push({
       no: this.handNo,
@@ -2648,6 +2672,7 @@ viewFor(viewerId) {
       game: h.kind || 'holdem',
       type: r.type,
       board: (r.board || h.board || []).slice(),
+      ...(h.dbl ? { dbl: h.dbl, board2: h.board2.slice(), rabbit2: r.type === 'fold' && h.rabbit2 ? h.rabbit2.slice() : null, sides: r.sides && r.sides[0].length ? r.sides.map((a) => a.map((w) => this.name(w))) : null } : {}),
       pot: h.totalPot,
       winners: r.winners.map((w) => this.name(w)),
       hands,
@@ -2692,7 +2717,7 @@ viewFor(viewerId) {
     const hands = {};
     for (const [id, v] of Object.entries(r.hands || {})) {
       if (!this.handShown(id)) continue;
-      hands[id] = { hole: v.hole, best: v.best, name: v.name, category: v.category };
+      hands[id] = { hole: v.hole, best: v.best, name: v.name, category: v.category, ...(v.best2 ? { best2: v.best2, name2: v.name2, category2: v.category2 } : {}) };
     }
     return {
       type: r.type,
@@ -2702,8 +2727,9 @@ viewFor(viewerId) {
       redeal: r.redeal || null,
       carry: r.carry ? r.carry.amount : 0,
       board: r.board,
+      ...(r.board2 ? { board2: r.board2, sides: r.sides || null, rabbit2: r.type === 'fold' && this.hand && this.hand.rabbit2 ? this.hand.rabbit2 : [] } : {}),
       hands,
-      pots: r.potResults.map((p) => ({ amount: p.amount, winners: p.winners, returned: p.eligible.length === 1 })),
+      pots: r.potResults.map((p) => ({ amount: p.amount, winners: p.winners, returned: p.eligible.length === 1, ...(p.board ? { board: p.board } : {}) })),
       deltas: r.deltas,
       bounty: r.bounty ? { ...r.bounty, name: this.name(r.bounty.id) } : null, // 27 바운티 (deltas 와 따로)
       rabbit: r.type === 'fold' && this.hand && !this.hand.kind && Array.isArray(this.hand.rabbit) ? this.hand.rabbit : [], // 모두 폴드로 끝나면 남은 카드를 흐리게 바로 펼쳐 보여 준다
@@ -2748,7 +2774,7 @@ viewFor(viewerId) {
     // 예전엔 비밀번호 없는 '참가 승인' 방에서도 마스터 관전을 '운영자 관전'(앉기 불가)으로 넣었음 → 보통 관전자로 되돌림 (앉을 때 방장이 받아 줌)
     for (const p of r.players || []) if (p && p.masterPeek && !(r.settings && r.settings.password)) delete p.masterPeek;
     try {
-      r.hand = hand ? (hand.kind === 'seotda' ? SeotdaHand.fromJSON(hand) : hand.kind === 'omok' ? OmokGame.fromJSON(hand) : Hand.fromJSON(hand)) : null;
+      r.hand = hand ? (hand.kind === 'seotda' ? SeotdaHand.fromJSON(hand) : hand.kind === 'omok' ? OmokGame.fromJSON(hand) : hand.dbl ? DoubleHand.fromJSON(hand) : Hand.fromJSON(hand)) : null;
     } catch (e) { r.hand = null; r.voidHand(hand, '판을 되살리지 못해'); }
     // 진행 중인 판이 앞뒤가 안 맞으면(칩 합계·자리) 그 판은 없던 일로: 판 시작 전 칩으로 돌려주고 다음 판
     if (r.hand && !r.hand.finished && !r.handConsistent()) { const h0 = r.hand; r.hand = null; r.voidHand(h0, '서버가 다시 켜지며'); }
@@ -2760,7 +2786,7 @@ viewFor(viewerId) {
     });
     // 타이머 다시 걸기
     if (r.hand && !r.hand.finished && r.hand.phase) {
-      r.phaseDeadline = now() + PHASE_MS; // 고르는 단계 중에 다시 켜졌으면 10초 다시
+      r.phaseDeadline = now() + (r.hand.phaseMs || PHASE_MS); // 고르는 단계 중에 다시 켜졌으면 10초 다시
       r.phaseKey = r.handNo + ':' + r.hand.phase;
       r.afterHandChange();
     } else if (r.hand && !r.hand.finished) {

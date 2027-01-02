@@ -7,6 +7,7 @@ const express = require('express');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const { Room, RoomError, sanitizeSettings, makeCode, guestNameCheck, botStack } = require('./room');
+const { DBL_NAMES } = require('./games/double');
 const { createVoiceTalk } = require('./voice-talk');
 const { isOwnerName } = require('./masters');
 const { createMembers } = require('./members');
@@ -348,7 +349,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     //    (사람이 둘 이상인 판만 — 혼자 AI 상대로 쌓기 막기)
     //  · AI 연습 · 정기전은 뺌
     room.onHand = (h) => {
-      if (h.kind) return;
+      if (h.kind || h.dbl) return; // 더블 보드는 보통 홀덤 실력 지표에 안 섞음
       const w = room.wallet && !room.online ? room.wallet : null;
       const main = (mtt.mainOf && mtt.mainOf(room)) || room;
       if (w ? !room.handPlayers.includes(w.pid) : (room.practice || room.isDaily || main.isDaily)) return;
@@ -802,7 +803,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       maxPlayers: r.settings.maxPlayers,
       hasPassword: !!r.settings.password,
       approval: r.settings.approval,
-      settings: { startChips: r.settings.startChips, sb: r.settings.sb, bb: r.settings.bb, bounty27: !!r.settings.bounty27 },
+      settings: { startChips: r.settings.startChips, sb: r.settings.sb, bb: r.settings.bb, bounty27: !!r.settings.bounty27, dbl: r.settings.dbl || '' },
       // 초대 링크 화면에서 빈자리를 고를 수 있게: 자리 수와 앉은 사람
       tableSeats: r.tableSeats, game: r.settings.game || 'holdem',
       seats: r.seated.map((p) => ({ seat: p.seat, name: p.name, avatar: p.avatar, bot: !!p.isBot })),
@@ -858,7 +859,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
     }
     return [
       `${host}님이 ${name} 방에 초대했어요 · ${brand}`,
-      [`방 코드 ${r.code}`, game === 'seotda' ? `${kind} · 판돈 ${num(s.bb)}` : `일반 게임 · 블라인드 ${num(s.sb)}/${num(s.bb)}`,
+      [`방 코드 ${r.code}`, game === 'seotda' ? `${kind} · 판돈 ${num(s.bb)}` : `${s.dbl ? `더블 보드 ${DBL_NAMES[s.dbl]}` : '일반 게임'} · 블라인드 ${num(s.sb)}/${num(s.bb)}`,
         `시작 칩 ${num(s.startChips)}`, `지금 ${r.seated.length}/${s.maxPlayers}명`].join(' · '),
     ];
   }
@@ -1174,7 +1175,7 @@ function createServer({ port = 3000, dataFile = null, publicUrl = process.env.PU
       else if (!(payload.code === undefined && payload.bots !== undefined)) { try { guestNameCheck(payload.name); } catch (e) { return fail(ack, e); } } // 손님은 진짜 닉네임 (AI 연습 제외)
       let bought = null;
       try {
-        let settings = sanitizeSettings({ ...(payload.settings || {}), approval: false, password: '' });
+        let settings = sanitizeSettings({ ...(payload.settings || {}), dbl: '', approval: false, password: '' });
         const ip = checkCreate(socket, true, user);
         // 연습 테이블(찬덤 홀덤 로비): 지갑에서 바이인을 꺼내 상주 플레이어들과
         if (payload.table) {
