@@ -12,13 +12,14 @@ class IllegalAction extends Error {}
  * dealerIndex: players 배열 안에서 딜러 버튼 위치
  */
 class Hand {
-  constructor({ players, dealerIndex, sb, bb, deck, ante = 0, posts = [] }) {
+  constructor({ players, dealerIndex, sb, bb, deck, ante = 0, posts = [], dbl = '' }) {
     if (players.length < 2) throw new Error('최소 2명이 필요합니다');
     this.sb = sb;
     this.bb = bb;
     this.dealerIndex = dealerIndex;
     this.deck = deck ? deck.slice() : shuffle(newDeck());
     this.board = [];
+    if (dbl) { this.dbl = dbl; this.board2 = []; } // 더블 보드 (games/double.js)
     this.stage = 'preflop';
     this.log = [];
     this.result = null;
@@ -46,8 +47,8 @@ class Hand {
       this.bbIndex = (dealerIndex + 2) % n;
     }
 
-    // 홀카드 2장씩: 스몰 블라인드부터 시계방향
-    for (let r = 0; r < 2; r++) {
+    // 홀카드 2장씩 (더블 보드는 3장): 스몰 블라인드부터 시계방향
+    for (let r = 0; r < (dbl ? 3 : 2); r++) {
       for (let k = 0; k < n; k++) this.seats[(this.sbIndex + k) % n].hole.push(this.draw());
     }
 
@@ -76,8 +77,10 @@ class Hand {
     }
     this.currentBet = bb; // 빅 블라인드가 짧게 올인했어도 콜 기준은 빅 블라인드 전액
     this.toAct = -1;
-    this.moveToNext(this.bbIndex);
+    this.startBetting();
   }
+
+  startBetting() { this.moveToNext(this.bbIndex); }
 
   draw() { return this.deck.shift(); }
 
@@ -272,10 +275,11 @@ class Hand {
     this.currentBet = 0;
     this.minRaise = this.bb;
     this.draw(); // 번 카드
-    if (this.stage === 'preflop') { this.stage = 'flop'; this.board.push(this.draw(), this.draw(), this.draw()); }
-    else if (this.stage === 'flop') { this.stage = 'turn'; this.board.push(this.draw()); }
-    else if (this.stage === 'turn') { this.stage = 'river'; this.board.push(this.draw()); }
-    this.pushLog({ type: 'street', board: this.board.slice() });
+    const n = this.stage === 'preflop' ? 3 : 1;
+    this.stage = this.stage === 'preflop' ? 'flop' : this.stage === 'flop' ? 'turn' : 'river';
+    for (let i = 0; i < n; i++) this.board.push(this.draw());
+    if (this.board2) for (let i = 0; i < n; i++) this.board2.push(this.draw());
+    this.pushLog({ type: 'street', board: this.board.slice(), ...(this.board2 ? { board2: this.board2.slice() } : {}) });
   }
 
   orderFromButton() {
@@ -312,11 +316,14 @@ class Hand {
   rabbitCards() {
     const deck = this.deck.slice();
     const board = this.board.slice();
+    const board2 = this.board2 ? this.board2.slice() : null;
     while (board.length < 5 && deck.length > 1) {
       deck.shift(); // 번 카드
       const n = board.length === 0 ? 3 : 1;
       for (let i = 0; i < n; i++) board.push(deck.shift());
+      if (board2) for (let i = 0; i < n; i++) board2.push(deck.shift());
     }
+    if (board2) this.rabbit2 = board2.slice(this.board2.length);
     return board.slice(this.board.length);
   }
 
@@ -354,8 +361,8 @@ class Hand {
     for (const s of this.seats) deltas[s.id] = s.stack - s.startStack;
     this.toAct = -1;
     this.finished = true;
-    this.result = { ...info, board: this.board.slice(), payouts, deltas };
-    this.pushLog({ type: 'end', winners: info.winners, result: info.type });
+    this.result = { ...info, board: this.board.slice(), ...(this.board2 ? { board2: this.board2.slice() } : {}), payouts, deltas };
+    this.pushLog({ type: 'end', winners: info.winners, result: info.type, ...(info.sides ? { sides: info.sides } : {}) });
   }
 
   get totalPot() { return this.seats.reduce((a, s) => a + s.contributed, 0) + (this.dead || 0); }

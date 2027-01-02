@@ -3559,3 +3559,30 @@ body.in-room[data-theme="holdem"] .seat[data-set="set-jaeuk"] .seat-name { box-s
 .mb-act em { font-style: normal; font-size: .78rem; opacity: .8; }
 .mb-phone { flex-basis: 100%; text-align: left; background: none; border: 0; padding: 6px 0 2px; color: inherit; opacity: .75; font: inherit; font-size: .78rem; text-decoration: underline; cursor: pointer; }
 .mb-group { display: grid; gap: 6px; padding: 8px; border: 1px solid rgba(232, 179, 58, .5); border-radius: 14px; }
+
+/* ── 더블 보드 (2027-01-02): 바닥 두 줄 · 내 카드 세 장 · 버리기 ── */
+form[data-game=seotda] .dbl-set, form[data-game=omok] .dbl-set { display: none; }
+form:has(input[name=dbl]:not([value=""]):checked) .b27-sw { display: none; }
+.dbl-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dbl-pick .seg-opt span { word-break: keep-all; }
+.dbl-note { word-break: keep-all; margin: 6px 0 0; }
+.dbl-boards { display: flex; flex-direction: column; gap: 5px; align-items: center; }
+.dbl-boards .board { position: relative; }
+.bd-lbl { font-style: normal; font-size: .66rem; font-weight: 900; line-height: 1; padding: 3px 5px; border-radius: 6px; background: rgba(0, 0, 0, .55); color: #ffe9b0; white-space: nowrap; }
+.dbl-boards .bd-lbl { position: absolute; right: -7px; top: -6px; z-index: 5; background: #1b2436; border: 1px solid rgba(232, 179, 58, .6); }
+.dbl-boards .board .card-md { --w: min(44px, 11.4vw); }
+@media (min-width: 700px) { .dbl-boards .board .card-md { --w: 60px; } }
+body.in-room[data-theme="holdem"] .game[data-orient="land"] .dbl-boards .board .card-md { --w: calc(38px * var(--ts, 1.45)); }
+.result-dbl { align-items: stretch; gap: 3px; }
+.result-dbl p { margin: 2px 0 0; text-align: center; font-size: .72rem; }
+.dbl-win { display: flex; align-items: center; gap: 6px; font-size: .78rem; white-space: nowrap; }
+.dbl-win b { color: var(--gold-hi); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.seat-mycards.three .card-lg { --w: min(50px, 12.6vw) !important; margin-left: -12px; }
+.seat-mycards.three .card:nth-child(1) { transform: rotate(-8deg) translate(4px, 4px); margin-left: 0; }
+.seat-mycards.three .card:nth-child(2) { transform: none; }
+.seat-mycards.three .card:nth-child(3) { transform: rotate(8deg) translate(-4px, 4px); }
+.sd-pick-row.dbl-drop .sd-pick-card { opacity: 1; }
+.sd-pick-row.dbl-drop .sd-pick-card.on { border-color: #ff8a7a; box-shadow: 0 0 12px rgba(255, 120, 100, .55); }
+/* 가로 화면: 결과가 내 얼굴을 가리지 않게 팟 자리에 겹쳐서 두 줄만 */
+.game[data-orient="land"] .result-dbl { top: calc(100% - 46px); padding: 5px 10px; z-index: 6; }
+.game[data-orient="land"] .result-dbl p { display: none; }
