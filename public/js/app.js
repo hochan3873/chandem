@@ -4297,7 +4297,7 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
       <label class="seg-opt"><input type="radio" name="dbl" value="" ${!DBL_NAMES[s.dbl] ? 'checked' : ''}><span>보통 홀덤<small>두 장 · 바닥 한 줄</small></span></label>
       ${Object.keys(DBL_NAMES).map((k) => `<label class="seg-opt"><input type="radio" name="dbl" value="${k}" ${s.dbl === k ? 'checked' : ''}><span>${DBL_NAMES[k]}<small>${DBL_HOW[k]}</small></span></label>`).join('')}
     </div>
-    <p class="muted small dbl-note">카드 세 장에 바닥이 두 줄이에요. 위쪽 승자와 아래쪽 승자가 팟을 반씩 가져가고, 둘 다 이기면 전부 가져가요. 친구끼리만 해요 (AI 없음).</p>
+    <p class="muted small dbl-note">카드 세 장에 바닥이 두 줄이에요. 위쪽 승자와 아래쪽 승자가 팟을 반씩 가져가고, 둘 다 이기면 전부 가져가요. 친구 방에서만 해요.</p>
   </fieldset>
   <fieldset class="fieldset seotda-only">
     <legend>섯다 방식</legend>
@@ -5002,7 +5002,7 @@ function renderLobby() {
       <div class="plist">
         ${players.map((p) => playerRowHTML(p, st, isHost)).join('') || '<p class="muted">아직 참가자가 없어요</p>'}
       </div>
-      ${isHost && !s.dbl && players.length < s.maxPlayers ? '<button class="btn btn-sm btn-outline add-bot" id="add-bot">봇 추가</button>' : ''}
+      ${isHost && players.length < s.maxPlayers ? '<button class="btn btn-sm btn-outline add-bot" id="add-bot">봇 추가</button>' : ''}
       ${specs.length ? `<h3 class="sub-title">관전자 ${specs.length}명</h3><div class="plist">${specs.map((p) => playerRowHTML(p, st, isHost)).join('')}</div>` : ''}
     </section>
     ${gameOf(st) !== 'omok' && s.maxPlayers <= 10 ? `<section class="panel"><h2 class="sec-title">자리 고르기</h2>${seatMapHTML(st)}<p class="muted small center">${me && me.role === 'player' ? '빈자리를 누르면 그 자리로 옮겨요' : '빈자리를 누르면 그 자리에 앉아요'} · 딜러 버튼은 번호 순서(시계 방향)로 돌아요</p></section>` : ''}
