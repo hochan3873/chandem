@@ -112,6 +112,7 @@ function weigh(hand, id, stats, pctOf, board, known) {
     const [a, b] = COMBOS[i];
     if (known.has(a) || known.has(b)) continue;
     const p = pctOf[i];
+    if (hand.bomb) { w[i] = 1; continue; } // 밤팟: 첫 베팅이 없어 어떤 패든 들고 있을 수 있음
     let v = 1 / (1 + Math.exp((p - wide) / 0.035)) + 0.01;
     if (kind === 'call' && p < 0.04) v *= 0.35;                                    // 아주 센 패면 되받아 올렸을 것
     if ((kind === 'limp' || kind === 'check') && p < 0.08) v *= 0.4;
