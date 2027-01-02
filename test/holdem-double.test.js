@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 const { DoubleHand } = require('../server/games/double');
 const { newDeck } = require('../server/engine/cards');
 const { Room, sanitizeSettings } = require('../server/room');
+const AI = require('../server/bot-double');
+const { STYLES } = require('../server/bot');
 
 // 둘이서 딜러 0: A, B 순서로 한 장씩 세 바퀴 · 번 · 위 3 · 아래 3 · 번 · 위 · 아래 · 번 · 위 · 아래
 function deckFor(a, b, up, low) {
@@ -128,13 +130,65 @@ test('설정: 홀덤 일반 게임만 · 27 바운티와 같이 안 됨 · 이�
   assert.equal(sanitizeSettings({ dbl: 'crazy', bounty27: true }).bounty27, false);
 });
 
-test('방: AI 는 못 앉히고 · 게임 중엔 방식이 안 바뀜', (t) => {
-  const { room, ps } = make('crazy'); t.after(() => room.destroy && room.destroy());
-  assert.throws(() => room.addBot(ps[0].id), /친구끼리/);
-  room.updateSettings(ps[0].id, { ...room.settings, dbl: '' });
+test('방: AI 를 앉히고 · 앉은 채로 방식을 바꿀 수 있음', (t) => {
+  const { room, ps } = make('crazy'); t.after(() => { for (const k of Object.keys(room.timers)) room.clearTimer(k); });
   room.addBot(ps[0].id);
-  assert.throws(() => room.updateSettings(ps[0].id, { ...room.settings, dbl: 'super' }), /친구끼리/);
+  room.updateSettings(ps[0].id, { ...room.settings, dbl: 'super' });
+  assert.equal(room.settings.dbl, 'super');
   for (const p of [...ps]) assert.ok(room.viewFor(p.id));
+});
+
+test('방: AI 가 차례와 버리기를 스스로 한다', (t) => {
+  for (const dbl of ['pine', 'crazy', 'super']) {
+    const { room, ps } = make(dbl); t.after(() => { for (const k of Object.keys(room.timers)) room.clearTimer(k); });
+    const b = room.addBot(ps[0].id);
+    room.start ? room.start(ps[0].id) : room.startGame(ps[0].id);
+    const h = room.hand; let g = 0, botMoves = 0;
+    while (!h.finished && g++ < 200) {
+      if (h.phase) { const before = h.phasePending().includes(b.id); if (before) { room.botPhase(); assert.ok(!h.phase || !h.phasePending().includes(b.id)); botMoves++; } else room.onPhaseTimeout(); continue; }
+      const id = h.currentId;
+      if (id === b.id) { room.botTurn(); botMoves++; } else { const la = h.legalActions(id); room.act(id, { type: la.canCheck ? 'check' : 'call' }); }
+    }
+    assert.ok(h.finished, dbl); assert.ok(botMoves > 0);
+  }
+});
+
+const botPlay = (h, guard) => {
+  let g = 0;
+  while (!h.finished && g++ < 400) {
+    const id = h.phase ? h.phasePending()[0] : h.currentId;
+    const back = guard ? guard(h, id) : () => {};
+    let a;
+    try { a = h.phase ? { type: 'discard', index: AI.pickDiscard(h, id, 40) } : AI.decideDouble(h, id, STYLES[h.indexOf(id) % 10], {}); } finally { back(); }
+    if (h.phase) h.phaseAct(id, a); else h.act(id, a); // 규칙에 안 맞으면 여기서 오류
+  }
+  assert.ok(h.finished);
+};
+
+test('AI: 세 방식 모두 규칙에 맞는 행동만 하고 칩 합이 그대로', () => {
+  for (let k = 0; k < 120; k++) {
+    const n = 2 + (k % 8), players = Array.from({ length: n }, (_, i) => ({ id: 'p' + i, stack: 20 + Math.floor(Math.random() * 3000) }));
+    const all = players.reduce((s, p) => s + p.stack, 0);
+    const h = new DoubleHand({ players, dealerIndex: k % n, sb: 10, bb: 20, dbl: ['pine', 'crazy', 'super'][k % 3] });
+    botPlay(h);
+    assert.equal(h.seats.reduce((s, p) => s + p.stack, 0), all);
+  }
+});
+
+test('AI: 남의 패 · 버린 카드 · 덱을 읽지 않는다', () => {
+  const trap = (o, key) => { const v = o[key]; Object.defineProperty(o, key, { configurable: true, enumerable: true, get() { throw new Error('몰래 봤어요: ' + key); } }); return () => Object.defineProperty(o, key, { configurable: true, enumerable: true, writable: true, value: v }); };
+  for (let k = 0; k < 45; k++) {
+    const h = new DoubleHand({ players: [0, 1, 2, 3].map((i) => ({ id: 'p' + i, stack: 1500 })), dealerIndex: k % 4, sb: 10, bb: 20, dbl: ['pine', 'crazy', 'super'][k % 3] });
+    assert.ok(Array.isArray(h.deck));
+    botPlay(h, (hand, id) => { const un = [trap(hand, 'deck'), ...hand.seats.filter((s) => s.id !== id).flatMap((s) => [trap(s, 'hole'), trap(s, 'out')])]; return () => un.forEach((f) => f()); });
+  }
+});
+
+test('AI: 몫 계산 — 둘 다 이긴 패는 전부, 못 이길 패는 0, 한쪽만이면 반', () => {
+  const up = ['Ah', 'Kh', 'Qh', '2c', '3d'], low = ['As', 'Ks', 'Qs', '2d', '3c'];
+  const of = (hole) => AI.share({ hole, up, low, opps: [1], oppCards: 2, iters: 300 });
+  assert.ok(of(['Jh', 'Th']).eq > 0.5); assert.equal(of(['Jh', 'Th']).lose, 0);
+  assert.ok(AI.share({ hole: ['Jh', 'Th', '4c'], up, low: ['7s', '7d', '7h', '7c', 'Ac'], opps: [1], oppCards: 3, iters: 300 }).eq > 0.7);
 });
 
 test('방: 파인애플 한 판 — 버린 카드는 본인만 · 남의 패는 아무도 못 봄 · 기록엔 두 보드', (t) => {

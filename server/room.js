@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const { Hand, IllegalAction } = require('./engine/hand');
 const bot = require('./bot');
+const botDouble = require('./bot-double'); // 더블 보드 AI
 const botChat = require('./bot-chat'); // AI 한마디
 const { noteKey } = require('./player-notes');
 const { SeotdaHand, bestPair } = require('./games/seotda');
@@ -409,7 +410,6 @@ class Room {
   /** 연습용 봇을 자리에 앉힌다 */
   addBot(hostId) {
     this.requireHost(hostId);
-    if (this.settings.dbl) throw new RoomError('더블 보드는 친구끼리만 할 수 있어요 (AI 없음)');
     const used = new Set(this.players.map((p) => p.name));
     const def = bot.BOTS.find((b) => !used.has(b.name)) || bot.BOTS[crypto.randomInt(bot.BOTS.length)];
     const p = this.createPlayer(this.uniqueName(def.name), false, def.avatar);
@@ -488,6 +488,7 @@ class Room {
         const mv = omokAI.bestMove(h.cells, h.seatOf(p.id).color, this.settings.aiLevel);
         action = { type: 'place', x: mv.x, y: mv.y };
       } else if (h.kind === 'seotda') action = bot.decideSeotda(h, p.id, bot.STYLES[p.style || 0], this.stats, this.settings.aiLevel);
+      else if (h.dbl) action = botDouble.decideDouble(h, p.id, bot.STYLES[p.style || 0], this.stats);
       else action = bot.decide(h, p.id, bot.STYLES[p.style || 0], this.stats, this.settings.aiLevel);
     } catch (e) { console.error('[bot]', e); }
     try { this.act(p.id, action || { type: 'fold' }); }
@@ -835,7 +836,6 @@ class Room {
     const next = sanitizeSettings(input, this.settings);
     if (this.seated.length > next.maxPlayers) throw new RoomError('이미 앉은 인원보다 최대 인원을 적게 할 수 없어요');
     if (next.dbl && (this.practice || this.wallet || this.online)) next.dbl = '';
-    if (next.dbl && this.players.some((p) => p.isBot)) throw new RoomError('더블 보드는 친구끼리만 할 수 있어요. AI 를 먼저 내보내 주세요');
     const capWhy = this.chipDaily && !this.practice && !this.wallet && this.chipDaily.roomWhy(next, !!(this.host && this.host.ownerOk));
     if (capWhy) throw new RoomError(capWhy);
     this.settings = next;
@@ -1420,7 +1420,8 @@ class Room {
       if (!p || !(p.isBot || this.isAway(p))) continue;
       const seat = h.seatOf(id);
       try {
-        if (h.phase === 'discard') h.autoDiscard(id); // 더블 보드: 자리 비운 사람
+        if (h.phase === 'discard' && p.isBot) h.phaseAct(id, { type: 'discard', index: botDouble.pickDiscard(h, id) });
+        else if (h.phase === 'discard') h.autoDiscard(id); // 더블 보드: 자리 비운 사람
         else if (h.phase === 'open') h.phaseAct(id, { type: 'open', index: SeotdaHand.lowerIndex(seat.hole) });
         else if (h.phase === 'pick') h.phaseAct(id, { type: 'pick', cards: bestPair(seat.hole) });
       } catch (e) { console.error('[bot phase]', e.message); }
@@ -2306,7 +2307,7 @@ class Room {
   if (this.online) return false; // 온라인 테이블에서는 아무도 남의 패를 못 봄
   if (!p || !p.ownerOk || p.isBot || p.role !== 'player' || p.leaving) return false;
   if ((this.settings.game || 'holdem') !== 'holdem') return false;
-  if (this.settings.dbl || (this.hand && this.hand.dbl)) return false; // 더블 보드(친구끼리만): 아무도 남의 패를 못 봄
+  if (this.settings.dbl || (this.hand && this.hand.dbl)) return false; // 더블 보드: 아무도 남의 패를 못 봄
 
   const seated = this.players.filter((x) => x.id !== p.id && !x.leaving && x.role === 'player');
   return this.practice || seated.length > 0; // 일반 방은 AI 가 한 명이라도 앉아 있어야
