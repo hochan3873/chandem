@@ -12,7 +12,7 @@ class IllegalAction extends Error {}
  * dealerIndex: players 배열 안에서 딜러 버튼 위치
  */
 class Hand {
-  constructor({ players, dealerIndex, sb, bb, deck, ante = 0, posts = [], dbl = '' }) {
+  constructor({ players, dealerIndex, sb, bb, deck, ante = 0, posts = [], dbl = '', bomb = 0 }) {
     if (players.length < 2) throw new Error('최소 2명이 필요합니다');
     this.sb = sb;
     this.bb = bb;
@@ -47,14 +47,23 @@ class Hand {
       this.bbIndex = (dealerIndex + 2) % n;
     }
 
-    // 홀카드 2장씩 (더블 보드는 3장): 스몰 블라인드부터 시계방향
-    for (let r = 0; r < (dbl ? 3 : 2); r++) {
+    // 홀카드 2장씩 (더블 보드는 3장 · 밤팟 두 줄 'two' 는 2장): 스몰 블라인드부터 시계방향
+    for (let r = 0; r < (dbl && dbl !== 'two' ? 3 : 2); r++) {
       for (let k = 0; k < n; k++) this.seats[(this.sbIndex + k) % n].hole.push(this.draw());
     }
 
     this.currentBet = 0;
     this.minRaise = bb;
     this.dead = 0; // 앤티처럼 팟에만 들어가는 칩 (누구의 베팅도 아님)
+    if (bomb > 0) {
+      // 밤팟: 블라인드 · 앤티 없이 모두 같은 칩을 내고, 첫 베팅 없이 바로 플랍으로
+      this.bomb = bomb;
+      for (let k = 0; k < n; k++) this.post((this.sbIndex + k) % n, bomb, '밤팟');
+      this.currentBet = bomb;
+      this.toAct = -1;
+      this.startBetting();
+      return;
+    }
     this.post(this.sbIndex, sb, '스몰 블라인드');
     this.post(this.bbIndex, bb, '빅 블라인드');
     if (ante > 0) {
@@ -80,7 +89,10 @@ class Hand {
     this.startBetting();
   }
 
-  startBetting() { this.moveToNext(this.bbIndex); }
+  startBetting() {
+    if (this.bomb) { this.endStreet(); return; } // 밤팟: 바로 플랍 (낸 사람이 모두 올인이면 끝까지 깐다)
+    this.moveToNext(this.bbIndex);
+  }
 
   draw() { return this.deck.shift(); }
 

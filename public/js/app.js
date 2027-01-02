@@ -4070,7 +4070,7 @@ function roomItemHTML(r) {
   return `<div class="lr-item">
     <span class="lr-icon">${P.hubIcon(HUB_GAME_ICON[r.game] || 'spade')}</span>
     <div class="lr-main"><b>${esc(r.hostName || '방장')}님의 ${info.name}${sub}</b>${r.hasPassword ? P.hubIcon('lock', 'hic-xs') : ''}
-      <small>${status} · ${r.players}/${r.maxPlayers}명${r.spectators ? ` · 관전 ${r.spectators}` : ''}${r.bots ? ` · ${r.game === 'holdem' ? '상주' : '봇'} ${r.bots}` : ''}${r.dbl ? ` · <b class="lr-b27">더블 보드 ${esc(DBL_NAMES[r.dbl] || '')}</b>` : ''}${r.bounty27 ? ' · <b class="lr-b27">27 바운티</b>' : ''}</small></div>
+      <small>${status} · ${r.players}/${r.maxPlayers}명${r.spectators ? ` · 관전 ${r.spectators}` : ''}${r.bots ? ` · ${r.game === 'holdem' ? '상주' : '봇'} ${r.bots}` : ''}${r.dbl ? ` · <b class="lr-b27">더블 보드 ${esc(DBL_NAMES[r.dbl] || '')}</b>` : ''}${r.bounty27 ? ' · <b class="lr-b27">27 바운티</b>' : ''}${r.bomb ? ` · <b class="lr-b27">밤팟 ${bombEvery(r.bomb)}</b>` : ''}</small></div>
     <div class="lr-btns">
       <button class="btn btn-sm btn-outline" data-watch="${esc(r.code)}">관전</button>
       ${canJoin ? `<button class="btn btn-sm btn-gold" data-enter="${esc(r.code)}">${r.phase === 'playing' ? '참가 신청' : '참가'}</button>` : ''}
@@ -4279,6 +4279,10 @@ const GAME_NAMES = { holdem: '♠ 찬덤 홀덤', seotda: '섯다', omok: '오�
 const DBL_NAMES = { pine: '파인애플', crazy: '크레이지 파인애플', super: '슈퍼 홀덤' };
 const shortHand = (n) => n.replace(/\s*\(.*\)$/, ''); // 두 줄을 한 번에 보여 줄 땐 괄호 설명은 뺌
 const DBL_HOW = { pine: '첫 베팅 전에 한 장 버리기', crazy: '플랍 베팅 뒤에 한 장 버리기', super: '안 버리고 세 장 끝까지' };
+// 밤팟: 모두 빅 블라인드의 5배씩 내고 첫 베팅 없이 바로 플랍 (시간마다 한 판 · 방장이 아무 때나 한 판)
+const BOMB_X = 5;
+const bombEvery = (m) => (m === 60 ? '1시간마다' : `${m}분마다`);
+const bombRows = (s) => (s.bomb ? `<li><span>밤팟</span><b>${bombEvery(s.bomb)} · 바닥 ${s.dbl || s.bombBoards === 2 ? '두 줄' : '한 줄'}<br><small class="muted">모두 ${fmt(s.bb * BOMB_X)}씩 내고 바로 플랍</small></b></li>` : '');
 const gameOf = (st) => (st && st.room && st.room.settings && st.room.settings.game) || 'holdem';
 function gamePickHTML(cur, name = 'game') {
   return `<div class="seg game-pick">${Object.entries(GAME_NAMES).map(([k, t]) => `<label class="seg-opt"><input type="radio" name="${name}" value="${k}" ${cur === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
@@ -4298,6 +4302,16 @@ function settingsFormHTML(s, { forCreate = false } = {}) {
       ${Object.keys(DBL_NAMES).map((k) => `<label class="seg-opt"><input type="radio" name="dbl" value="${k}" ${s.dbl === k ? 'checked' : ''}><span>${DBL_NAMES[k]}<small>${DBL_HOW[k]}</small></span></label>`).join('')}
     </div>
     <p class="muted small dbl-note">카드 세 장에 바닥이 두 줄이에요. 위쪽 승자와 아래쪽 승자가 팟을 반씩 가져가고, 둘 다 이기면 전부 가져가요. 친구 방에서만 해요.</p>
+  </fieldset>
+  <fieldset class="fieldset bomb-set cash-only">
+    <legend>밤팟</legend>
+    <div class="seg bomb-pick">
+      ${[[0, '안 함'], [30, '30분마다'], [60, '1시간마다']].map(([v, t]) => `<label class="seg-opt"><input type="radio" name="bomb" value="${v}" ${(Number(s.bomb) || 0) === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}
+    </div>
+    <div class="seg bomb-pick bomb-boards">
+      ${[[1, '바닥 한 줄'], [2, '바닥 두 줄']].map(([v, t]) => `<label class="seg-opt"><input type="radio" name="bombBoards" value="${v}" ${(Number(s.bombBoards) === 2 ? 2 : 1) === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}
+    </div>
+    <p class="muted small dbl-note">정한 시간마다 한 판은 모두 빅 블라인드의 5배를 내고, 첫 베팅 없이 바로 플랍부터 해요. 시작하기 전에 알려 줘요. 친구 방에서만 해요.</p>
   </fieldset>
   <fieldset class="fieldset seotda-only">
     <legend>섯다 방식</legend>
@@ -4472,6 +4486,7 @@ function readSettings(form) {
   return {
     dbl: cash && (fd.get('game') || form.dataset.game || 'holdem') === 'holdem' ? fd.get('dbl') || '' : '', // 더블 보드
     bounty27: cash && (fd.get('game') || form.dataset.game || 'holdem') === 'holdem' && fd.get('bounty27') === 'on' && !fd.get('dbl'), // 홀덤 일반 게임만
+    ...(fd.has('bomb') ? { bomb: cash && (fd.get('game') || form.dataset.game || 'holdem') === 'holdem' ? num('bomb') : 0, bombBoards: num('bombBoards') || 1 } : null), // 밤팟
     startChips: num('startChips'), turnSeconds: num('turnSeconds'), sb: num('sb'), bb: num('bb'),
     minPlayers: num('minPlayers'), maxPlayers: num('maxPlayers'),
     rebuyEnabled: fd.get('rebuyEnabled') === 'on', rebuyAmount: num('rebuyAmount'), rebuyFlex: fd.get('rebuyFlex') === 'on', rebuyLo: num('rebuyLo') || undefined, rebuyHi: num('rebuyHi') || undefined, rebuyMax: fd.get('mode') === 'tournament' && fd.get('rebuyMaxT') ? num('rebuyMaxT') : num('rebuyMax'),
@@ -4506,7 +4521,7 @@ const DEFAULTS = { startChips: 1000, sb: 10, bb: 20, minPlayers: 2, maxPlayers: 
 function setSummaryText(s) {
   if (s.game === 'omok') return '';
   const mode = s.mode === 'tournament' ? '토너먼트' : '일반';
-  return `${DBL_NAMES[s.dbl] && mode === '일반' && (s.game || 'holdem') === 'holdem' ? `더블 보드 ${DBL_NAMES[s.dbl]}` : mode} · 시작 칩 ${fmt(Number(s.startChips) || 1000)}${s.bounty27 && mode === '일반' && (s.game || 'holdem') === 'holdem' ? ' · 27 바운티' : ''}`;
+  return `${DBL_NAMES[s.dbl] && mode === '일반' && (s.game || 'holdem') === 'holdem' ? `더블 보드 ${DBL_NAMES[s.dbl]}` : mode} · 시작 칩 ${fmt(Number(s.startChips) || 1000)}${s.bounty27 && mode === '일반' && (s.game || 'holdem') === 'holdem' ? ' · 27 바운티' : ''}${s.bomb && mode === '일반' && (s.game || 'holdem') === 'holdem' ? ` · 밤팟 ${bombEvery(Number(s.bomb))}` : ''}`;
 }
 /** 친구 방은 로그인한 사람만 (12/30) — 손님에게는 닉네임 칸 대신 로그인 버튼 */
 const needLogin = () => (!S.user && !S.auth) || !!(S.user && S.user.pending);
@@ -4807,6 +4822,7 @@ function renderJoin() {
         <li><span>방장</span><b>${esc(d.hostName || '-')}</b></li>
         <li><span>참가 인원</span><b>${d.players} / ${d.maxPlayers}명</b></li>
         ${d.settings.dbl ? `<li><span>방식</span><b>더블 보드 · ${esc(DBL_NAMES[d.settings.dbl] || '')}<br><small class="muted">${esc(DBL_HOW[d.settings.dbl] || '')}</small></b></li>` : ''}
+        ${bombRows(d.settings)}
         <li><span>시작 칩</span><b>${fmt(d.settings.startChips)}</b></li>
         <li><span>블라인드</span><b>${fmt(d.settings.sb)} / ${fmt(d.settings.bb)}</b></li>
         ${d.settings.bounty27 ? `<li><span>27 바운티</span><b>2·7로 이기면 모두에게서 5BB(${fmt(d.settings.bb * 5)})씩 받아요</b></li>` : ''}
@@ -4907,6 +4923,7 @@ function settingsSummaryHTML(s) {
   const sm = Number(s.sessionMinutes) || 0;
   return `<ul class="facts">
     ${s.dbl ? `<li><span>방식</span><b>더블 보드 · ${esc(DBL_NAMES[s.dbl] || '')}<br><small class="muted">${esc(DBL_HOW[s.dbl] || '')}</small></b></li>` : ''}
+    ${bombRows(s)}
     <li><span>시작 칩</span><b>${fmt(s.startChips)}</b></li>
     <li><span>블라인드</span><b>${fmt(s.sb)} / ${fmt(s.bb)}</b></li>
     ${s.bounty27 ? `<li><span>27 바운티</span><b>2·7로 이기면 모두에게서 5BB(${fmt(s.bb * 5)})씩 받아요</b></li>` : ''}
@@ -6503,7 +6520,11 @@ function feltInfoHTML(st) {
   const next = run && tn.nextAt && (tn.nextBb !== tn.bb) ? `<span class="fi-next">다음 블라인드 ${fmt(tn.nextSb)}/${fmt(tn.nextBb)} · ${tn.paused ? '멈춤' : `<i data-level-at="${tn.nextAt}">-</i> 후`}</span>` : '';
   const h = st.hand;
   const stage = h ? { preflop: '프리플랍', flop: '플랍', turn: '턴', river: '리버', showdown: '쇼다운', allin: '올인 승부' }[h.stage] || '' : '';
-  return `<div class="felt-info">${stage ? `<em class="fi-stage">${stage}</em>` : ''}${next}</div>`;
+  const bm = st.room.bomb; // 밤팟: 지금 판 · 다음 판 예고 · 남은 시간
+  const bomb = bm && bm.next ? `<span class="fi-bomb on">다음 판은 밤팟! 모두 ${fmt(bm.amount)}씩</span>`
+    : h && h.bomb && !h.finished ? `<span class="fi-bomb">밤팟 · 모두 ${fmt(h.bomb)}씩</span>`
+      : bm && bm.at ? `<span class="fi-next">밤팟 <i data-level-at="${bm.at}">-</i></span>` : '';
+  return `<div class="felt-info">${stage ? `<em class="fi-stage">${stage}</em>` : ''}${next}${bomb}</div>`;
 }
 
 // 리버(마지막 한 장)가 깔릴 때: 카드 위로 AI 영상 빛줄기가 '스윽' 지나간다
@@ -7181,7 +7202,7 @@ async function openHistory(tab = S.histTab || 'hands') {
     if (tab === 'hands') {
       const hs = (r && r.hands) || [];
       body = hs.length ? hs.map((x) => `<div class="hh">
-        <div class="hh-head"><b>#${x.no}</b><span>${x.type === 'fold' ? '모두 폴드' : '쇼다운'} · 팟 <b>${fmt(x.pot)}</b></span><span class="muted tiny">${hhmm(x.at)}</span></div>
+        <div class="hh-head"><b>#${x.no}</b>${x.bomb ? '<b class="hh-bomb">밤팟</b>' : ''}<span>${x.type === 'fold' ? '모두 폴드' : '쇼다운'} · 팟 <b>${fmt(x.pot)}</b></span><span class="muted tiny">${hhmm(x.at)}</span></div>
         <div class="hh-board">${(x.board || []).map((c) => cardHTML(c, { size: 'sm' })).join('')}${(x.rabbit || []).map((c) => cardHTML(c, { size: 'sm', cls: 'card-rabbit' })).join('')}${!(x.board || []).length && !(x.rabbit || []).length ? '<span class="muted small">바닥 카드 없이 끝남</span>' : ''}</div>
         ${x.dbl && ((x.board2 || []).length || (x.rabbit2 || []).length) ? `<div class="hh-board">${(x.board2 || []).map((c) => cardHTML(c, { size: 'sm' })).join('')}${(x.rabbit2 || []).map((c) => cardHTML(c, { size: 'sm', cls: 'card-rabbit' })).join('')}</div>` : ''}
         ${(x.hands || []).map((v) => `<div class="hh-hand ${v.won ? 'won' : ''}"><b>${esc(v.name)}</b>${v.cards.map((c) => cardHTML(c || '??', { size: 'xs' })).join('')}<span>${v.hand ? (v.hand2 ? `위 ${esc(v.hand)} / 아래 ${esc(v.hand2)}` : esc(v.hand)) : v.self ? '보여 줌' : ''}${v.won ? ' 🏆' : ''}</span></div>`).join('')}
@@ -7215,6 +7236,23 @@ function openLogModal() {
 }
 
 /** 방장: 게임 중 블라인드(섯다는 판돈) 올리기 제안 → 자리에 앉은 사람 모두 동의하면 다음 판부터 */
+function openBombModal(st) {
+  const b = st.room.bomb; const s = st.room.settings;
+  if (!b) return;
+  openModal('밤팟 한 판', `
+    <div class="stack">
+      <p class="muted keep">다음 판에 모두 <b>${fmt(b.amount)}</b>씩 내고, 첫 베팅 없이 바로 바닥 세 장을 펼쳐요. 그다음은 평소처럼 베팅해요.</p>
+      ${s.dbl ? '<button class="btn btn-gold" data-bomb="2">다음 판 밤팟</button>'
+    : `<div class="menu-quick"><button class="btn btn-gold" data-bomb="1">바닥 한 줄</button><button class="btn btn-gold" data-bomb="2">바닥 두 줄</button></div>
+      <p class="muted small keep">두 줄이면 위쪽 승자와 아래쪽 승자가 반씩 가져가요.</p>`}
+    </div>`, (body) => {
+    body.querySelectorAll('[data-bomb]').forEach((el) => { el.onclick = async () => {
+      const r = await emit('host:bomb', { on: true, boards: Number(el.dataset.bomb) });
+      if (r && r.ok !== false) { closeModal(); toast('다음 판은 밤팟이에요', 'ok'); }
+    }; });
+  });
+}
+
 function openBlindsModal(st) {
   const s = st.room.settings;
   const sd = gameOf(st) === 'seotda';
@@ -7271,6 +7309,7 @@ function openMenuModal() {
     if (hostHeirs(st).length) host.push(tile('pass', 'crown', '방장 넘기기', '나가지 않고 미리')); // 12/14 c
     if (st.players.some((p) => !p.leaving && p.id !== me.id)) host.push(tile('kick', 'door', '내보내기', st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id) ? '연결 끊긴 사람 있음' : '잘못 들어온 사람', st.players.some((p) => !p.isBot && !p.connected && p.id !== me.id) ? 'warn' : ''));
     if (cashGame && !st.room.blindVote) host.push(tile('blinds', 'up', g === 'seotda' ? '판돈 올리기' : '블라인드 올리기', '모두 동의하면'));
+    if (st.room.bomb) host.push(st.room.bomb.next ? tile('bombOff', 'flag', '밤팟 취소', '다음 판 밤팟') : tile('bomb', 'flag', '밤팟 한 판', `다음 판에 모두 ${fmt(st.room.bomb.amount)}씩`, 'gold'));
     if (canFinish(st)) {
       if (st.room.finalLeft) { host.push(tile('finish', 'flag', '끝내기 바꾸기', `남은 ${st.room.finalLeft}판`, 'gold')); host.push(tile('end', 'flag', '지금 끝내기', '대기실로', 'warn')); host.push(tile('finishCancel', 'play', '끝내기 취소')); }
       else host.push(tile('finish', 'flag', '게임 끝내기', '몇 판 더 할지 고르기'));
@@ -7344,6 +7383,8 @@ function openMenuModal() {
         if (m === 'end') { if (!confirm('게임을 끝내고 대기실로 돌아갈까요?')) return; const r = await emit('host:end'); if (r && r.scheduled) toast('이번 판이 끝나면 게임을 끝낼게요', 'info'); }
         if (m === 'leave') { await leaveRoom(); return; }
         if (m === 'blinds') { openBlindsModal(st); return; }
+        if (m === 'bomb') { openBombModal(st); return; }
+        if (m === 'bombOff') { const r = await emit('host:bomb', { on: false }); if (r && r.ok !== false) toast('다음 판 밤팟을 취소했어요', 'info'); }
         if (m === 'finish') { openFinishModal(); return; }
         if (m === 'finishCancel') await emit('host:finishCancel');
         if (m === 'seat') {
@@ -7387,6 +7428,10 @@ function runEffects(st) {
   if (h.result && once('win')) {
     app.classList.remove('tension');
     celebrate(st);
+  }
+  if (h.bomb && !h.result && once('bomb')) {
+    banner('밤팟!', `<span class="fx-hand">모두 ${fmt(h.bomb)}씩 · 바로 ${h.phase === 'discard' ? '한 장 버리고 플랍' : '플랍'}</span>`, 'win', 1700).classList.add('fx-b27');
+    sound.play('coins');
   }
   // 27 바운티: 쇼다운이면 승리 배너가 지나간 뒤, 모두 폴드였으면 두 장을 보여 준 순간
   if (h.result && h.result.bounty && once('b27')) {

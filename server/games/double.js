@@ -3,6 +3,7 @@
 //  pine  파인애플        : 첫 베팅 전에 한 장 버리고 2장으로
 //  crazy 크레이지 파인애플: 플랍 베팅까지 3장을 들고, 턴이 깔리기 전에 한 장 버림
 //  super 슈퍼 홀덤       : 안 버리고 3장을 끝까지
+//  two   (밤팟 두 줄)    : 카드는 보통 홀덤처럼 2장 · 바닥만 두 줄 — 방 설정에는 없고 밤팟에서만 씀
 const { Hand, IllegalAction } = require('../engine/hand');
 const { bestHand, compareScore, rankValue } = require('../engine/cards');
 const { distribute } = require('../engine/pots');
@@ -21,7 +22,7 @@ function pairValue(a, b) {
 
 class DoubleHand extends Hand {
   constructor(opts) {
-    super({ ...opts, dbl: DBL_NAMES[opts.dbl] ? opts.dbl : 'super' });
+    super({ ...opts, dbl: DBL_NAMES[opts.dbl] || opts.dbl === 'two' ? opts.dbl : 'super' });
   }
 
   get phase() { return this.discarding && !this.finished ? 'discard' : null; }

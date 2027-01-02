@@ -31,6 +31,8 @@ const DEFAULT_SETTINGS = {
   blindLevels: [],       // 토너먼트 블라인드 표 직접 지정 [[sb, bb], ...] (비우면 자동)
   ante: 'none',          // none | bb (BB 앤티: 빅 블라인드 자리가 BB만큼 앤티)
   dbl: '',               // 더블 보드 (친구 방 일반 게임 홀덤만): '' 보통 홀덤 | pine | crazy | super (games/double.js)
+  bomb: 0,               // 밤팟 (친구 방 일반 게임 홀덤만): 0 안 함 | 30 | 60 분마다 한 판
+  bombBoards: 1,         // 밤팟 바닥 줄 수: 1 | 2 (더블 보드 방은 늘 두 줄)
   bounty27: false,       // 27 바운티: 2·7로 이기면 그 판에 카드를 받은 모두에게서 5BB씩 (홀덤 일반 게임 · 게임머니 방만)
   timeBank: 30,          // 1인 타임뱅크(초): 턴 시간이 끝나면 자동으로 이어서 씀 (0 = 없음)
   reentryLevels: 0,      // 토너먼트 리바이·늦은 참가: 이 레벨이 끝나기 전까지 (0 = 없음)
@@ -76,6 +78,7 @@ function int(v, def) {
 
 /** 27 바운티를 켤 수 있는 방: 홀덤 일반 게임 (토너먼트는 안 됨) */
 const BOUNTY27_BB = 5;
+const BOMB_BB = 5; // 밤팟: 모두 빅 블라인드의 5배씩
 const bounty27Ok = (s) => (s.game || 'holdem') === 'holdem' && s.mode !== 'tournament' && !s.dbl;
 
 function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
@@ -137,6 +140,9 @@ function sanitizeSettings(input = {}, base = DEFAULT_SETTINGS) {
   }
   s.dbl = src.dbl === undefined ? (base.dbl || '') : Object.keys(DBL_NAMES).includes(src.dbl) ? src.dbl : '';
   if (s.game !== 'holdem' || s.mode === 'tournament') s.dbl = ''; // 더블 보드는 홀덤 일반 게임만
+  const bomb = src.bomb === undefined ? base.bomb : Number(src.bomb);
+  s.bomb = [30, 60].includes(bomb) && s.game === 'holdem' && s.mode !== 'tournament' ? bomb : 0; // 밤팟도 홀덤 일반 게임만
+  s.bombBoards = Number(src.bombBoards === undefined ? base.bombBoards : src.bombBoards) === 2 ? 2 : 1;
   if (!bounty27Ok(s)) s.bounty27 = false;
   if (s.mode !== 'tournament') s.rebuyMax = Math.max(1, s.rebuyMax); // 노리바인(다시 참가 0번)은 토너먼트만 (12/09)
   return s;
@@ -835,7 +841,7 @@ class Room {
     if (this.phase !== 'lobby') return this.updateSettingsLive(input);
     const next = sanitizeSettings(input, this.settings);
     if (this.seated.length > next.maxPlayers) throw new RoomError('이미 앉은 인원보다 최대 인원을 적게 할 수 없어요');
-    if (next.dbl && (this.practice || this.wallet || this.online)) next.dbl = '';
+    if (this.practice || this.wallet || this.online) { next.dbl = ''; next.bomb = 0; }
     const capWhy = this.chipDaily && !this.practice && !this.wallet && this.chipDaily.roomWhy(next, !!(this.host && this.host.ownerOk));
     if (capWhy) throw new RoomError(capWhy);
     this.settings = next;
@@ -853,18 +859,20 @@ class Room {
     for (const k of keep) src[k] = cur[k];
     const next = sanitizeSettings(src, cur);
     if (this.wallet) next.bounty27 = false;
+    if (!this.bombOk) next.bomb = 0;
     if (this.seated.length > next.maxPlayers) throw new RoomError(`지금 앉은 사람(${this.seated.length}명)보다 최대 인원을 적게 할 수 없어요`);
     const label = {
-      startChips: '늦게 온 사람 시작 칩', turnSeconds: '턴 시간', timeBank: '타임뱅크', ante: '앤티', bounty27: '27 바운티', maxPlayers: '최대 인원',
+      startChips: '늦게 온 사람 시작 칩', turnSeconds: '턴 시간', timeBank: '타임뱅크', ante: '앤티', bounty27: '27 바운티', bomb: '밤팟', bombBoards: '밤팟 바닥', maxPlayers: '최대 인원',
       rebuyEnabled: '리바인', rebuyAmount: '리바인 금액', rebuyMax: '리바인 횟수', rebuyFlex: '리바인 각자 정하기', rebuyLo: '리바인 최소', rebuyHi: '리바인 최대',
       resultSeconds: '결과 보는 시간', sessionMinutes: '게임 시간',
       password: '비밀번호', approval: '참가 승인',
     };
-    const show = (k, v) => (typeof v === 'boolean' ? (v ? '켬' : '끔') : k === 'password' ? (v ? '있음' : '없음') : k === 'ante' ? (v === 'bb' ? 'BB 앤티' : '없음') : typeof v === 'number' ? v.toLocaleString() : String(v || '-'));
+    const show = (k, v) => (typeof v === 'boolean' ? (v ? '켬' : '끔') : k === 'bomb' ? (v === 60 ? '1시간마다' : v ? `${v}분마다` : '안 함') : k === 'bombBoards' ? (v === 2 ? '두 줄' : '한 줄') : k === 'password' ? (v ? '있음' : '없음') : k === 'ante' ? (v === 'bb' ? 'BB 앤티' : '없음') : typeof v === 'number' ? v.toLocaleString() : String(v || '-'));
     const changed = [];
     for (const k of Object.keys(label)) if (JSON.stringify(cur[k]) !== JSON.stringify(next[k])) changed.push(`${label[k]} ${show(k, next[k])}`);
     if (!changed.length) return { changed: 0 };
     this.settings = next;
+    if ((cur.bomb || 0) !== (next.bomb || 0)) { this.setBombClock(); this.bombNext = 0; } // 바꾼 때부터 다시 잰다
     if (cur.sessionMinutes !== next.sessionMinutes) {
       this.endsAt = next.sessionMinutes > 0 && next.game !== 'omok' ? (this.startedAt || this.now()) + next.sessionMinutes * 60000 : null;
       if (this.endsAt && this.endsAt < this.now()) this.endsAt = this.now(); // 이미 지난 시간이면 이번 판 끝나고 정산
@@ -915,6 +923,7 @@ class Room {
       this.settlement = null;
       this.departed = [];
       this.startedAt = this.now();
+      this.setBombClock(); this.bombNext = 0;
       this.gameHand0 = this.handNo; // 이번 게임에서 몇 판 했는지 (친구 기록용)
       for (const p of [...this.players, ...(this.pending || [])]) p.gs = { hands: 0, won: 0 }; // 이번 게임에서 친 판 · 이긴 판 (친구 순위 승률 = 이긴 판 ÷ 친 판)
       this.endsAt = this.settings.sessionMinutes > 0 && this.settings.game !== 'omok' ? this.now() + this.settings.sessionMinutes * 60000 : null;
@@ -949,6 +958,38 @@ class Room {
     const lh = (this.history || []).slice(-1)[0] || null;
     const lastHand = lh ? { no: lh.no, board: lh.board, hands: lh.hands, winners: lh.winners, pot: lh.pot, type: lh.type } : null;
     return { at: this.now(), reason: reason || null, hands: Math.max(0, this.handNo - (this.gameHand0 || 0)), rows, bots: this.players.some((p) => p.isBot), sumNet, lastHand, leftCount: rows.filter((r) => r.left).length };
+  }
+
+  // ── 밤팟 ─────────────────────────────────────────
+  //  정한 시간(30분 · 1시간)이 지나면, 또는 방장이 누르면 '다음 판'을 밤팟으로. 반드시 먼저 알리고 그다음 판에 한다
+  /** 밤팟을 할 수 있는 방: 친구 방 홀덤 일반 게임 */
+  get bombOk() { return this.settings.game === 'holdem' && !this.isTournament && !this.practice && !this.wallet && !this.online; }
+  /** 모두가 낼 칩 */
+  bombAmount() { return BOMB_BB * this.blinds().bb; }
+  bombWhat(boards) { return `모두 ${this.bombAmount().toLocaleString()}씩 내고 바로 바닥 공개${this.settings.dbl || boards === 2 ? ' · 바닥 두 줄' : ''}`; }
+  setBombClock() { this.bombAt = this.settings.bomb > 0 && this.bombOk ? this.now() + this.settings.bomb * 60000 : null; }
+  /** 판이 끝났을 때: 다음 판 시작 전에 시간이 되면 예고한다 (이번이 마지막 판이면 안 함) */
+  checkBomb(startAt) {
+    if (this.bombNext || !this.bombAt || !this.bombOk || startAt < this.bombAt) return;
+    if (this.pendingEnd || (this.finalHands && this.finalLeft() === 0) || (this.endsAt && startAt >= this.endsAt)) return;
+    this.bombNext = this.settings.bombBoards === 2 ? 2 : 1;
+    this.setBombClock();
+    this.pushFeed(`다음 판은 밤팟! ${this.bombWhat(this.bombNext)}`);
+  }
+  /** 방장: 다음 판을 밤팟으로 (on=false 면 취소) */
+  queueBomb(hostId, on, boards) {
+    this.requireHost(hostId);
+    if (!this.bombOk) throw new RoomError('밤팟은 친구 방 홀덤 일반 게임에서만 할 수 있어요');
+    if (this.phase !== 'playing') throw new RoomError('게임 중에만 할 수 있어요');
+    if (!on) {
+      if (!this.bombNext) return;
+      this.bombNext = 0;
+      this.pushFeed('방장이 다음 판 밤팟을 취소했어요');
+    } else {
+      this.bombNext = Number(boards) === 2 ? 2 : 1;
+      this.pushFeed(`다음 판은 밤팟! ${this.bombWhat(this.bombNext)}`);
+    }
+    this.touch();
   }
 
   /** 일반 게임 끝내기 예약 (방장): 지금 판을 포함해 N판 더 하고 자동으로 끝내고 정산.
@@ -996,6 +1037,7 @@ class Room {
     }
     this.pendingEnd = null;
     this.finalHands = null;
+    this.bombNext = 0; this.bombAt = null;
     if (this.hand && this.hand.finished && this.hand.result) { try { this.pushHistory(); } catch (e) { console.error('[history]', e); } }
     if (this.phase === 'playing' && !this.isTournament && this.settings.game !== 'omok') {
       this.chipSync(true);
@@ -1258,7 +1300,7 @@ class Room {
     this.checkBlindVote(); // 동의 안 한 사람이 나갔으면 남은 사람 동의로 이번 판부터
     this.handNo += 1;
     this.handPlayers = eligible.map((p) => p.id);
-    bot.observeDeal(this.stats, this.handPlayers);
+    if (!(this.bombNext && this.bombOk)) bot.observeDeal(this.stats, this.handPlayers); // 밤팟은 누구나 들어온 판이라 성향 계산에서 뺌
     const players = eligible.map((p) => ({ id: p.id, stack: p.stack }));
     const postMsgs = []; // 자리 옮김·다시 앉음 블라인드 안내 (판 시작 안내 뒤에)
     if (this.settings.game === 'omok') {
@@ -1272,10 +1314,14 @@ class Room {
     } else {
       const b = this.blinds();
       // 판 도중 자리를 옮기거나 다시 앉은 사람: 이번 판에 빅 블라인드만큼 (빅 블라인드 자리면 따로 안 냄 · 스몰 블라인드 자리면 빅 블라인드만큼 채움)
+      const bomb = this.bombNext && this.bombOk ? this.bombNext : 0;
+      this.bombNext = 0;
       const posts = this.isTournament ? [] : eligible.filter((p) => p.postBB).map((p) => ({ id: p.id, label: p.postBB === 'move' ? '자리 옮김 블라인드' : '다시 앉음 블라인드' }));
       const deal = { players, dealerIndex, sb: b.sb, bb: b.bb, ante: this.settings.ante === 'bb' ? b.bb : 0, posts };
-      this.hand = this.settings.dbl && !this.isTournament ? new DoubleHand({ ...deal, dbl: this.settings.dbl }) : new Hand(deal);
-      if (this.settings.bounty27 && bounty27Ok(this.settings) && !this.isTournament && !this.wallet) this.hand.bounty27 = BOUNTY27_BB; // 판 시작 때 정한 대로 (도중에 설정을 바꾸면 다음 판부터)
+      if (bomb) deal.bomb = this.bombAmount(); // 블라인드 · 앤티 대신 모두 같은 칩 (자리 옮김 블라인드도 이걸로 낸 셈)
+      const dbl = this.settings.dbl && !this.isTournament ? this.settings.dbl : bomb === 2 ? 'two' : '';
+      this.hand = dbl ? new DoubleHand({ ...deal, dbl }) : new Hand(deal);
+      if (this.settings.bounty27 && bounty27Ok(this.settings) && !this.hand.dbl && !this.isTournament && !this.wallet) this.hand.bounty27 = BOUNTY27_BB; // 판 시작 때 정한 대로 (도중에 설정을 바꾸면 다음 판부터)
       for (const x of posts) {
         const p = this.get(x.id);
         if (p) p.postBB = null;
@@ -1287,6 +1333,7 @@ class Room {
     }
     this.lastSeenLog = 0;
     this.pushFeed(`${this.handNo}번째 판 시작 · 딜러 ${this.name(eligible[dealerIndex].id)}`);
+    if (this.hand.bomb) this.pushFeed(`밤팟! 모두 ${this.hand.bomb.toLocaleString()}씩 내고 바로 바닥을 펼쳐요`);
     for (const m of postMsgs) this.pushFeed(m);
     this.syncStacks();
     this.afterHandChange();
@@ -1322,7 +1369,7 @@ class Room {
       if (p.sittingOut) { p.sittingOut = false; p.awayReason = null; this.pushFeed(`${p.name}님이 자리로 돌아왔어요${this.backFromAway(p)}`); }
     }
     const seat = this.hand.seatOf(id);
-    if (seat && seat.lastAction && !phaseAct) bot.observeAct(this.stats, id, seat.lastAction, this.handNo);
+    if (seat && seat.lastAction && !phaseAct && !this.hand.bomb) bot.observeAct(this.stats, id, seat.lastAction, this.handNo);
     this.syncStacks();
     this.afterHandChange();
   }
@@ -1344,7 +1391,7 @@ class Room {
     if (e && e.type === 'fold' && e.id === id) delete e.forced; // 스스로 다이: '자리 떠남'으로 적지 않음
     const p = this.get(id);
     if (p) p.timeouts = 0;
-    bot.observeAct(this.stats, id, 'fold', this.handNo);
+    if (!this.hand.bomb) bot.observeAct(this.stats, id, 'fold', this.handNo);
     this.syncStacks();
     if (!h.finished && !h.phase && h.currentId === cur) { this.drainHandLog(); this.touch(); return; } // 차례는 그대로: 시계를 새로 재지 않음
     this.afterHandChange();
@@ -1570,6 +1617,7 @@ class Room {
     const rs = (this.settings.resultSeconds || 10) * 1000;
     const delay = (this.hand.kind === 'omok' ? (RESULT_DELAY[this.hand.result.type] || 5000) : this.hand.result.type === 'showdown' ? rs : Math.max(4000, Math.round(rs * 0.6))) * this.pace;
     this.nextHandAt = this.now() + delay;
+    this.checkBomb(this.nextHandAt);
     this.setTimer('next', delay, () => this.startHand());
     // 봇이 2·7로 모두 폴드시켰으면 잠깐 뒤 스스로 두 장을 보여 주고 받는다
     const bw = this.bountyOffer();
@@ -2342,8 +2390,8 @@ viewFor(viewerId) {
   const n = h ? h.seats.length : 0;
   const seatId = (i) => (h && h.seats[i] ? h.seats[i].id : null); // 오목에는 딜러·블라인드가 없다
   const dealerId = h && h.kind !== 'omok' ? seatId(h.dealerIndex) : null;
-  const sbId = h && !h.kind ? seatId(h.sbIndex) : null;
-  const bbId = h && !h.kind ? seatId(h.bbIndex) : null;
+  const sbId = h && !h.kind && !h.bomb ? seatId(h.sbIndex) : null;
+  const bbId = h && !h.kind && !h.bomb ? seatId(h.bbIndex) : null;
   const rv = this.revealing ? this.reveal : null;           // 쇼다운 연출 중이면 아직 결과를 숨긴다
   const payouts = rv && h.result ? h.result.payouts : {};
   const bountyOffer = h && h.finished && !rv ? this.bountyOffer() : null;
@@ -2427,6 +2475,7 @@ viewFor(viewerId) {
       practice: !!this.practice, wallet: !!this.wallet, daily: !!this.isDaily,
       practiceTable: this.wallet ? this.wallet.tableName : null,
       nextHandAt: this.nextHandAt,
+      bomb: this.phase === 'playing' && this.bombOk ? { at: this.bombAt || null, next: this.bombNext || 0, amount: this.bombAmount() } : null,
       settings: { ...this.settings, password: undefined, hasPassword: !!this.settings.password },
       startBlocker: this.phase === 'lobby' ? this.startCheck() : null,
       endsAt: this.phase === 'playing' ? this.endsAt || null : null,
@@ -2501,6 +2550,7 @@ viewFor(viewerId) {
         pots: hasAllIn ? h.potsView().map((pt) => ({ amount: pt.amount, count: pt.eligible.length })) : null,
         currentBet: h.currentBet,
         minRaise: h.minRaise,
+        bomb: h.bomb || 0, // 밤팟이면 한 사람이 낸 칩
         bb: h.bb || 0, // 이 판 빅블라인드 (토너먼트 'BB로 보기'가 나눌 값)
         toActId: h.finished ? null : h.currentId,
         deadline: this.turnDeadline,
@@ -2542,6 +2592,7 @@ viewFor(viewerId) {
       hasPassword: !!this.settings.password,
       approval: !!this.settings.approval,
       bounty27: !!this.settings.bounty27,
+      bomb: this.settings.bomb || 0,
       dbl: this.settings.dbl || '',
       handNo: this.handNo,
       online: humans.some((p) => p.connected),
@@ -2672,6 +2723,7 @@ viewFor(viewerId) {
       at: this.now(),
       game: h.kind || 'holdem',
       type: r.type,
+      ...(h.bomb ? { bomb: h.bomb } : null),
       board: (r.board || h.board || []).slice(),
       ...(h.dbl ? { dbl: h.dbl, board2: h.board2.slice(), rabbit2: r.type === 'fold' && h.rabbit2 ? h.rabbit2.slice() : null, sides: r.sides && r.sides[0].length ? r.sides.map((a) => a.map((w) => this.name(w))) : null } : {}),
       pot: h.totalPot,

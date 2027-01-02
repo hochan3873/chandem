@@ -2411,7 +2411,7 @@ body:has(.game[data-orient="land"]) .chat-scrim { background: transparent; }
 body.in-room[data-theme="holdem"] .fx-banner.fx-win, body.in-room[data-theme="holdem"] .fx-banner.fx-mywin { top: 53%; min-width: 0; padding: 6px 18px 7px; border-width: 1.5px; background: rgba(20, 10, 4, .9); box-shadow: 0 0 18px rgba(232, 207, 148, .45), 0 8px 20px rgba(0, 0, 0, .6); }
 body.in-room[data-theme="holdem"] .fx-win .fx-title, body.in-room[data-theme="holdem"] .fx-mywin .fx-title { font-size: clamp(1rem, 5vw, 1.3rem) !important; }
 body.in-room[data-theme="holdem"] .fx-win .fx-sub, body.in-room[data-theme="holdem"] .fx-mywin .fx-sub { flex-direction: row; justify-content: center; align-items: baseline; gap: 8px; margin-top: 0; }
-body.in-room[data-theme="holdem"] .fx-win .fx-hand, body.in-room[data-theme="holdem"] .fx-mywin .fx-hand { font-size: .8rem; }
+body.in-room[data-theme="holdem"] .fx-win .fx-hand, body.in-room[data-theme="holdem"] .fx-mywin .fx-hand { font-size: .8rem; word-break: keep-all; }
 body.in-room[data-theme="holdem"] .fx-win .fx-amt, body.in-room[data-theme="holdem"] .fx-mywin .fx-amt { font-size: 1.3rem; }
 /* 딜러 칩: 얼굴 아래 모서리(카드 쪽)에 붙은 작은 배지 — 이름 · 카드 · 왕관 · SB/BB 를 안 덮게 (12/11 f · 예전엔 얼굴 옆이라 긴 이름 끝 · 연필 표시를 덮음) */
 .seat > .dealer-chip { position: absolute; transform: none; left: calc(50% + 9px); top: 26px; z-index: 4; transition: none; }
@@ -3561,7 +3561,15 @@ body.in-room[data-theme="holdem"] .seat[data-set="set-jaeuk"] .seat-name { box-s
 .mb-group { display: grid; gap: 6px; padding: 8px; border: 1px solid rgba(232, 179, 58, .5); border-radius: 14px; }
 
 /* ── 더블 보드 (2027-01-02): 바닥 두 줄 · 내 카드 세 장 · 버리기 ── */
-form[data-game=seotda] .dbl-set, form[data-game=omok] .dbl-set { display: none; }
+form[data-game=seotda] .dbl-set, form[data-game=omok] .dbl-set, form[data-game=seotda] .bomb-set, form[data-game=omok] .bomb-set { display: none; }
+/* 밤팟 */
+.bomb-pick .seg-opt span { word-break: keep-all; white-space: nowrap; }
+.bomb-boards { margin-top: 6px; }
+form:has(input[name=bomb][value="0"]:checked) .bomb-boards, form:has(input[name=dbl]:not([value=""]):checked) .bomb-boards { display: none; }
+.felt-info .fi-bomb { font-weight: 800; color: #ffd36b; word-break: keep-all; }
+.felt-info .fi-bomb.on { padding: 1px 9px; border-radius: 99px; background: rgba(0, 0, 0, .55); border: 1px solid rgba(255, 211, 107, .6); }
+.hh-bomb { color: #ffd36b; font-size: .78rem; margin-left: 6px; }
+.keep { word-break: keep-all; }
 form:has(input[name=dbl]:not([value=""]):checked) .b27-sw { display: none; }
 .dbl-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .dbl-pick .seg-opt span { word-break: keep-all; }
